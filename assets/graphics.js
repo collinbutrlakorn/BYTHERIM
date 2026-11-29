@@ -10,13 +10,18 @@
   const clone = o => JSON.parse(JSON.stringify(o));
 
   const LOOKS = [['nba', 'NBA'], ['draft', 'Draft'], ['ncaa', 'NCAA']];
-  const TPLS = [['statline', 'Statline'], ['boxscore', 'Box score'], ['awards', 'Weekly awards'], ['leaders', 'Top performances'], ['overlay', 'Video overlay'], ['cover', 'Cover'], ['thumb', 'Reel thumbnail']];
+  // Five templates. Statline also comes as a transparent video overlay and
+  // Cover as a fuller designed cover; those are one pick underneath.
+  const TPLS = [['statline', 'Stat line'], ['screenshot', 'Screenshot'], ['awards', 'Weekly awards'], ['leaders', 'Top performances'], ['cover', 'Cover']];
+  const GROUPS = { statline: [['statline', 'Graphic'], ['overlay', 'Video overlay (transparent)']], cover: [['cover', 'Big word'], ['thumb', 'Designed cover']] };
+  const groupOf = t => (t === 'overlay' ? 'statline' : t === 'thumb' ? 'cover' : t);
+  const TPL_NAMES = { overlay: 'Video overlay', thumb: 'Designed cover' };
   const SIZE_KEYS = ['3x4', '4x5', '1x1', '9x16'];
   // Thumbnails (Cover, Reel thumbnail) start at 3:4, the shape both the
   // TikTok and Instagram profile grids show. The Reel thumbnail is only
   // ever 3:4 or the full 9:16.
   const THUMB_SIZES = ['3x4', '9x16'];
-  const isGrid = t => t === 'cover' || t === 'thumb';
+  const isGrid = t => t === 'cover' || t === 'thumb' || t === 'screenshot';
   const today = () => root.GraphicsDraw.prettyDate(new Date());
   const CLASS = { FR: 'Freshman', SO: 'Sophomore', JR: 'Junior', SR: 'Senior', INTL: 'International' };
 
@@ -44,11 +49,7 @@
       teamA: 'Team A', scoreA: '00', teamB: 'Team B', scoreB: '00', headline: 'What *happened* in the game', context: '',
       team: '', note: ''
     };
-    if (tpl === 'boxscore') return {
-      note: today(), player: 'Player Name', team: '', pos: '', rating: '', hashtags: '', photo: '', link: '',
-      where: 'vs', opp: 'Opponent', score: '00-00',
-      min: '0', pts: '0', reb: '0', ast: '0', stl: '0', blk: '0', pm: '', fg: '0/0', tp: '0/0', ft: '0/0', to: '0', pf: '0', oreb: '', dreb: '', fgp: '', ts: ''
-    };
+    if (tpl === 'screenshot') return { photo: '', tint: '20', shade: '60', shotSize: '78', shotY: '7', shotR: '0', player: '' };
     if (tpl === 'cover') return { title: 'BEAST', sub: '', swipe: true, swipeText: 'Swipe for the stats', player: '', photo: '', tint: '0' };
     if (tpl === 'overlay') return {
       layout: 'stat', pos: 'low', opacity: '', where: 'vs', opp: 'Opponent', result: 'W', score: '00-00',
@@ -64,13 +65,13 @@
     };
   }
   function blank(look = 'nba', tpl = 'statline') {
-    return { id: null, name: '', look, tpl, size: tpl === 'overlay' ? '9x16' : isGrid(tpl) ? '3x4' : '4x5', style: { bg: '', frame: '' }, f: defaults(look, tpl) };
+    return { id: null, name: '', look, tpl, size: tpl === 'overlay' ? '9x16' : isGrid(tpl) || tpl === 'screenshot' ? '3x4' : '4x5', style: { bg: '', frame: '', text: '', accent: '' }, f: defaults(look, tpl) };
   }
   // Graphics saved while the page tried other layouts open in these three.
   const LATER = { single: 'statline', list: 'leaders', columns: 'leaders' };
   function upgrade(item) {
     const g = clone(item);
-    g.style = Object.assign({ bg: '', frame: '' }, g.style && LATER[g.tpl] ? {} : g.style || {});
+    g.style = Object.assign({ bg: '', frame: '', text: '', accent: '' }, g.style && LATER[g.tpl] ? {} : g.style || {});
     if (!LATER[g.tpl]) return g;
     const f = g.f || {}, nf = defaults(g.look, LATER[g.tpl]);
     ['kicker', 'title', 'photo', 'player', 'team', 'line'].forEach(k => { if (f[k] && k in nf) nf[k] = f[k]; });
@@ -89,47 +90,20 @@
     return ['PTS', 'REB', 'AST'].filter(k => s[k] != null).map(k => `${s[k]} ${k}`).join(' · ');
   }
 
-  // A Real App link's page description reads like
-  //   Name (School, G): 22 pts, 4 reb, 3 ast in 35 min vs Opp. Final: Opp 76 @ School 85. College Basketball, Nov 29, 2026.
-  // The page has nothing else (no shooting or fouls), so that is all this fills.
-  function parseLine(text) {
-    const t = String(text || '').replace(/\s+/g, ' ').trim();
-    if (!t) return null;
-    const out = {}, who = /^(.+?)\s*\(([^,)]+?)(?:,\s*([A-Za-z\-\/]{1,5}))?\)\s*:/.exec(t) || /^([^:|(]+?)\s*:/.exec(t);
-    if (who) { out.player = who[1].trim(); if (who[2]) out.team = who[2].trim(); if (who[3]) out.pos = who[3].toUpperCase(); }
-    [['pts', 'pts'], ['reb', 'reb'], ['ast', 'ast'], ['stl', 'stl'], ['blk', 'blk']].forEach(([k, w]) => { const m = new RegExp('(\\d+)\\s*' + w + '\\b', 'i').exec(t); if (m) out[k] = m[1]; });
-    const mn = /\bin\s+(\d+)\s*min/i.exec(t); if (mn) out.min = mn[1];
-    const fin = /Final[^:]*:\s*(.+?)\s+(\d+)\s*(@|vs\.?|at)\s*(.+?)\s+(\d+)\b/i.exec(t);
-    if (fin) {
-      const [, a, as, , b, bs] = fin, mine = out.team ? out.team.toLowerCase() : '';
-      const homeIsMine = mine ? b.toLowerCase().includes(mine) || mine.includes(b.toLowerCase()) : true;
-      out.where = homeIsMine ? 'vs' : '@';
-      out.opp = (homeIsMine ? a : b).trim();
-      out.score = homeIsMine ? `${bs}-${as}` : `${as}-${bs}`;
-      if (!out.team) out.team = b.trim();
-    } else {
-      const o = /\b(vs\.?|@|at)\s+([A-Z][^.|]*?)(?:\.|\s*\||$)/.exec(t);
-      if (o) { out.where = /@|at/i.test(o[1]) ? '@' : 'vs'; out.opp = o[2].trim(); }
-    }
-    const d = /([A-Z][a-z]{2,8}\.? \d{1,2},? \d{4})/.exec(t);
-    if (d) { const dt = new Date(d[1].replace(/\./, '')); if (!isNaN(dt)) out.note = root.GraphicsDraw.prettyDate(dt); }
-    return out.player && (out.pts != null || out.opp) ? out : null;
-  }
-
   const Graphics = {
-    lib: [], cur: null, byTpl: {}, tab: 'create', filter: 'all', board: null, dirty: false, uploaded: null,
+    lib: [], cur: null, byTpl: {}, tab: 'create', filter: 'all', board: null, dirty: false, uploaded: null, shotData: '', hd: true,
 
     async load() {
       const C = root.Cloud;
       let saved = null;
-      try { saved = C && C.getGraphics ? await C.getGraphics() : null; } catch (e) { console.error('Loading graphics:', e); this.msg = explain(e); }
+      try { saved = C && C.getGraphics ? await Promise.race([C.getGraphics(), new Promise((_, rej) => setTimeout(() => rej(new Error('your saved graphics took too long to load, so they aren\'t shown. You can still make and download graphics; reload to try again.')), 9000))]) : null; } catch (e) { console.error('Loading graphics:', e); this.msg = explain(e); }
       this.lib = (saved && Array.isArray(saved.items)) ? saved.items.map(upgrade) : [];
       this.newGraphic('nba', 'statline');
     },
     newGraphic(look, tpl) {
       this.cur = blank(look || (this.cur && this.cur.look) || 'nba', tpl || 'statline');
       this.byTpl = { [this.cur.tpl]: this.cur.f };
-      this.uploaded = null;
+      this.uploaded = null; this.shotData = '';
       this.dirty = false;
     },
 
@@ -151,7 +125,8 @@
         <div class="gx-edit">
           <div class="card gx-panel">
             <div class="gx-row">${seg('look', LOOKS, g.look)}</div>
-            <div class="gx-row">${seg('tpl', TPLS, g.tpl)}</div>
+            <div class="gx-row">${seg('tpl', TPLS, groupOf(g.tpl))}</div>
+            ${GROUPS[groupOf(g.tpl)] ? `<div class="gx-row gx-sub">${seg('tpl', GROUPS[groupOf(g.tpl)], g.tpl)}</div>` : ''}
             <div class="gx-fields2">
               ${g.tpl === 'overlay' ? `<div class="site-field"><span>Size</span><div class="gx-fixed">1080 × 1920, transparent</div></div>` : `<label class="site-field"><span>Size</span><select data-set-select="size">${(g.tpl === 'thumb' ? THUMB_SIZES : SIZE_KEYS).map(k => `<option value="${k}"${g.size === k ? ' selected' : ''}>${esc(D.SIZES[k].label)}</option>`).join('')}</select></label>`}
               <label class="site-field"><span>Saved as</span><input type="text" data-name value="${esc(g.name)}" placeholder="Name it to save (e.g. NBA awards wk 1)"></label>
@@ -171,11 +146,12 @@
           <div class="gx-actions gx-export">
             <button type="button" class="sim-btn" data-act="png">Download PNG</button>
             ${g.tpl === 'overlay' || g.tpl === 'thumb' ? '' : `<button type="button" class="sim-btn sim-btn-secondary" data-act="all-sizes">All ${SIZE_KEYS.length} sizes</button>`}
-            <label class="gx-check"><input type="checkbox" data-hd ${this.hd ? 'checked' : ''}> 2x (sharper in Canva)</label>
+            <label class="gx-check"><input type="checkbox" data-hd ${this.hd ? 'checked' : ''}> 2× size (sharper; recommended)</label>
           </div>
           ${g.tpl === 'overlay' ? `<label class="gx-check"><input type="checkbox" data-guides ${this.guides === false ? '' : 'checked'}> Show the TikTok / Reels safe area (preview only)</label>
           <p class="adm-note">The PNG is transparent. Drop it on top of your clip in CapCut, Premiere or Canva video. Keep it inside the dashed lines so the app's buttons and caption don't cover it.</p>` : ''}
-          ${isGrid(g.tpl) ? `<p class="adm-note">TikTok and Instagram both show profile-grid tiles at 3:4. A 4:5 image shows white bars on TikTok and a 9:16 one is cropped on Instagram, so 3:4 is the size that fills both.</p>` : ''}
+          ${isGrid(g.tpl) && g.tpl !== 'screenshot' ? `<p class="adm-note">TikTok and Instagram both show profile-grid tiles at 3:4. A 4:5 image shows white bars on TikTok and a 9:16 one is cropped on Instagram, so 3:4 is the size that fills both.</p>` : ''}
+          <p class="adm-note gx-warn" id="gxWarn" hidden></p>
           <p class="adm-note">In Canva: Uploads, then drag the PNG onto a 1080 px design. A background photo sits behind everything; drag the preview to move it. With no photo, the statline panel stays open for a cutout.</p>
         </div>
       </div>`;
@@ -192,7 +168,13 @@
           <label class="sim-btn sim-btn-secondary btn-sm gx-upload">Upload photo<input type="file" accept="image/*" data-upload hidden></label>
         </div>
         ${this.uploaded ? '<p class="adm-note">Using an uploaded photo. Uploads aren\'t saved with the graphic. <button type="button" class="gx-link" data-act="clear-photo">Remove</button></p>' : ''}`;
-      return `<div class="gx-fields2">
+      const col = (key, label, defv, extra) => {
+        const cur = (g.style[key] || defv).toLowerCase(), all = [defv, ...extra.filter(c => c.toLowerCase() !== defv.toLowerCase())];
+        return `<div class="site-field"><span>${label}</span><div class="gx-swatches">${all.map(c => `<button type="button" class="gx-sw${cur === c.toLowerCase() ? ' on' : ''}" data-col="${key}" data-c="${c}" style="background:${c}" aria-label="${label} ${c}"></button>`).join('')}
+          <input type="color" data-col-pick="${key}" value="${esc(cur)}" aria-label="Custom ${label.toLowerCase()}"></div></div>`;
+      };
+      const colors = g.tpl === 'screenshot' ? '' : `<div class="gx-fields2">${col('text', 'Text', '#ffffff', ['#f3ead9', '#111216', '#e2b45a'])}${col('accent', 'Accent', D.LOOKS[g.look].a, ['#e5243b', '#e283cd', '#1d9bf0', '#e2b45a', '#22c55e', '#ffffff'])}</div>`;
+      return `${colors}<div class="gx-fields2">
           <div class="site-field"><span>Background</span><div class="gx-swatches">${list.map(c => `<button type="button" class="gx-sw${cur.toLowerCase() === c.toLowerCase() ? ' on' : ''}" data-bg="${c}" style="background:${c}" aria-label="${c}"></button>`).join('')}
             <input type="color" data-bg-pick value="${esc(cur)}" aria-label="Custom color"></div></div>
           <label class="site-field"><span>Frame</span><select data-style="frame">${[['', 'No frame'], ['gold', 'Gold'], ['silver', 'Silver'], ['white', 'White']].map(([v, l]) => `<option value="${v}"${(g.style.frame || '') === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
@@ -206,8 +188,7 @@
       const fld = (k, label, ph = '') => `<label class="site-field"><span>${label}</span><input type="text" data-k="${k}" value="${esc(getPath(f, k))}" placeholder="${esc(ph)}"></label>`;
       const has = !!(f.photo || this.uploaded);
       const rng = (k, label, min, max, def) => `<label class="site-field gx-range"><span>${label} <b data-out="${k}">${esc(getPath(f, k) === '' ? def : getPath(f, k))}</b></span><input type="range" min="${min}" max="${max}" step="1" data-k="${k}" value="${esc(getPath(f, k) === '' ? def : getPath(f, k))}"></label>`;
-      const bx = this.cur.tpl === 'boxscore';
-      return `<h3 class="gx-h3">${bx ? 'Headshot <small>shows in the circle at the top-left of the card</small>' : 'Background photo <small>fills the graphic behind everything; drag the preview to move it, scroll on it to zoom</small>'}</h3>
+      return `<h3 class="gx-h3">Background photo <small>fills the graphic behind everything; drag the preview to move it, scroll on it to zoom</small></h3>
           <div class="gx-photo">
             ${fld('photo', 'Photo URL', 'https://… (optional)')}
             <label class="sim-btn sim-btn-secondary btn-sm gx-upload">Upload photo<input type="file" accept="image/*" data-upload hidden></label>
@@ -215,16 +196,17 @@
           ${this.uploaded ? '<p class="adm-note">Using an uploaded photo. Uploads aren\'t saved with the graphic. <button type="button" class="gx-link" data-act="clear-photo">Remove</button></p>' : ''}
           ${has ? `<div class="gx-sliders">
             ${rng('zoom', 'Size %', 100, 300, 100)}
-            ${bx ? '' : rng('tint', 'Darken %', 0, 95, 35)}
-            ${bx ? '' : rng('shade', 'Edge shadow %', 0, 100, 70)}
+            ${rng('tint', 'Darken %', 0, 95, 35)}
+            ${rng('shade', 'Edge shadow %', 0, 100, 70)}
             ${rng('photoX', 'Left ↔ right', 0, 100, 50)}
-            ${rng('photoY', 'Top ↕ bottom', 0, bx ? 100 : 100, bx ? 20 : 30)}
+            ${rng('photoY', 'Top ↕ bottom', 0, 100, 30)}
           </div>
           <button type="button" class="gx-link" data-act="reset-photo">Reset size and position</button>` : ''}`;
     },
     formHTML() {
       const g = this.cur, f = g.f;
       const fld = (k, label, ph = '', extra = '') => `<label class="site-field"><span>${label}</span><input type="text" data-k="${k}" value="${esc(getPath(f, k))}" placeholder="${esc(ph)}" ${extra}></label>`;
+      const rngf = (k, label, min, max, def) => `<label class="site-field gx-range"><span>${label} <b data-out="${k}">${esc(getPath(f, k) === '' ? def : getPath(f, k))}</b></span><input type="range" min="${min}" max="${max}" step="1" data-k="${k}" value="${esc(getPath(f, k) === '' ? def : getPath(f, k))}"></label>`;
       const players = (g.look === 'draft' || g.look === 'ncaa') && this.board ? 'list="gxProspects"' : '';
       const teamPh = g.look === 'nba' ? 'Lakers, LAL, Boston Celtics…' : 'School (logo loads from the name)';
       const label = `<label class="gx-check"><input type="checkbox" data-k="noLabel" ${f.noLabel ? 'checked' : ''}> Hide “${esc(root.GraphicsDraw.LOOKS[g.look].name.toUpperCase())}” under the logo</label>`;
@@ -232,7 +214,7 @@
       const sel = (k, label, opts, def) => `<label class="site-field"><span>${label}</span><select data-k="${k}">${opts.map(([v, l]) => `<option value="${v}"${(f[k] || def) === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>`;
       const ovTop = `<div class="gx-fields2">${sel('layout', 'Layout', [['stat', 'Stat card'], ['big', 'Big number']], 'stat')}${sel('pos', 'Where it sits', [['low', 'Lower (above the caption)'], ['mid', 'Middle'], ['top', 'Top']], 'low')}</div>
         <label class="site-field gx-range"><span>Card opacity <b data-out="opacity">${esc(f.opacity === '' || f.opacity == null ? 96 : f.opacity)}</b></span><input type="range" min="40" max="100" step="1" data-k="opacity" value="${esc(f.opacity === '' || f.opacity == null ? 96 : f.opacity)}"></label>`;
-      const top = g.tpl === 'overlay' ? ovTop : g.tpl === 'statline' || g.tpl === 'boxscore' ? `${fld('note', 'Date', 'Oct 7th, 2026')}${label}` : `<div class="gx-fields2">
+      const top = g.tpl === 'overlay' ? ovTop : g.tpl === 'statline' ? `${fld('note', 'Date', 'Oct 7th, 2026')}${label}` : `<div class="gx-fields2">
           <div>${fld('note', 'Date', 'Oct 7th, 2026')}${weekBtn}</div>
           ${fld('kicker', 'Small line over the title', 'Week 1')}
         </div>
@@ -273,31 +255,18 @@
         ${fld('sub', 'Small line over it (optional)', '48 PTS ON 17 SHOTS')}
         <label class="gx-check"><input type="checkbox" data-k="swipe" ${f.swipe !== false ? 'checked' : ''}> Show the swipe line</label>
         ${f.swipe !== false ? fld('swipeText', 'Swipe line', 'Swipe for the stats') : ''}${datalist}`;
-      if (g.tpl === 'boxscore') {
-        const row = (list) => `<div class="gx-boxrow">${list.map(([k, l, ph]) => `<label class="site-field"><span>${l}</span><input type="text" data-k="${k}" value="${esc(getPath(f, k))}" placeholder="${ph || ''}"></label>`).join('')}</div>`;
-        return `<h3 class="gx-h3">Fill from a Real App link <small>optional</small></h3>
-          <label class="site-field"><span>Link</span><input type="text" data-k="link" value="${esc(f.link)}" placeholder="https://www.realapp.com/…"></label>
-          <label class="site-field"><span>Link text</span><textarea data-paste rows="3" placeholder="Josiah Lake II (Oregon State, G): 22 pts, 4 reb, 3 ast in 35 min vs Milwaukee. Final: Milwaukee 76 @ Oregon State 85. College Basketball, Nov 29, 2026."></textarea></label>
-          <button type="button" class="sim-btn sim-btn-secondary btn-sm" data-act="paste-fill">Fill from the text</button>
-          <p class="adm-note">A page this site can't open from your browser, so paste the link's description instead (the text under the link when you share it, or run <code>node tools/realapp-line.mjs &lt;link&gt;</code> and paste what it prints). It carries the name, school, position, points, rebounds, assists, minutes, opponent and score. Shooting, fouls, +/- and the rest are only in the app, so type those below.</p>
-          ${f.pasteMsg ? `<p class="adm-note">${esc(f.pasteMsg)}</p>` : ''}
-          ${top}
-          <h3 class="gx-h3">Player</h3>
-          ${fld('player', 'Name', 'J. Lake II', players + ' data-pick="boxscore"')}
-          <div class="gx-fields2">${fld('team', 'Team', teamPh)}${fld('pos', 'Position', 'G')}</div>
-          <div class="gx-fields2">${fld('rating', 'Top-right number (optional)', '4.8')}${fld('hashtags', 'Hashtags (optional)', '#20points #seasonhigh')}</div>
-          <h3 class="gx-h3">Game</h3>
-          <div class="gx-game gx-game3">
-            <label class="site-field"><span>Where</span><select data-k="where">${[['vs', 'vs'], ['@', '@']].map(([v, l]) => `<option value="${v}"${(f.where || 'vs') === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
-            ${fld('opp', 'Opponent', 'Milwaukee')}
-            ${fld('score', 'Score, his team first', '85-76')}
-          </div>
-          <h3 class="gx-h3">Box score <small>shooting as made/attempts; FG%, TS% and defensive rebounds fill themselves when left empty</small></h3>
-          ${row([['min', 'MIN'], ['pts', 'PTS'], ['reb', 'REB'], ['ast', 'AST'], ['stl', 'STL'], ['blk', 'BLK']])}
-          ${row([['fg', 'FG', '8/12'], ['tp', '3FG', '2/5'], ['ft', 'FT', '4/9'], ['pm', '+/-', '4']])}
-          ${row([['to', 'TO'], ['pf', 'PF'], ['oreb', 'OREB'], ['dreb', 'DREB'], ['fgp', 'FG%', 'auto'], ['ts', 'TS%', 'auto']])}
-          ${datalist}`;
-      }
+      if (g.tpl === 'screenshot') return `<h3 class="gx-h3">Screenshot <small>over the photo, at the bottom</small></h3>
+        <div class="gx-photo">
+          <label class="sim-btn btn-sm gx-upload">${this.shotData ? 'Replace screenshot' : 'Upload screenshot'}<input type="file" accept="image/*" data-upload-shot hidden></label>
+          ${this.shotData ? '<button type="button" class="gx-link" data-act="clear-shot">Remove</button>' : ''}
+        </div>
+        <p class="adm-note">Or paste it: copy the screenshot, then press Ctrl+V (⌘+V on a Mac) anywhere on this page. It is drawn exactly as it is, and isn't saved with the graphic.</p>
+        <div class="gx-sliders">
+          ${rngf('shotSize', 'Width %', 30, 100, 78)}
+          ${rngf('shotY', 'Distance from the bottom %', 0, 40, 7)}
+          ${rngf('shotR', 'Rounded corners', 0, 60, 0)}
+        </div>
+        ${fld('player', 'Player (fills the photo from the board)', 'Optional', players + ' data-pick="cover"')}${datalist}`;
       if (g.tpl === 'statline' || g.tpl === 'overlay') {
         return `${top}
           <h3 class="gx-h3">Game</h3>
@@ -351,7 +320,7 @@
         ${list.length ? `<div class="gx-lib">${list.map(x => `<button type="button" class="gx-item" data-open="${esc(x.id)}">
             <span class="gx-item-top"><i class="gx-dot" style="background:${esc((x.style && x.style.bg) || root.GraphicsDraw.LOOKS[x.look].bg)}"></i><span class="gx-chip gx-chip-${esc(x.look)}">${esc((LOOKS.find(l => l[0] === x.look) || ['', x.look])[1])}</span></span>
             <b>${esc(x.name || 'Untitled')}</b>
-            <small>${esc((TPLS.find(t => t[0] === x.tpl) || ['', x.tpl])[1])} · ${esc(x.f && (x.f.title || x.f.player) || '')}</small>
+            <small>${esc((TPLS.find(t => t[0] === x.tpl) || ['', TPL_NAMES[x.tpl] || x.tpl])[1])} · ${esc(x.f && (x.f.title || x.f.player) || '')}</small>
             <small>${x.updatedAt ? 'Saved ' + new Date(x.updatedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : ''}</small>
           </button>`).join('')}</div>`
         : `<p class="adm-empty">${this.lib.length ? 'Nothing saved in this look yet.' : 'No saved graphics yet. Make one and press Save graphic.'}</p>`}`;
@@ -367,6 +336,12 @@
         const off = document.createElement('canvas');
         root.GraphicsDraw.draw(off, this.drawable()).then(() => {
           if (token !== this.drawToken || !off.width) return;
+          const warn = document.getElementById('gxWarn');
+          if (warn) {
+            const low = off.photoScale > 1.2;
+            warn.hidden = !low;
+            if (low) warn.textContent = `This photo is only ${off.photoPx} px wide and is being stretched to about ${Math.round(off.photoPx * off.photoScale)} px, so it will look soft. A larger copy, or a smaller Size %, keeps it sharp.`;
+          }
           c.width = off.width; c.height = off.height;
           const ctx = c.getContext && c.getContext('2d');
           if (ctx) {
@@ -386,6 +361,7 @@
       const g = clone(this.cur);
       if (size) g.size = size;
       if (this.uploaded) g.f.photo = this.uploaded;
+      if (g.tpl === 'screenshot') g.f.shot = this.shotData || '';
       return g;
     },
     async exportPNG(sizes) {
@@ -402,6 +378,13 @@
         document.body.appendChild(a); a.click(); a.remove();
         setTimeout(() => URL.revokeObjectURL(a.href), 4000);
       }
+    },
+
+    readShot(file) {
+      if (!file || !/^image\//.test(file.type || '')) return;
+      const rd = new FileReader();
+      rd.onload = () => { this.shotData = rd.result; this.dirty = true; if (this.cur.tpl === 'screenshot') { const f = document.getElementById('gxForm'); if (f) f.innerHTML = this.formHTML(); this.redraw(); } };
+      rd.readAsDataURL(file);
     },
 
     // ---------- board prospects (Draft and NCAA looks)
@@ -421,11 +404,6 @@
       const f = this.cur.f, isPh = v => !v || /^(team|0+|00\.0.*|00 .*|player name)$/i.test(String(v).trim());
       if (input.dataset.pick === 'cover') {
         f.player = p.name;
-        if (p.image && !this.uploaded) f.photo = p.image;
-      } else if (input.dataset.pick === 'boxscore') {
-        f.player = p.name;
-        f.team = p.isPro ? 'Pro' : p.school;
-        if (p.pos) f.pos = p.pos;
         if (p.image && !this.uploaded) f.photo = p.image;
       } else if (input.dataset.pick === 'statline') {
         f.player = p.name;
@@ -459,12 +437,18 @@
         if (e.type === 'change') document.getElementById('gxStyle').innerHTML = this.styleHTML();
         return;
       }
+      if (t.matches('[data-col-pick]')) {
+        this.cur.style[t.dataset.colPick] = t.value; this.dirty = true; this.redraw();
+        if (e.type === 'change') document.getElementById('gxStyle').innerHTML = this.styleHTML();
+        return;
+      }
       if (t.matches('[data-name]')) { this.cur.name = t.value; this.dirty = true; return; }
       if (t.matches('[data-set-select]')) {
         this.cur.size = t.value; this.dirty = true;
         const w = this.el.querySelector('.gx-canvas-wrap'); if (w) w.className = `gx-canvas-wrap gx-${t.value}`;
         this.redraw(); return;
       }
+      if (t.matches('[data-upload-shot]') && e.type === 'change') { this.readShot(t.files && t.files[0]); return; }
       if (t.matches('[data-upload]') && e.type === 'change') {
         const file = t.files && t.files[0];
         if (!file) return;
@@ -490,7 +474,7 @@
         if (set.dataset.set === 'look' && g.look !== v) {
           // A new look keeps everything you typed; only untouched eyebrows,
           // award names and the default stat set follow the new look.
-          const was = g.look; g.look = v; g.style.bg = '';
+          const was = g.look; g.look = v; g.style.bg = ''; g.style.accent = '';
           Object.values(this.byTpl).forEach(f => {
             if (f.kicker && f.kicker.startsWith(KICKER[was])) f.kicker = KICKER[v] + f.kicker.slice(KICKER[was].length);
             (f.rows || []).forEach((r, i) => { if (r.award === AWARDS[was][i]) r.award = AWARDS[v][i]; });
@@ -520,6 +504,12 @@
       }
       const sb = e.target.closest('button[data-series]');
       if (sb) { this.cur.f.series = sb.dataset.series; this.dirty = true; this.render(); return; }
+      const cs = e.target.closest('button[data-col]');
+      if (cs) {
+        const d = cs.dataset.col === 'text' ? '#ffffff' : root.GraphicsDraw.LOOKS[this.cur.look].a;
+        this.cur.style[cs.dataset.col] = cs.dataset.c.toLowerCase() === d.toLowerCase() ? '' : cs.dataset.c;
+        this.dirty = true; document.getElementById('gxStyle').innerHTML = this.styleHTML(); this.redraw(); return;
+      }
       const sw = e.target.closest('button[data-bg]');
       if (sw) {
         this.cur.style.bg = sw.dataset.bg === root.GraphicsDraw.LOOKS[this.cur.look].bg ? '' : sw.dataset.bg;
@@ -560,13 +550,7 @@
           g.f.note = `Week of ${m(a)} ${a.getDate()}–${m(z) === m(a) ? '' : m(z) + ' '}${z.getDate()}`;
           break;
         }
-        case 'paste-fill': {
-          const box = this.el.querySelector('[data-paste]'), got = parseLine(box && box.value);
-          if (!got) { g.f.pasteMsg = 'Couldn\'t find a stat line in that text. It should read like “Name (School, G): 22 pts, 4 reb, 3 ast in 35 min vs Opp. Final: …”.'; document.getElementById('gxForm').innerHTML = this.formHTML(); return; }
-          Object.assign(g.f, got);
-          g.f.pasteMsg = 'Filled: ' + Object.keys(got).join(', ') + '. The rest of the box score is yours to type.';
-          break;
-        }
+        case 'clear-shot': this.shotData = ''; document.getElementById('gxForm').innerHTML = this.formHTML(); this.redraw(); return;
         case 'add-stat': g.f.stats.push({ label: '', value: '' }); break;
         case 'add-row': rows.push(g.tpl === 'awards' ? { award: '', player: '', team: '', detail: '' } : { player: '', team: '', value: '', detail: '' }); break;
         case 'del-row': rows.splice(+b.dataset.i, 1); break;
@@ -581,9 +565,10 @@
     // ---------- saving
     async save(asCopy) {
       const g = this.cur;
-      if (!g.name.trim()) g.name = [LOOKS.find(l => l[0] === g.look)[1], g.f.title || TPLS.find(t => t[0] === g.tpl)[1], new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' })].join(' · ');
+      if (!g.name.trim()) g.name = [LOOKS.find(l => l[0] === g.look)[1], g.f.title || (TPLS.find(t => t[0] === g.tpl) || ['', TPL_NAMES[g.tpl] || g.tpl])[1], new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' })].join(' · ');
       const item = clone(g);
       if (/^(data:|blob:)/.test(item.f.photo || '')) item.f.photo = '';
+      delete item.f.shot;
       if (asCopy || !item.id) { item.id = uid(); if (asCopy) item.name = g.name + ' (copy)'; }
       item.updatedAt = Date.now();
       const i = this.lib.findIndex(x => x.id === item.id);
@@ -624,7 +609,7 @@
       el.addEventListener('click', e => this.onClick(e));
       // Drag the preview to move the background photo; scroll to zoom it.
       el.addEventListener('pointerdown', e => {
-        if (e.target.id !== 'gxCanvas' || this.cur.tpl === 'overlay' || this.cur.tpl === 'boxscore' || !(this.cur.f.photo || this.uploaded)) return;
+        if (e.target.id !== 'gxCanvas' || this.cur.tpl === 'overlay' || !(this.cur.f.photo || this.uploaded)) return;
         const f = this.cur.f, num = (v, d) => (v === '' || v == null ? d : +v);
         const start = { x: e.clientX, y: e.clientY, px: num(f.photoX, 50), py: num(f.photoY, 30), w: e.target.clientWidth, h: e.target.clientHeight };
         e.target.setPointerCapture(e.pointerId);
@@ -638,12 +623,17 @@
         e.target.addEventListener('pointermove', move); e.target.addEventListener('pointerup', up);
       });
       el.addEventListener('wheel', e => {
-        if (e.target.id !== 'gxCanvas' || this.cur.tpl === 'overlay' || this.cur.tpl === 'boxscore' || !(this.cur.f.photo || this.uploaded)) return;
+        if (e.target.id !== 'gxCanvas' || this.cur.tpl === 'overlay' || !(this.cur.f.photo || this.uploaded)) return;
         e.preventDefault();
         const f = this.cur.f, z = f.zoom === '' || f.zoom == null ? 100 : +f.zoom;
         f.zoom = String(Math.max(100, Math.min(300, Math.round(z - Math.sign(e.deltaY) * 5))));
         this.syncSliders(); this.dirty = true; this.redraw();
       }, { passive: false });
+      document.addEventListener('paste', e => {
+        if (!this.cur || this.cur.tpl !== 'screenshot' || this.tab !== 'create') return;
+        const it = [...((e.clipboardData && e.clipboardData.items) || [])].find(x => /^image\//.test(x.type));
+        if (it) { e.preventDefault(); this.readShot(it.getAsFile()); }
+      });
       const tabs = document.getElementById('gxTabs');
       if (tabs) tabs.addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) { this.tab = b.dataset.tab; this.render(); } });
       window.addEventListener('beforeunload', e => { if (this.dirty) { e.preventDefault(); e.returnValue = ''; } });
@@ -670,15 +660,25 @@
     const tabs = document.getElementById('gxTabs');
     const gate = msg => { if (sum) sum.textContent = msg; if (body) body.innerHTML = `<p class="adm-empty">${esc(msg)}</p>`; if (tabs) tabs.hidden = true; this.el = null; };
     const open = async () => {
-      if (!this.cur) await this.load();
-      this.el = body;
-      this.wire(body);
-      if (tabs) tabs.hidden = false;
-      if (sum) sum.textContent = 'NBA, Draft and NCAA templates · download a PNG and finish it in Canva · only admins can see this page';
-      this.render();
+      try {
+        if (!this.cur) await this.load();
+        this.el = body;
+        this.wire(body);
+        if (tabs) tabs.hidden = false;
+        if (sum) sum.textContent = 'Download a PNG and finish it in Canva · only admins can see this page';
+        this.render();
+      } catch (e) { console.error(e); stuck('Something went wrong opening the editor (' + ((e && e.message) || e) + ').'); }
     };
     if (opts.skipGate) return open();
-    const on = root.Cloud ? await root.Cloud.init() : false;
+    if (body) body.innerHTML = '<p class="adm-empty">Checking your account…</p>';
+    // Never "Loading…" forever: say what is stuck, with a reload link.
+    const stuck = what => { gate(what + ' Check your connection, then reload.'); };
+    window.addEventListener('error', e => { if (!this.el && body) stuck('Something went wrong loading this page (' + (e.message || 'script error') + ').'); });
+    let on = false;
+    try {
+      on = root.Cloud ? await Promise.race([root.Cloud.init(), new Promise(r => setTimeout(() => r('slow'), 20000))]) : false;
+    } catch (e) { console.error(e); on = false; }
+    if (on === 'slow') { stuck('Signing in is taking too long (the account service did not answer).'); return; }
     if (!on) { gate('Accounts aren\'t available right now, so this page can\'t check who you are.'); return; }
     root.Cloud.onChange(() => {
       if (root.Cloud.admin) open();
@@ -688,7 +688,6 @@
 
   Graphics.defaults = defaults;
   Graphics.upgrade = upgrade;
-  Graphics.parseLine = parseLine;
   root.Graphics = Graphics;
   if (typeof document !== 'undefined' && !root.__GRAPHICS_NO_AUTOSTART && document.getElementById('gxBody')) {
     const go = () => Graphics.start();

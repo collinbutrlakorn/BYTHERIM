@@ -31,12 +31,13 @@ const ROOT = path.join(RP, '..');
   const body = () => w.document.getElementById('gxBody');
   for (const look of ['nba', 'draft', 'ncaa']) {
     body().querySelector(`[data-set="look"][data-v="${look}"]`).click();
-    for (const tpl of ['statline', 'boxscore', 'awards', 'leaders', 'overlay', 'cover', 'thumb']) {
+    for (const tpl of ['statline', 'screenshot', 'awards', 'leaders', 'overlay', 'cover', 'thumb']) {
+      if (tpl === 'overlay') body().querySelector('[data-set="tpl"][data-v="statline"]').click();
+      if (tpl === 'thumb') body().querySelector('[data-set="tpl"][data-v="cover"]').click();
       body().querySelector(`[data-set="tpl"][data-v="${tpl}"]`).click();
-      ok(G.cur.look === look && G.cur.tpl === tpl && body().querySelector((tpl === 'overlay' || tpl === 'cover' || tpl === 'thumb') ? '#gxForm [data-k="player"]' : '#gxForm [data-k="note"]'), `${look} ${tpl} form builds`);
-      if (tpl === 'boxscore') ok(body().querySelector('#gxForm [data-k="fg"]') && body().querySelector('[data-paste]') && G.cur.size === '4x5', `${look} box score has the box score fields and the paste box`);
+      ok(G.cur.look === look && G.cur.tpl === tpl && body().querySelector((tpl === 'overlay' || tpl === 'cover' || tpl === 'thumb' || tpl === 'screenshot') ? '#gxForm [data-k="player"]' : '#gxForm [data-k="note"]'), `${look} ${tpl} form builds`);
       if (tpl === 'overlay') ok(G.cur.size === '9x16' && /transparent/.test(body().innerHTML) && !body().querySelector('[data-act="all-sizes"]'), `${look} overlay is 9:16 and transparent`);
-      if (tpl === 'cover' || tpl === 'thumb') ok(G.cur.size === '3x4' && body().querySelector('.gx-canvas-wrap.gx-3x4') && body().querySelector('[data-set-select="size"]').value === '3x4', `${look} ${tpl} starts at 3:4, the tile shape of both the TikTok and Instagram profile grids`);
+      if (tpl === 'cover' || tpl === 'thumb' || tpl === 'screenshot') ok(G.cur.size === '3x4' && body().querySelector('.gx-canvas-wrap.gx-3x4') && body().querySelector('[data-set-select="size"]').value === '3x4', `${look} ${tpl} starts at 3:4, the tile shape of both the TikTok and Instagram profile grids`);
     }
   }
   // Thumbnails are 3:4: a 4:5 one has white bars on TikTok and a 9:16 one is cropped on Instagram.
@@ -54,30 +55,33 @@ const ROOT = path.join(RP, '..');
   body().querySelector('[data-set="tpl"][data-v="cover"]').click();
   G.newGraphic('nba', 'cover');
   ok(G.cur.size === '3x4' && (G.newGraphic('nba', 'thumb'), G.cur.size === '3x4') && (G.newGraphic('nba', 'statline'), G.cur.size === '4x5'), 'new graphics start at 3:4 for thumbnails and 4:5 for the rest');
-  for (const [tpl, size, scale, h] of [['thumb', '3x4', 1, 1440], ['thumb', '9x16', 1, 1920], ['thumb', '3x4', 2, 2880], ['cover', '3x4', 1, 1440], ['cover', '4x5', 1, 1350], ['overlay', '3x4', 1, 1920], ['statline', '3x4', 1, 1440], ['boxscore', '4x5', 1, 1350], ['boxscore', '3x4', 1, 1440], ['boxscore', '9x16', 1, 1920]]) {
+  for (const [tpl, size, scale, h] of [['thumb', '3x4', 1, 1440], ['thumb', '9x16', 1, 1920], ['thumb', '3x4', 2, 2880], ['cover', '3x4', 1, 1440], ['cover', '4x5', 1, 1350], ['overlay', '3x4', 1, 1920], ['statline', '3x4', 1, 1440], ['screenshot', '4x5', 1, 1350], ['screenshot', '3x4', 1, 1440], ['screenshot', '9x16', 1, 1920]]) {
     G.newGraphic('nba', tpl);
     const c = w.document.createElement('canvas'), g = JSON.parse(JSON.stringify(G.cur));
     g.size = size;
     await D.draw(c, g, { scale });
     ok(c.width === 1080 * scale && c.height === h, `${tpl} ${size} draws ${c.width} x ${c.height}`);
   }
-  // Real App box score: the link's description fills what it carries; the rest works itself out.
-  const line = 'Josiah Lake II (Oregon State, G): 22 pts, 4 reb, 3 ast in 35 min vs Milwaukee. Final: Milwaukee 76 @ Oregon State 85. College Basketball, Nov 29, 2026.';
-  const p1 = G.parseLine(line);
-  ok(p1 && p1.player === 'Josiah Lake II' && p1.team === 'Oregon State' && p1.pos === 'G' && p1.pts === '22' && p1.reb === '4' && p1.ast === '3' && p1.min === '35' && p1.opp === 'Milwaukee' && p1.where === 'vs' && p1.score === '85-76' && /Nov 29th, 2026/.test(p1.note), 'Real App link text fills name, team, position, headline stats, game and date');
-  const p2 = G.parseLine('Josiah Lake II (Oregon State, G): 22 pts, 4 reb, 3 ast in 35 min @ Utah. Final: Oregon State 70 @ Utah 74. College Basketball, Nov 29, 2026.');
-  ok(p2.where === '@' && p2.opp === 'Utah' && p2.score === '70-74', 'a road game keeps his team first in the score');
-  ok(G.parseLine('hello there') === null && G.parseLine('') === null, 'text with no stat line fills nothing');
-  const bv = D.boxValues({ pts: '22', reb: '4', oreb: '0', fg: '8-12', tp: '2/5', ft: '4/9', pm: '+4' });
-  ok(bv.fgp === '66.7' && bv.ts === '68.9' && bv.dreb === '4' && bv.fg === '8/12' && bv.pm === '4', 'FG%, TS% and DREB are worked out from the rest (matches the app: 66.7, 68.9, 4)');
-  ok(D.boxValues({ pts: '22', fg: '8/12', ft: '4/9', fgp: '70.0', ts: '60.0' }).fgp === '70.0' && D.boxValues({ pts: '22', fg: '8/12', ft: '4/9', ts: '60.0' }).ts === '60.0', 'typed FG% and TS% win over the worked-out ones');
-  G.newGraphic('ncaa', 'boxscore'); G.render();
-  w.document.querySelector('[data-paste]').value = line;
-  w.document.querySelector('[data-act="paste-fill"]').click();
-  ok(G.cur.f.player === 'Josiah Lake II' && G.cur.f.pts === '22' && /Filled/.test(w.document.getElementById('gxForm').innerHTML) && w.document.querySelector('#gxForm [data-k="opp"]').value === 'Milwaukee', 'the Fill button fills the form');
-  w.document.querySelector('[data-paste]').value = 'nope';
-  w.document.querySelector('[data-act="paste-fill"]').click();
-  ok(/Couldn/.test(w.document.getElementById('gxForm').innerHTML) && G.cur.f.player === 'Josiah Lake II', 'text that is not a stat line leaves the form alone');
+  // Screenshot: a photo with the person's own screenshot laid over it.
+  G.newGraphic('nba', 'screenshot'); G.render();
+  ok(G.cur.size === '3x4' && body().querySelector('[data-upload-shot]') && body().querySelector('[data-k="shotSize"]') && body().querySelector('[data-k="photo"]'), 'the screenshot template has a photo, a screenshot upload and size controls');
+  G.shotData = 'data:image/png;base64,AAAA';
+  ok(G.drawable().f.shot === G.shotData && (G.cur.f.shot === undefined), 'the screenshot is drawn but is not part of the graphic itself');
+  await G.save();
+  ok(saved.items[saved.items.length - 1].f.shot === undefined, 'a screenshot is not saved to the database (like uploaded photos)');
+  G.shotData = '';
+  // Text and accent colors.
+  G.newGraphic('nba', 'statline'); G.render();
+  body().querySelector('[data-col="text"][data-c="#111216"]').click();
+  ok(G.cur.style.text === '#111216', 'text color can be picked');
+  body().querySelector('[data-col="text"][data-c="#ffffff"]').click();
+  ok(G.cur.style.text === '', 'the default text color is stored as empty');
+  const cp = body().querySelector('[data-col-pick="accent"]'); cp.value = '#22c55e'; cp.dispatchEvent(new w.Event('input', { bubbles: true }));
+  ok(G.cur.style.accent === '#22c55e', 'accent color can be picked');
+  // Five templates; the video overlay and the designed cover are options inside two of them.
+  ok([...body().querySelectorAll('.gx-row:not(.gx-sub) [data-set="tpl"]')].map(b => b.dataset.v).join() === 'statline,screenshot,awards,leaders,cover', 'five templates');
+  body().querySelector('[data-set="tpl"][data-v="overlay"]').click();
+  ok(G.cur.tpl === 'overlay' && body().querySelector('.gx-sub [data-v="statline"]'), 'the video overlay is an option under Stat line');
   G.newGraphic('nba', 'statline');
   body().querySelector('[data-set="tpl"][data-v="awards"]').click();
   ok(/Player of the Week/.test(body().innerHTML) && !/Prospect of the Week/.test(body().innerHTML), 'NCAA awards use NCAA award names');
@@ -91,9 +95,9 @@ const ROOT = path.join(RP, '..');
   ok(G.cur.f.rows.length === 6, 'rows can be added');
   body().querySelector('[data-act="del-row"][data-i="5"]').click();
   await G.save();
-  ok(saved && saved.items.length === 1 && saved.items[0].tpl === 'awards' && saved.items[0].name, 'saves to the database with a name');
+  ok(saved && saved.items.length === 2 && saved.items[1].tpl === 'awards' && saved.items[0].name, 'saves to the database with a name');
   G.cur.f.title = 'Changed'; await G.save(true);
-  ok(saved.items.length === 2, 'save as copy adds a second graphic');
+  ok(saved.items.length === 3, 'save as copy adds a second graphic');
   w.Cloud.admin = false;
   ok(await G.persist() === false && /admin/.test(G.msg), 'non-admins cannot save');
 })();

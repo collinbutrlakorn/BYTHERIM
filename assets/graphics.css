@@ -85,8 +85,6 @@
 /* Video overlay: transparent, shown over a checkerboard */
 .gx-clear canvas { cursor: default; touch-action: auto; background: repeating-conic-gradient(#2a2d35 0% 25%, #1b1d23 0% 50%) 50% / 28px 28px; }
 .gx-fixed { padding: .55rem .75rem; border: 1px solid var(--border); border-radius: var(--r-md); font-size: .9rem; opacity: .85; }
-.gx-game3 { grid-template-columns: 4.5rem minmax(0, 1.6fr) minmax(0, 1fr); }
-.gx-boxrow { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0.5rem; margin-bottom: 0.5rem; }
-.gx-boxrow input { min-width: 0; text-align: center; }
-.gx-panel textarea { width: 100%; box-sizing: border-box; font: inherit; padding: 0.5rem 0.6rem; border-radius: 8px; border: 1px solid var(--line, rgba(128,128,128,0.35)); background: transparent; color: inherit; resize: vertical; }
-@media (max-width: 520px) { .gx-game3 { grid-template-columns: 4.5rem minmax(0, 1fr); } .gx-boxrow { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.gx-sub { margin-top: -0.2rem; }
+.gx-sub .gx-seg button { font-size: 0.85rem; }
+.gx-warn { color: #b45309; }

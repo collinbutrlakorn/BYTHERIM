@@ -88,7 +88,12 @@
           // Phone and carrier networks often block Firestore's default
           // streaming connection; this falls back to plain requests when that
           // happens instead of reporting the database as offline.
-          try { this.db.settings({ experimentalAutoDetectLongPolling: true, merge: true }); } catch (e) { /* already in use */ }
+          // Phones and tablets (an iPad reports itself as a Mac, hence the
+          // touch check) go straight to plain requests: auto-detecting can
+          // sit waiting on a connection that never opens.
+          const nav = typeof navigator !== 'undefined' ? navigator : {};
+          const touch = /iPhone|iPad|iPod|Android|Mobile/i.test(nav.userAgent || '') || (nav.maxTouchPoints > 1 && /Mac/i.test(nav.platform || ''));
+          try { this.db.settings(touch ? { experimentalForceLongPolling: true, merge: true } : { experimentalAutoDetectLongPolling: true, merge: true }); } catch (e) { /* already in use */ }
           this.enabled = true;
           await new Promise(resolve => {
             let first = true;
@@ -184,7 +189,7 @@
       let last = null;
       for (let i = 0; i < 3; i++) {
         try {
-          const snap = await this.db.doc('config/admins').get();
+          const snap = await Promise.race([this.db.doc('config/admins').get(), new Promise((_, rej) => setTimeout(() => rej(Object.assign(new Error('The admin lookup timed out.'), { code: 'timeout' })), 8000))]);
           const list = (snap.exists && snap.data().emails) || [];
           const yes = list.map(x => String(x).toLowerCase()).includes(u.email.toLowerCase());
           this.adminError = false;
@@ -192,7 +197,7 @@
           return yes;
         } catch (e) {
           last = e;
-          if (/permission/i.test((e && e.code) || '')) break;
+          if (/permission|timeout/i.test((e && e.code) || '')) break;
           if (i < 2) await new Promise(r => setTimeout(r, 700 * (i + 1)));
         }
       }
