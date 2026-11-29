@@ -10,7 +10,7 @@
   const clone = o => JSON.parse(JSON.stringify(o));
 
   const LOOKS = [['nba', 'NBA'], ['draft', 'Draft'], ['ncaa', 'NCAA']];
-  const TPLS = [['statline', 'Statline'], ['awards', 'Weekly awards'], ['leaders', 'Top performances'], ['overlay', 'Video overlay'], ['cover', 'Cover'], ['thumb', 'Reel thumbnail']];
+  const TPLS = [['statline', 'Statline'], ['boxscore', 'Box score'], ['awards', 'Weekly awards'], ['leaders', 'Top performances'], ['overlay', 'Video overlay'], ['cover', 'Cover'], ['thumb', 'Reel thumbnail']];
   const SIZE_KEYS = ['3x4', '4x5', '1x1', '9x16'];
   // Thumbnails (Cover, Reel thumbnail) start at 3:4, the shape both the
   // TikTok and Instagram profile grids show. The Reel thumbnail is only
@@ -43,6 +43,11 @@
       term: 'TS%', explain: 'Why *scoring efficiency* beats points per game', formula: '',
       teamA: 'Team A', scoreA: '00', teamB: 'Team B', scoreB: '00', headline: 'What *happened* in the game', context: '',
       team: '', note: ''
+    };
+    if (tpl === 'boxscore') return {
+      note: today(), player: 'Player Name', team: '', pos: '', rating: '', hashtags: '', photo: '', link: '',
+      where: 'vs', opp: 'Opponent', score: '00-00',
+      min: '0', pts: '0', reb: '0', ast: '0', stl: '0', blk: '0', pm: '', fg: '0/0', tp: '0/0', ft: '0/0', to: '0', pf: '0', oreb: '', dreb: '', fgp: '', ts: ''
     };
     if (tpl === 'cover') return { title: 'BEAST', sub: '', swipe: true, swipeText: 'Swipe for the stats', player: '', photo: '', tint: '0' };
     if (tpl === 'overlay') return {
@@ -82,6 +87,33 @@
   function seasonLine(p) {
     const s = seasonOf(p);
     return ['PTS', 'REB', 'AST'].filter(k => s[k] != null).map(k => `${s[k]} ${k}`).join(' · ');
+  }
+
+  // A Real App link's page description reads like
+  //   Name (School, G): 22 pts, 4 reb, 3 ast in 35 min vs Opp. Final: Opp 76 @ School 85. College Basketball, Nov 29, 2026.
+  // The page has nothing else (no shooting or fouls), so that is all this fills.
+  function parseLine(text) {
+    const t = String(text || '').replace(/\s+/g, ' ').trim();
+    if (!t) return null;
+    const out = {}, who = /^(.+?)\s*\(([^,)]+?)(?:,\s*([A-Za-z\-\/]{1,5}))?\)\s*:/.exec(t) || /^([^:|(]+?)\s*:/.exec(t);
+    if (who) { out.player = who[1].trim(); if (who[2]) out.team = who[2].trim(); if (who[3]) out.pos = who[3].toUpperCase(); }
+    [['pts', 'pts'], ['reb', 'reb'], ['ast', 'ast'], ['stl', 'stl'], ['blk', 'blk']].forEach(([k, w]) => { const m = new RegExp('(\\d+)\\s*' + w + '\\b', 'i').exec(t); if (m) out[k] = m[1]; });
+    const mn = /\bin\s+(\d+)\s*min/i.exec(t); if (mn) out.min = mn[1];
+    const fin = /Final[^:]*:\s*(.+?)\s+(\d+)\s*(@|vs\.?|at)\s*(.+?)\s+(\d+)\b/i.exec(t);
+    if (fin) {
+      const [, a, as, , b, bs] = fin, mine = out.team ? out.team.toLowerCase() : '';
+      const homeIsMine = mine ? b.toLowerCase().includes(mine) || mine.includes(b.toLowerCase()) : true;
+      out.where = homeIsMine ? 'vs' : '@';
+      out.opp = (homeIsMine ? a : b).trim();
+      out.score = homeIsMine ? `${bs}-${as}` : `${as}-${bs}`;
+      if (!out.team) out.team = b.trim();
+    } else {
+      const o = /\b(vs\.?|@|at)\s+([A-Z][^.|]*?)(?:\.|\s*\||$)/.exec(t);
+      if (o) { out.where = /@|at/i.test(o[1]) ? '@' : 'vs'; out.opp = o[2].trim(); }
+    }
+    const d = /([A-Z][a-z]{2,8}\.? \d{1,2},? \d{4})/.exec(t);
+    if (d) { const dt = new Date(d[1].replace(/\./, '')); if (!isNaN(dt)) out.note = root.GraphicsDraw.prettyDate(dt); }
+    return out.player && (out.pts != null || out.opp) ? out : null;
   }
 
   const Graphics = {
@@ -174,7 +206,8 @@
       const fld = (k, label, ph = '') => `<label class="site-field"><span>${label}</span><input type="text" data-k="${k}" value="${esc(getPath(f, k))}" placeholder="${esc(ph)}"></label>`;
       const has = !!(f.photo || this.uploaded);
       const rng = (k, label, min, max, def) => `<label class="site-field gx-range"><span>${label} <b data-out="${k}">${esc(getPath(f, k) === '' ? def : getPath(f, k))}</b></span><input type="range" min="${min}" max="${max}" step="1" data-k="${k}" value="${esc(getPath(f, k) === '' ? def : getPath(f, k))}"></label>`;
-      return `<h3 class="gx-h3">Background photo <small>fills the graphic behind everything; drag the preview to move it, scroll on it to zoom</small></h3>
+      const bx = this.cur.tpl === 'boxscore';
+      return `<h3 class="gx-h3">${bx ? 'Headshot <small>shows in the circle at the top-left of the card</small>' : 'Background photo <small>fills the graphic behind everything; drag the preview to move it, scroll on it to zoom</small>'}</h3>
           <div class="gx-photo">
             ${fld('photo', 'Photo URL', 'https://… (optional)')}
             <label class="sim-btn sim-btn-secondary btn-sm gx-upload">Upload photo<input type="file" accept="image/*" data-upload hidden></label>
@@ -182,10 +215,10 @@
           ${this.uploaded ? '<p class="adm-note">Using an uploaded photo. Uploads aren\'t saved with the graphic. <button type="button" class="gx-link" data-act="clear-photo">Remove</button></p>' : ''}
           ${has ? `<div class="gx-sliders">
             ${rng('zoom', 'Size %', 100, 300, 100)}
-            ${rng('tint', 'Darken %', 0, 95, 35)}
-            ${rng('shade', 'Edge shadow %', 0, 100, 70)}
+            ${bx ? '' : rng('tint', 'Darken %', 0, 95, 35)}
+            ${bx ? '' : rng('shade', 'Edge shadow %', 0, 100, 70)}
             ${rng('photoX', 'Left ↔ right', 0, 100, 50)}
-            ${rng('photoY', 'Top ↕ bottom', 0, 100, 30)}
+            ${rng('photoY', 'Top ↕ bottom', 0, bx ? 100 : 100, bx ? 20 : 30)}
           </div>
           <button type="button" class="gx-link" data-act="reset-photo">Reset size and position</button>` : ''}`;
     },
@@ -199,7 +232,7 @@
       const sel = (k, label, opts, def) => `<label class="site-field"><span>${label}</span><select data-k="${k}">${opts.map(([v, l]) => `<option value="${v}"${(f[k] || def) === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>`;
       const ovTop = `<div class="gx-fields2">${sel('layout', 'Layout', [['stat', 'Stat card'], ['big', 'Big number']], 'stat')}${sel('pos', 'Where it sits', [['low', 'Lower (above the caption)'], ['mid', 'Middle'], ['top', 'Top']], 'low')}</div>
         <label class="site-field gx-range"><span>Card opacity <b data-out="opacity">${esc(f.opacity === '' || f.opacity == null ? 96 : f.opacity)}</b></span><input type="range" min="40" max="100" step="1" data-k="opacity" value="${esc(f.opacity === '' || f.opacity == null ? 96 : f.opacity)}"></label>`;
-      const top = g.tpl === 'overlay' ? ovTop : g.tpl === 'statline' ? `${fld('note', 'Date', 'Oct 7th, 2026')}${label}` : `<div class="gx-fields2">
+      const top = g.tpl === 'overlay' ? ovTop : g.tpl === 'statline' || g.tpl === 'boxscore' ? `${fld('note', 'Date', 'Oct 7th, 2026')}${label}` : `<div class="gx-fields2">
           <div>${fld('note', 'Date', 'Oct 7th, 2026')}${weekBtn}</div>
           ${fld('kicker', 'Small line over the title', 'Week 1')}
         </div>
@@ -240,6 +273,31 @@
         ${fld('sub', 'Small line over it (optional)', '48 PTS ON 17 SHOTS')}
         <label class="gx-check"><input type="checkbox" data-k="swipe" ${f.swipe !== false ? 'checked' : ''}> Show the swipe line</label>
         ${f.swipe !== false ? fld('swipeText', 'Swipe line', 'Swipe for the stats') : ''}${datalist}`;
+      if (g.tpl === 'boxscore') {
+        const row = (list) => `<div class="gx-boxrow">${list.map(([k, l, ph]) => `<label class="site-field"><span>${l}</span><input type="text" data-k="${k}" value="${esc(getPath(f, k))}" placeholder="${ph || ''}"></label>`).join('')}</div>`;
+        return `<h3 class="gx-h3">Fill from a Real App link <small>optional</small></h3>
+          <label class="site-field"><span>Link</span><input type="text" data-k="link" value="${esc(f.link)}" placeholder="https://www.realapp.com/…"></label>
+          <label class="site-field"><span>Link text</span><textarea data-paste rows="3" placeholder="Josiah Lake II (Oregon State, G): 22 pts, 4 reb, 3 ast in 35 min vs Milwaukee. Final: Milwaukee 76 @ Oregon State 85. College Basketball, Nov 29, 2026."></textarea></label>
+          <button type="button" class="sim-btn sim-btn-secondary btn-sm" data-act="paste-fill">Fill from the text</button>
+          <p class="adm-note">A page this site can't open from your browser, so paste the link's description instead (the text under the link when you share it, or run <code>node tools/realapp-line.mjs &lt;link&gt;</code> and paste what it prints). It carries the name, school, position, points, rebounds, assists, minutes, opponent and score. Shooting, fouls, +/- and the rest are only in the app, so type those below.</p>
+          ${f.pasteMsg ? `<p class="adm-note">${esc(f.pasteMsg)}</p>` : ''}
+          ${top}
+          <h3 class="gx-h3">Player</h3>
+          ${fld('player', 'Name', 'J. Lake II', players + ' data-pick="boxscore"')}
+          <div class="gx-fields2">${fld('team', 'Team', teamPh)}${fld('pos', 'Position', 'G')}</div>
+          <div class="gx-fields2">${fld('rating', 'Top-right number (optional)', '4.8')}${fld('hashtags', 'Hashtags (optional)', '#20points #seasonhigh')}</div>
+          <h3 class="gx-h3">Game</h3>
+          <div class="gx-game gx-game3">
+            <label class="site-field"><span>Where</span><select data-k="where">${[['vs', 'vs'], ['@', '@']].map(([v, l]) => `<option value="${v}"${(f.where || 'vs') === v ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
+            ${fld('opp', 'Opponent', 'Milwaukee')}
+            ${fld('score', 'Score, his team first', '85-76')}
+          </div>
+          <h3 class="gx-h3">Box score <small>shooting as made/attempts; FG%, TS% and defensive rebounds fill themselves when left empty</small></h3>
+          ${row([['min', 'MIN'], ['pts', 'PTS'], ['reb', 'REB'], ['ast', 'AST'], ['stl', 'STL'], ['blk', 'BLK']])}
+          ${row([['fg', 'FG', '8/12'], ['tp', '3FG', '2/5'], ['ft', 'FT', '4/9'], ['pm', '+/-', '4']])}
+          ${row([['to', 'TO'], ['pf', 'PF'], ['oreb', 'OREB'], ['dreb', 'DREB'], ['fgp', 'FG%', 'auto'], ['ts', 'TS%', 'auto']])}
+          ${datalist}`;
+      }
       if (g.tpl === 'statline' || g.tpl === 'overlay') {
         return `${top}
           <h3 class="gx-h3">Game</h3>
@@ -293,7 +351,7 @@
         ${list.length ? `<div class="gx-lib">${list.map(x => `<button type="button" class="gx-item" data-open="${esc(x.id)}">
             <span class="gx-item-top"><i class="gx-dot" style="background:${esc((x.style && x.style.bg) || root.GraphicsDraw.LOOKS[x.look].bg)}"></i><span class="gx-chip gx-chip-${esc(x.look)}">${esc((LOOKS.find(l => l[0] === x.look) || ['', x.look])[1])}</span></span>
             <b>${esc(x.name || 'Untitled')}</b>
-            <small>${esc((TPLS.find(t => t[0] === x.tpl) || ['', x.tpl])[1])} · ${esc(x.f && x.f.title || '')}</small>
+            <small>${esc((TPLS.find(t => t[0] === x.tpl) || ['', x.tpl])[1])} · ${esc(x.f && (x.f.title || x.f.player) || '')}</small>
             <small>${x.updatedAt ? 'Saved ' + new Date(x.updatedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : ''}</small>
           </button>`).join('')}</div>`
         : `<p class="adm-empty">${this.lib.length ? 'Nothing saved in this look yet.' : 'No saved graphics yet. Make one and press Save graphic.'}</p>`}`;
@@ -363,6 +421,11 @@
       const f = this.cur.f, isPh = v => !v || /^(team|0+|00\.0.*|00 .*|player name)$/i.test(String(v).trim());
       if (input.dataset.pick === 'cover') {
         f.player = p.name;
+        if (p.image && !this.uploaded) f.photo = p.image;
+      } else if (input.dataset.pick === 'boxscore') {
+        f.player = p.name;
+        f.team = p.isPro ? 'Pro' : p.school;
+        if (p.pos) f.pos = p.pos;
         if (p.image && !this.uploaded) f.photo = p.image;
       } else if (input.dataset.pick === 'statline') {
         f.player = p.name;
@@ -497,6 +560,13 @@
           g.f.note = `Week of ${m(a)} ${a.getDate()}–${m(z) === m(a) ? '' : m(z) + ' '}${z.getDate()}`;
           break;
         }
+        case 'paste-fill': {
+          const box = this.el.querySelector('[data-paste]'), got = parseLine(box && box.value);
+          if (!got) { g.f.pasteMsg = 'Couldn\'t find a stat line in that text. It should read like “Name (School, G): 22 pts, 4 reb, 3 ast in 35 min vs Opp. Final: …”.'; document.getElementById('gxForm').innerHTML = this.formHTML(); return; }
+          Object.assign(g.f, got);
+          g.f.pasteMsg = 'Filled: ' + Object.keys(got).join(', ') + '. The rest of the box score is yours to type.';
+          break;
+        }
         case 'add-stat': g.f.stats.push({ label: '', value: '' }); break;
         case 'add-row': rows.push(g.tpl === 'awards' ? { award: '', player: '', team: '', detail: '' } : { player: '', team: '', value: '', detail: '' }); break;
         case 'del-row': rows.splice(+b.dataset.i, 1); break;
@@ -554,7 +624,7 @@
       el.addEventListener('click', e => this.onClick(e));
       // Drag the preview to move the background photo; scroll to zoom it.
       el.addEventListener('pointerdown', e => {
-        if (e.target.id !== 'gxCanvas' || this.cur.tpl === 'overlay' || !(this.cur.f.photo || this.uploaded)) return;
+        if (e.target.id !== 'gxCanvas' || this.cur.tpl === 'overlay' || this.cur.tpl === 'boxscore' || !(this.cur.f.photo || this.uploaded)) return;
         const f = this.cur.f, num = (v, d) => (v === '' || v == null ? d : +v);
         const start = { x: e.clientX, y: e.clientY, px: num(f.photoX, 50), py: num(f.photoY, 30), w: e.target.clientWidth, h: e.target.clientHeight };
         e.target.setPointerCapture(e.pointerId);
@@ -568,7 +638,7 @@
         e.target.addEventListener('pointermove', move); e.target.addEventListener('pointerup', up);
       });
       el.addEventListener('wheel', e => {
-        if (e.target.id !== 'gxCanvas' || this.cur.tpl === 'overlay' || !(this.cur.f.photo || this.uploaded)) return;
+        if (e.target.id !== 'gxCanvas' || this.cur.tpl === 'overlay' || this.cur.tpl === 'boxscore' || !(this.cur.f.photo || this.uploaded)) return;
         e.preventDefault();
         const f = this.cur.f, z = f.zoom === '' || f.zoom == null ? 100 : +f.zoom;
         f.zoom = String(Math.max(100, Math.min(300, Math.round(z - Math.sign(e.deltaY) * 5))));
@@ -618,6 +688,7 @@
 
   Graphics.defaults = defaults;
   Graphics.upgrade = upgrade;
+  Graphics.parseLine = parseLine;
   root.Graphics = Graphics;
   if (typeof document !== 'undefined' && !root.__GRAPHICS_NO_AUTOSTART && document.getElementById('gxBody')) {
     const go = () => Graphics.start();

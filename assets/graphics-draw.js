@@ -726,6 +726,125 @@
     shadow(ctx, false);
   }
 
+
+  // ------------------------------------------------------------ box score card
+  // A dark player stat-line card (name, the big pts / reb / ast, the game,
+  // then the full box score in two rows), sitting on the look's color.
+  const BOX_R1 = [['min', 'MIN'], ['pts', 'PTS'], ['reb', 'REB'], ['ast', 'AST'], ['stl', 'STL'], ['blk', 'BLK'], ['pm', '+/-'], ['fgp', 'FG%'], ['fg', 'FG']];
+  const BOX_R2 = [['tp', '3FG'], ['ft', 'FTS'], ['to', 'TO'], ['pf', 'PF'], ['oreb', 'OREB'], ['dreb', 'DREB'], ['ts', 'TS%']];
+  const ratio = v => { const m = /^\s*(\d+)\s*[\/\-]\s*(\d+)\s*$/.exec(String(v == null ? '' : v)); return m ? [+m[1], +m[2]] : null; };
+  // What the card prints: typed values as typed (makes/attempts as 8/12),
+  // with FG%, TS% and DREB worked out from the rest when left empty.
+  function boxValues(f) {
+    const v = {}, has = x => x != null && String(x).trim() !== '';
+    [...BOX_R1, ...BOX_R2].forEach(([k]) => { v[k] = has(f[k]) ? String(f[k]).trim() : ''; });
+    ['fg', 'tp', 'ft'].forEach(k => { const r = ratio(v[k]); if (r) v[k] = r[0] + '/' + r[1]; });
+    const fg = ratio(f.fg), ft = ratio(f.ft), pts = num(f.pts, null);
+    if (!v.fgp && fg && fg[1]) v.fgp = (fg[0] / fg[1] * 100).toFixed(1);
+    if (!v.ts && fg && pts != null) { const den = 2 * (fg[1] + 0.44 * (ft ? ft[1] : 0)); if (den > 0) v.ts = (pts / den * 100).toFixed(1); }
+    if (!v.dreb && has(f.oreb) && has(f.reb) && num(f.reb, 0) >= num(f.oreb, 0)) v.dreb = String(num(f.reb, 0) - num(f.oreb, 0));
+    v.pm = v.pm.replace(/^\+/, '');
+    return v;
+  }
+  const initials = n => String(n || '').trim().split(/\s+/).filter(Boolean).map(w => w[0]).slice(0, 2).join('').toUpperCase();
+
+  async function boxscore(ctx, L, g, H, top, bottom, photo) {
+    const f = g.f, v = boxValues(f);
+    const [teamLogo, oppLogo] = await Promise.all([f.team ? loadImg(logoSrc(g.look, f.team)) : null, f.opp ? loadImg(logoSrc(g.look, f.opp)) : null]);
+    const tags = String(f.hashtags || '').split(/[\s,]+/).filter(Boolean).map(t => (t[0] === '#' ? t : '#' + t));
+    const INK = '#ececee', MUTED = '#8e8e93', GREEN = '#16a870', RED = '#ef4444';
+    // Local units are a 1320-wide card; k fits it to the graphic.
+    const CW = W - M * 2, k = CW / 1320;
+    const mc = tags.length ? 425 : 340;          // matchup row centre
+    const r1 = mc + 150, r2 = r1 + 134;          // number baselines
+    const HC = r2 + 44 + 56, ch = HC * k;
+    const y0 = top + Math.max(8, (bottom - top - ch) / 2);
+    ctx.save();
+    ctx.translate(M, y0);
+    shadow(ctx, true, 10);
+    ctx.fillStyle = '#1b1b1d'; rrect(ctx, 0, 0, CW, ch, 40 * k); ctx.fill();
+    shadow(ctx, false);
+    ctx.strokeStyle = 'rgba(255,255,255,0.08)'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.scale(k, k);
+    ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+
+    // Avatar: the headshot (or initials), with the team logo on its corner.
+    const AX = 132, AY = 128, AR = 84;
+    ctx.save(); ctx.beginPath(); ctx.arc(AX, AY, AR, 0, Math.PI * 2); ctx.clip();
+    ctx.fillStyle = '#2c2c2e'; ctx.fillRect(AX - AR, AY - AR, AR * 2, AR * 2);
+    if (photo) {
+      const z = Math.max(1, num(f.zoom, 100) / 100), sc = Math.max(AR * 2 / photo.naturalWidth, AR * 2 / photo.naturalHeight) * z;
+      const iw = photo.naturalWidth * sc, ih = photo.naturalHeight * sc;
+      ctx.drawImage(photo, AX - AR - (iw - AR * 2) * num(f.photoX, 50) / 100, AY - AR - (ih - AR * 2) * num(f.photoY, 20) / 100, iw, ih);
+    } else {
+      setFont(ctx, 800, 64, FONT.body, false, -1); ctx.fillStyle = MUTED; ctx.textAlign = 'center';
+      ctx.fillText(initials(f.player) || '?', AX, AY + 22); ctx.textAlign = 'left';
+    }
+    ctx.restore();
+    if (teamLogo) logoFit(ctx, teamLogo, AX + AR * 0.8, AY + AR * 0.8, 72);
+
+    // Name and team, the rating at the right.
+    let right = 1270;
+    if (f.rating) {
+      setFont(ctx, 800, 54, FONT.body, false, -1); ctx.fillStyle = L.a; ctx.textAlign = 'right';
+      ctx.fillText(String(f.rating), right, 82); right -= ctx.measureText(String(f.rating)).width + 30; ctx.textAlign = 'left';
+    }
+    const nx = 242;
+    const nm = sized(ctx, f.player || '', 50, 28, right - nx, s => setFont(ctx, 600, s, FONT.body, false, -0.5));
+    ctx.fillStyle = INK; ctx.fillText(nm.text, nx, 82);
+    if (f.team) {
+      const nw = ctx.measureText(nm.text).width;
+      setFont(ctx, 500, 44, FONT.body, false, -0.5); ctx.fillStyle = MUTED;
+      ctx.fillText(fit(ctx, ' · ' + f.team, Math.max(0, right - nx - nw - 10)), nx + nw, 82);
+    }
+    // Big line.
+    let bx = nx;
+    [['pts', 'pts'], ['reb', 'reb'], ['ast', 'ast']].forEach(([key, lab]) => {
+      const val = v[key] || '0';
+      setFont(ctx, 800, 118, FONT.body, false, -3); ctx.fillStyle = INK; ctx.fillText(val, bx, 190);
+      bx += ctx.measureText(val).width + 12;
+      setFont(ctx, 500, 46, FONT.body, false, -0.5); ctx.fillStyle = MUTED; ctx.fillText(lab, bx, 190);
+      bx += ctx.measureText(lab).width + 44;
+    });
+    ctx.fillStyle = 'rgba(255,255,255,0.09)'; ctx.fillRect(0, 250, 1320, 2);
+
+    // Hashtags.
+    if (tags.length) {
+      setFont(ctx, 700, 54, FONT.body, false, -1); ctx.fillStyle = L.a;
+      let x = 50;
+      for (const t of tags) { const w = ctx.measureText(t).width; if (x + w > 1270) break; ctx.fillText(t, x, 335); x += w + 48; }
+    }
+
+    // Position and opponent on the left; the score, with both logos, on the right.
+    const away = f.where === '@';
+    const left = [f.pos, f.opp ? `${f.where || 'vs'} ${f.opp}` : ''].filter(Boolean).join(' · ');
+    setFont(ctx, 700, 46, FONT.body, false, -1); ctx.fillStyle = MUTED;
+    ctx.fillText(fit(ctx, left, 640), 50, mc + 16);
+    const sm = /(\d+)\D+(\d+)/.exec(String(f.score || ''));
+    if (sm || teamLogo || oppLogo) {
+      const shown = sm ? (away ? `${sm[1]}-${sm[2]}` : `${sm[2]}-${sm[1]}`) : '';   // away team first, as a scoreboard reads
+      const logoL = away ? teamLogo : oppLogo, logoR = away ? oppLogo : teamLogo;
+      let rx = 1270;
+      if (logoR) { logoFit(ctx, logoR, rx - 34, mc, 64); rx -= 90; }
+      if (shown) { setFont(ctx, 700, 64, FONT.body, false, -1.5); ctx.fillStyle = L.a; ctx.textAlign = 'right'; ctx.fillText(shown, rx, mc + 22); rx -= ctx.measureText(shown).width + 26; ctx.textAlign = 'left'; }
+      if (logoL) logoFit(ctx, logoL, rx - 34, mc, 64);
+    }
+
+    // The box score: blanks drop out so the row stays tight.
+    const colW = 1220 / 9;
+    [[BOX_R1, r1], [BOX_R2, r2]].forEach(([cols, y]) => {
+      cols.filter(([key]) => v[key] !== '').forEach(([key, lab], i) => {
+        const x = 50 + i * colW;
+        const ns = sized(ctx, v[key], 62, 40, colW - 10, z => setFont(ctx, 800, z, FONT.body, false, -1.5));
+        ctx.fillStyle = key === 'pm' ? (/^-/.test(v.pm) ? RED : num(v.pm, 0) > 0 ? GREEN : INK) : INK;
+        ctx.fillText(ns.text, x, y);
+        setFont(ctx, 500, 34, FONT.body, false, 0); ctx.fillStyle = MUTED;
+        ctx.fillText(lab, x, y + 44);
+      });
+    });
+    ctx.restore();
+  }
+
   const TEMPLATES = { statline, awards, leaders, cover };
 
   // ------------------------------------------------------------ draw
@@ -756,9 +875,13 @@
     const F = L.frame && g.tpl !== 'thumb' ? 38 : 0;
     M = 64 + F;
     if (F) { ctx.save(); ctx.beginPath(); ctx.rect(F, F, W - F * 2, H - F * 2); ctx.clip(); }
-    background(ctx, L, LH, photo, f);
+    background(ctx, L, LH, g.tpl === 'boxscore' ? null : photo, f);
     if (g.tpl === 'thumb') await thumb(ctx, L, { ...g, f }, LH, photo, wordmark);
     else if (g.tpl === 'cover') await cover(ctx, L, { ...g, f }, H, 0, 0, photo, wordmark);
+    else if (g.tpl === 'boxscore') {
+      const top = brandBlock(ctx, L, { ...g, f }, wordmark);
+      await boxscore(ctx, L, { ...g, f }, H, top, footer(ctx, L, H), photo);
+    }
     else {
       const top = brandBlock(ctx, L, { ...g, f }, wordmark);
       const bottom = footer(ctx, L, H);
@@ -774,5 +897,5 @@
     return canvas;
   }
 
-  root.GraphicsDraw = { draw, SAFE, TSAFE, LOOKS, SIZES, SWATCHES, FRAMES, NBA_TEAMS, nbaTeam, logoSrc, prettyDate, W };
+  root.GraphicsDraw = { draw, SAFE, TSAFE, LOOKS, SIZES, SWATCHES, FRAMES, NBA_TEAMS, nbaTeam, logoSrc, prettyDate, boxValues, W };
 })(typeof window !== 'undefined' ? window : globalThis);
