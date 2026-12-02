@@ -88,3 +88,7 @@
 .gx-sub { margin-top: -0.2rem; }
 .gx-sub .gx-seg button { font-size: 0.85rem; }
 .gx-warn { color: #b45309; }
+.gx-linkrow { display: flex; gap: 0.6rem; align-items: flex-end; }
+.gx-linkrow .site-field { flex: 1; min-width: 0; margin: 0; }
+.gx-checks { display: flex; flex-wrap: wrap; gap: 0.4rem 1.2rem; margin: 0.4rem 0; }
+#gxForm textarea { width: 100%; box-sizing: border-box; font: inherit; padding: 0.5rem 0.6rem; border-radius: 8px; border: 1px solid var(--border); background: transparent; color: inherit; resize: vertical; }

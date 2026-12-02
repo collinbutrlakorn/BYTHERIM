@@ -631,10 +631,10 @@
     })().catch(() => {});
   }
 
-  // Pages still in beta: a link in the main menu that only appears for
-  // a signed-in admin. The pages themselves also check, and their data is
+  // Admin-only pages: a link in the main menu that only appears for
+  // a signed-in admin (the ones not marked done also carry a Beta tag). The pages themselves also check, and their data is
   // admin-only in the database rules.
-  const BETA_NAV = [{ id: 'league', label: 'League', href: 'league.html' }, { id: 'graphics', label: 'Graphics', href: 'graphics.html' }];
+  const BETA_NAV = [{ id: 'league', label: 'League', href: 'league.html' }, { id: 'graphics', label: 'Graphics', href: 'graphics.html', done: true }];
   let ACTIVE = '';
   function adminNav(on) {
     const nav = document.getElementById('siteNav');
@@ -647,7 +647,7 @@
       a.href = BASE + n.href;
       a.className = 'nav-beta' + (n.id === ACTIVE ? ' active' : '');
       if (n.id === ACTIVE) a.setAttribute('aria-current', 'page');
-      a.innerHTML = `${esc(n.label)}<span class="beta-tag">Beta</span>`;
+      a.innerHTML = esc(n.label) + (n.done ? '' : '<span class="beta-tag">Beta</span>');
       nav.insertBefore(a, rp || null);
     });
   }

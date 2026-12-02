@@ -1,4 +1,4 @@
-// BYTHERIM Graphics (beta): admin-only graphics maker (graphics.html).
+// BYTHERIM Graphics: admin-only graphics maker (graphics.html).
 // Pick a look (NBA, Draft or NCAA) and a template (statline, weekly
 // awards, top performances), fill in the fields, and download a PNG to
 // finish in Canva. Saved graphics are one document, graphics/library,
@@ -12,7 +12,7 @@
   const LOOKS = [['nba', 'NBA'], ['draft', 'Draft'], ['ncaa', 'NCAA']];
   // Five templates. Statline also comes as a transparent video overlay and
   // Cover as a fuller designed cover; those are one pick underneath.
-  const TPLS = [['statline', 'Stat line'], ['screenshot', 'Screenshot'], ['awards', 'Weekly awards'], ['leaders', 'Top performances'], ['cover', 'Cover']];
+  const TPLS = [['statline', 'Stat line'], ['screenshot', 'Screenshot'], ['awards', 'Weekly awards'], ['leaders', 'Top performances'], ['post', 'X post'], ['cover', 'Cover']];
   const GROUPS = { statline: [['statline', 'Graphic'], ['overlay', 'Video overlay (transparent)']], cover: [['cover', 'Big word'], ['thumb', 'Designed cover']] };
   const groupOf = t => (t === 'overlay' ? 'statline' : t === 'thumb' ? 'cover' : t);
   const TPL_NAMES = { overlay: 'Video overlay', thumb: 'Designed cover' };
@@ -21,7 +21,7 @@
   // TikTok and Instagram profile grids show. The Reel thumbnail is only
   // ever 3:4 or the full 9:16.
   const THUMB_SIZES = ['3x4', '9x16'];
-  const isGrid = t => t === 'cover' || t === 'thumb' || t === 'screenshot';
+  const isGrid = t => t === 'cover' || t === 'thumb' || t === 'screenshot' || t === 'post';
   const today = () => root.GraphicsDraw.prettyDate(new Date());
   const CLASS = { FR: 'Freshman', SO: 'Sophomore', JR: 'Junior', SR: 'Senior', INTL: 'International' };
 
@@ -49,6 +49,7 @@
       teamA: 'Team A', scoreA: '00', teamB: 'Team B', scoreB: '00', headline: 'What *happened* in the game', context: '',
       team: '', note: ''
     };
+    if (tpl === 'post') return { photo: '', tint: '25', shade: '60', link: '', name: '', handle: '', verified: false, text: '', date: '', avatar: '', image: '', noImage: false, theme: 'dark', cardW: '86', cardY: '7', msg: '' };
     if (tpl === 'screenshot') return { photo: '', tint: '20', shade: '60', shotSize: '78', shotY: '7', shotR: '0', player: '' };
     if (tpl === 'cover') return { title: 'BEAST', sub: '', swipe: true, swipeText: 'Swipe for the stats', player: '', photo: '', tint: '0' };
     if (tpl === 'overlay') return {
@@ -88,6 +89,34 @@
   function seasonLine(p) {
     const s = seasonOf(p);
     return ['PTS', 'REB', 'AST'].filter(k => s[k] != null).map(k => `${s[k]} ${k}`).join(' · ');
+  }
+
+  // x.com / twitter.com status links, with or without the www, query string or /photo/1.
+  function parseTweetUrl(u) {
+    const m = /^\s*(?:https?:\/\/)?(?:www\.|mobile\.)?(?:x|twitter|fxtwitter|vxtwitter)\.com\/([A-Za-z0-9_]+)\/status(?:es)?\/(\d+)/i.exec(String(u || ''));
+    return m ? { user: m[1], id: m[2] } : null;
+  }
+  const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  function tweetDate(d) {
+    if (isNaN(d)) return '';
+    const h = d.getHours() % 12 || 12, m = String(d.getMinutes()).padStart(2, '0');
+    return `${h}:${m} ${d.getHours() < 12 ? 'AM' : 'PM'} · ${MONTHS[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`;
+  }
+  // FxTwitter and VxTwitter answer in different shapes; both end up as these fields.
+  function tweetFields(j) {
+    if (!j) return null;
+    if (j.tweet) {
+      const t = j.tweet, a = t.author || {}, med = (t.media && (t.media.photos || [])[0]) || (t.media && (t.media.videos || [])[0] && { url: t.media.videos[0].thumbnail_url }) || null;
+      return {
+        name: a.name || '', handle: a.screen_name ? '@' + a.screen_name : '', text: t.text || '', avatar: a.avatar_url || '', verified: !!(a.verification && a.verification.verified),
+        date: tweetDate(new Date(t.created_timestamp ? t.created_timestamp * 1000 : t.created_at)), image: med && med.url || ''
+      };
+    }
+    if (j.user_screen_name || j.text) {
+      const med = (j.media || []).find(m => m.type === 'image') || (j.media || [])[0];
+      return { name: j.user_name || '', handle: j.user_screen_name ? '@' + j.user_screen_name : '', text: j.text || '', avatar: j.user_profile_image_url || '', verified: false, date: tweetDate(new Date((j.date_epoch || 0) * 1000)), image: med ? (med.thumbnail_url || med.url) : '' };
+    }
+    return null;
   }
 
   const Graphics = {
@@ -173,7 +202,7 @@
         return `<div class="site-field"><span>${label}</span><div class="gx-swatches">${all.map(c => `<button type="button" class="gx-sw${cur === c.toLowerCase() ? ' on' : ''}" data-col="${key}" data-c="${c}" style="background:${c}" aria-label="${label} ${c}"></button>`).join('')}
           <input type="color" data-col-pick="${key}" value="${esc(cur)}" aria-label="Custom ${label.toLowerCase()}"></div></div>`;
       };
-      const colors = g.tpl === 'screenshot' ? '' : `<div class="gx-fields2">${col('text', 'Text', '#ffffff', ['#f3ead9', '#111216', '#e2b45a'])}${col('accent', 'Accent', D.LOOKS[g.look].a, ['#e5243b', '#e283cd', '#1d9bf0', '#e2b45a', '#22c55e', '#ffffff'])}</div>`;
+      const colors = g.tpl === 'screenshot' || g.tpl === 'post' ? '' : `<div class="gx-fields2">${col('text', 'Text', '#ffffff', ['#f3ead9', '#111216', '#e2b45a'])}${col('accent', 'Accent', D.LOOKS[g.look].a, ['#e5243b', '#e283cd', '#1d9bf0', '#e2b45a', '#22c55e', '#ffffff'])}</div>`;
       return `${colors}<div class="gx-fields2">
           <div class="site-field"><span>Background</span><div class="gx-swatches">${list.map(c => `<button type="button" class="gx-sw${cur.toLowerCase() === c.toLowerCase() ? ' on' : ''}" data-bg="${c}" style="background:${c}" aria-label="${c}"></button>`).join('')}
             <input type="color" data-bg-pick value="${esc(cur)}" aria-label="Custom color"></div></div>
@@ -255,6 +284,18 @@
         ${fld('sub', 'Small line over it (optional)', '48 PTS ON 17 SHOTS')}
         <label class="gx-check"><input type="checkbox" data-k="swipe" ${f.swipe !== false ? 'checked' : ''}> Show the swipe line</label>
         ${f.swipe !== false ? fld('swipeText', 'Swipe line', 'Swipe for the stats') : ''}${datalist}`;
+      if (g.tpl === 'post') return `<h3 class="gx-h3">Post <small>paste an X link and the post fills in</small></h3>
+        <div class="gx-linkrow"><label class="site-field"><span>X link</span><input type="text" data-k="link" value="${esc(f.link)}" placeholder="https://x.com/user/status/…"></label>
+        <button type="button" class="sim-btn btn-sm" data-act="get-post">Get post</button></div>
+        ${f.msg ? `<p class="adm-note">${esc(f.msg)}</p>` : ''}
+        <div class="gx-fields2">${fld('name', 'Name', 'BYTHERIM')}${fld('handle', 'Handle', '@bytherimhoops')}</div>
+        <label class="site-field"><span>Post text</span><textarea data-k="text" rows="5">${esc(f.text)}</textarea></label>
+        <div class="gx-fields2">${fld('date', 'Date line', '10:15 AM · Dec 2, 2026')}${fld('avatar', 'Profile photo URL')}</div>
+        ${fld('image', 'Photo in the post (URL)')}
+        <div class="gx-checks"><label class="gx-check"><input type="checkbox" data-k="verified" ${f.verified ? 'checked' : ''}> Verified check</label>
+        <label class="gx-check"><input type="checkbox" data-k="noImage" ${f.noImage ? 'checked' : ''}> Leave out the post's photo</label></div>
+        <div class="site-field"><span>Card</span><div class="gx-seg">${[['dark', 'Dark'], ['light', 'Light']].map(([v, l]) => `<button type="button" class="${(f.theme || 'dark') === v ? 'on' : ''}" data-theme="${v}">${l}</button>`).join('')}</div></div>
+        <div class="gx-sliders">${rngf('cardW', 'Card width %', 50, 100, 86)}${rngf('cardY', 'Distance from the bottom %', 0, 40, 7)}</div>`;
       if (g.tpl === 'screenshot') return `<h3 class="gx-h3">Screenshot <small>over the photo, at the bottom</small></h3>
         <div class="gx-photo">
           <label class="sim-btn btn-sm gx-upload">${this.shotData ? 'Replace screenshot' : 'Upload screenshot'}<input type="file" accept="image/*" data-upload-shot hidden></label>
@@ -380,6 +421,23 @@
       }
     },
 
+    // A pasted X link: the public post data comes from FxTwitter (it allows
+    // browser requests; X itself does not), with VxTwitter as the backup.
+    async getPost() {
+      const f = this.cur.f, ref = parseTweetUrl(f.link);
+      const say = m => { f.msg = m; const el = document.getElementById('gxForm'); if (el) el.innerHTML = this.formHTML(); this.redraw(); };
+      if (!ref) return say('That does not look like an X post link (x.com/user/status/123…).');
+      say('Getting the post…');
+      const get = root.fetch ? root.fetch.bind(root) : fetch;
+      let got = null;
+      for (const url of [`https://api.fxtwitter.com/${ref.user}/status/${ref.id}`, `https://api.vxtwitter.com/${ref.user}/status/${ref.id}`]) {
+        try { const r = await get(url); if (r.ok) { got = tweetFields(await r.json()); if (got) break; } } catch (e) { /* try the next */ }
+      }
+      if (!got) return say('Could not get that post. It may be private or deleted, or the lookup service is down. You can still type it in below.');
+      Object.assign(f, got, { msg: 'Filled from the link. Edit anything below.' });
+      this.dirty = true; say(f.msg);
+    },
+
     readShot(file) {
       if (!file || !/^image\//.test(file.type || '')) return;
       const rd = new FileReader();
@@ -460,6 +518,7 @@
       if (!t.dataset.k) return;
       setPath(this.cur.f, t.dataset.k, t.type === 'checkbox' ? t.checked : t.value);
       if (t.dataset.k === 'photo' && t.value) this.uploaded = null;
+      if (t.dataset.k === 'link' && e.type === 'change' && this.cur.tpl === 'post' && parseTweetUrl(t.value)) { this.redraw(); this.getPost(); return; }
       if (t.type === 'range') { const o = this.el.querySelector(`[data-out="${t.dataset.k}"]`); if (o) o.textContent = t.value; }
       if (t.dataset.k === 'photo' && e.type === 'change') document.getElementById('gxStyle').innerHTML = this.styleHTML();
       this.dirty = true;
@@ -510,6 +569,8 @@
         this.cur.style[cs.dataset.col] = cs.dataset.c.toLowerCase() === d.toLowerCase() ? '' : cs.dataset.c;
         this.dirty = true; document.getElementById('gxStyle').innerHTML = this.styleHTML(); this.redraw(); return;
       }
+      const th = e.target.closest('button[data-theme]');
+      if (th) { this.cur.f.theme = th.dataset.theme; this.dirty = true; document.getElementById('gxForm').innerHTML = this.formHTML(); this.redraw(); return; }
       const sw = e.target.closest('button[data-bg]');
       if (sw) {
         this.cur.style.bg = sw.dataset.bg === root.GraphicsDraw.LOOKS[this.cur.look].bg ? '' : sw.dataset.bg;
@@ -550,6 +611,7 @@
           g.f.note = `Week of ${m(a)} ${a.getDate()}–${m(z) === m(a) ? '' : m(z) + ' '}${z.getDate()}`;
           break;
         }
+        case 'get-post': this.getPost(); return;
         case 'clear-shot': this.shotData = ''; document.getElementById('gxForm').innerHTML = this.formHTML(); this.redraw(); return;
         case 'add-stat': g.f.stats.push({ label: '', value: '' }); break;
         case 'add-row': rows.push(g.tpl === 'awards' ? { award: '', player: '', team: '', detail: '' } : { player: '', team: '', value: '', detail: '' }); break;
@@ -688,6 +750,8 @@
 
   Graphics.defaults = defaults;
   Graphics.upgrade = upgrade;
+  Graphics.parseTweetUrl = parseTweetUrl;
+  Graphics.tweetFields = tweetFields;
   root.Graphics = Graphics;
   if (typeof document !== 'undefined' && !root.__GRAPHICS_NO_AUTOSTART && document.getElementById('gxBody')) {
     const go = () => Graphics.start();

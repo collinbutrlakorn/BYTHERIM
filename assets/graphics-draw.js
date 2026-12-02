@@ -760,6 +760,89 @@
     ctx.restore();
   }
 
+  // ------------------------------------------------------------ post
+  // A tweet laid over the photo like a screenshot would be, but drawn crisp
+  // from the post's text, with "via @handle / X" under it.
+  function wrapPlain(ctx, text, maxW) {
+    const out = [];
+    String(text || '').split(/\n/).forEach(par => {
+      const words = par.split(/\s+/).filter(Boolean);
+      if (!words.length) { out.push(''); return; }
+      let line = '';
+      words.forEach(w => {
+        const t = line ? line + ' ' + w : w;
+        if (line && ctx.measureText(t).width > maxW) { out.push(line); line = w; } else line = t;
+      });
+      out.push(line);
+    });
+    return out;
+  }
+  const clean = t => String(t || '').replace(/\s*https?:\/\/t\.co\/\S+/g, '').trim();
+  async function post(ctx, L, g, H, wordmark, avatar, media) {
+    const f = g.f, light = f.theme === 'light';
+    const C = light ? { card: '#ffffff', ink: '#0f1419', mute: '#536471', line: 'rgba(15,20,25,0.12)' } : { card: '#16181c', ink: '#e7e9ea', mute: '#71767b', line: 'rgba(255,255,255,0.12)' };
+    if (wordmark) {
+      const w = 300, h = w * wordmark.naturalHeight / wordmark.naturalWidth;
+      shadow(ctx, true, 3); ctx.drawImage(wordmark, (W - w) / 2, 52, w, h); shadow(ctx, false);
+    }
+    const CW = W * Math.max(50, Math.min(100, num(f.cardW, 86))) / 100, X = (W - CW) / 2, PAD = 44, IW = CW - PAD * 2;
+    const handle = String(f.handle || '').replace(/^@/, '');
+    const via = handle ? `via @${handle} / X` : 'via X';
+    const bottom = H - H * num(f.cardY, 7) / 100 - 56, maxH = bottom - 190;
+    const text = clean(f.text), useMedia = media && !f.noImage;
+    const mh = useMedia ? Math.min(IW * 0.62, IW * media.naturalHeight / media.naturalWidth) : 0;
+    let size = 54, lines, lh, ch;
+    for (; size >= 28; size -= 2) {
+      setFont(ctx, 500, size, FONT.body, false, -0.3);
+      lines = wrapPlain(ctx, text, IW); lh = size * 1.32;
+      ch = PAD + 96 + 26 + lines.length * lh + (useMedia ? 26 + mh : 0) + 30 + 34 + PAD - 10;
+      if (ch <= maxH) break;
+    }
+    const y0 = bottom - ch;
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,0.4)'; ctx.shadowBlur = 40; ctx.shadowOffsetY = 10;
+    ctx.fillStyle = C.card; rrect(ctx, X, y0, CW, ch, 36); ctx.fill();
+    ctx.restore();
+    ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+    // Header: avatar, name (with the check), handle.
+    const AR = 42, ax = X + PAD + AR, ay = y0 + PAD + AR;
+    ctx.save(); ctx.beginPath(); ctx.arc(ax, ay, AR, 0, Math.PI * 2); ctx.clip();
+    ctx.fillStyle = light ? '#e1e8ed' : '#2f3336'; ctx.fillRect(ax - AR, ay - AR, AR * 2, AR * 2);
+    if (avatar) ctx.drawImage(avatar, ax - AR, ay - AR, AR * 2, AR * 2);
+    else { setFont(ctx, 700, 36, FONT.body, false, 0); ctx.fillStyle = C.mute; ctx.textAlign = 'center'; ctx.fillText((String(f.name || handle || '?')[0] || '?').toUpperCase(), ax, ay + 13); }
+    ctx.restore(); ctx.textAlign = 'left';
+    const tx = ax + AR + 22, tw = X + CW - PAD - tx;
+    const nm = sized(ctx, f.name || handle, 38, 26, tw - (f.verified ? 40 : 0), z => setFont(ctx, 700, z, FONT.body, false, -0.4));
+    ctx.fillStyle = C.ink; ctx.fillText(nm.text, tx, ay - 6);
+    if (f.verified) {
+      const vx = tx + ctx.measureText(nm.text).width + 24, vy = ay - 17;
+      ctx.fillStyle = '#1d9bf0'; ctx.beginPath(); ctx.arc(vx, vy, 15, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = 3.5; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      ctx.beginPath(); ctx.moveTo(vx - 7, vy + 1); ctx.lineTo(vx - 2, vy + 6); ctx.lineTo(vx + 8, vy - 6); ctx.stroke();
+    }
+    setFont(ctx, 400, 30, FONT.body, false, 0); ctx.fillStyle = C.mute;
+    ctx.fillText(fit(ctx, handle ? '@' + handle : '', tw), tx, ay + 32);
+    // Body.
+    let y = y0 + PAD + 96 + 26;
+    setFont(ctx, 500, size, FONT.body, false, -0.3); ctx.fillStyle = C.ink;
+    lines.forEach((l, i) => ctx.fillText(l, X + PAD, y + size + i * lh - size * 0.18));
+    y += lines.length * lh;
+    if (useMedia) {
+      y += 26;
+      ctx.save(); rrect(ctx, X + PAD, y, IW, mh, 22); ctx.clip();
+      ctx.imageSmoothingQuality = 'high';
+      const sc = Math.max(IW / media.naturalWidth, mh / media.naturalHeight), iw = media.naturalWidth * sc, ih = media.naturalHeight * sc;
+      ctx.drawImage(media, X + PAD + (IW - iw) / 2, y + (mh - ih) / 2, iw, ih);
+      ctx.restore();
+      ctx.strokeStyle = C.line; ctx.lineWidth = 2; rrect(ctx, X + PAD, y, IW, mh, 22); ctx.stroke();
+      y += mh;
+    }
+    if (f.date) { setFont(ctx, 400, 28, FONT.body, false, 0); ctx.fillStyle = C.mute; ctx.fillText(fit(ctx, f.date, IW), X + PAD, y + 26 + 28); }
+    // The credit, under the card.
+    shadow(ctx, true, 3); setFont(ctx, 500, 30, FONT.body, false, 0.2); ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.textAlign = 'center';
+    ctx.fillText(via, W / 2, bottom + 52); ctx.textAlign = 'left'; shadow(ctx, false);
+  }
+
   const TEMPLATES = { statline, awards, leaders, cover };
 
   // ------------------------------------------------------------ draw
@@ -778,7 +861,7 @@
     const ctx = canvas.getContext && canvas.getContext('2d');
     if (!ctx) return canvas;
     const f = g.f || {};
-    const [wordmark, photo, shotImg] = await Promise.all([loadImg(opts.wordmark || 'assets/logo-header.png'), f.photo ? loadImg(f.photo) : null, f.shot ? loadImg(f.shot) : null, fontsReady()]);
+    const [wordmark, photo, shotImg, avatarImg, mediaImg] = await Promise.all([loadImg(opts.wordmark || 'assets/logo-header.png'), f.photo ? loadImg(f.photo) : null, f.shot ? loadImg(f.shot) : null, g.tpl === 'post' && f.avatar ? loadImg(String(f.avatar).replace('_normal.', '_400x400.')) : null, g.tpl === 'post' && f.image ? loadImg(f.image) : null, fontsReady()]);
     // How sharp the photo will be: pixels it has against pixels it must fill.
     if (photo && g.tpl !== 'overlay') { const z = Math.max(1, num(f.zoom, 100) / 100), need = Math.max(W / photo.naturalWidth, LH / photo.naturalHeight) * z; canvas.photoScale = need; canvas.photoPx = photo.naturalWidth; } else { canvas.photoScale = 0; }
     ctx.setTransform(scale, 0, 0, scale, 0, -cropY * scale);
@@ -798,6 +881,7 @@
     if (g.tpl === 'thumb') await thumb(ctx, L, { ...g, f }, LH, photo, wordmark);
     else if (g.tpl === 'cover') await cover(ctx, L, { ...g, f }, H, 0, 0, photo, wordmark);
     else if (g.tpl === 'screenshot') await screenshot(ctx, L, { ...g, f }, H, wordmark, shotImg);
+    else if (g.tpl === 'post') await post(ctx, L, { ...g, f }, H, wordmark, avatarImg, mediaImg);
     else {
       const top = brandBlock(ctx, L, { ...g, f }, wordmark);
       const bottom = footer(ctx, L, H);
