@@ -49,7 +49,7 @@
       teamA: 'Team A', scoreA: '00', teamB: 'Team B', scoreB: '00', headline: 'What *happened* in the game', context: '',
       team: '', note: ''
     };
-    if (tpl === 'post') return { photo: '', tint: '25', shade: '60', link: '', name: '', handle: '', verified: false, text: '', date: '', avatar: '', image: '', noImage: false, theme: 'dark', cardW: '86', cardY: '7', msg: '' };
+    if (tpl === 'post') return { photo: '', tint: '25', shade: '60', link: '', name: '', handle: '', verified: false, text: '', date: '', avatar: '', image: '', noImage: false, theme: 'dark', cardS: '100', cardW: '86', cardY: '7', msg: '' };
     if (tpl === 'screenshot') return { photo: '', tint: '20', shade: '60', shotSize: '78', shotY: '7', shotR: '0', player: '' };
     if (tpl === 'cover') return { title: 'BEAST', sub: '', swipe: true, swipeText: 'Swipe for the stats', player: '', photo: '', tint: '0' };
     if (tpl === 'overlay') return {
@@ -295,7 +295,7 @@
         <div class="gx-checks"><label class="gx-check"><input type="checkbox" data-k="verified" ${f.verified ? 'checked' : ''}> Verified check</label>
         <label class="gx-check"><input type="checkbox" data-k="noImage" ${f.noImage ? 'checked' : ''}> Leave out the post's photo</label></div>
         <div class="site-field"><span>Card</span><div class="gx-seg">${[['dark', 'Dark'], ['light', 'Light']].map(([v, l]) => `<button type="button" class="${(f.theme || 'dark') === v ? 'on' : ''}" data-theme="${v}">${l}</button>`).join('')}</div></div>
-        <div class="gx-sliders">${rngf('cardW', 'Card width %', 50, 100, 86)}${rngf('cardY', 'Distance from the bottom %', 0, 40, 7)}</div>`;
+        <div class="gx-sliders">${rngf('cardS', 'Size %', 40, 160, 100)}${rngf('cardW', 'Card width %', 50, 100, 86)}${rngf('cardY', 'Distance from the bottom %', 0, 40, 7)}</div>`;
       if (g.tpl === 'screenshot') return `<h3 class="gx-h3">Screenshot <small>over the photo, at the bottom</small></h3>
         <div class="gx-photo">
           <label class="sim-btn btn-sm gx-upload">${this.shotData ? 'Replace screenshot' : 'Upload screenshot'}<input type="file" accept="image/*" data-upload-shot hidden></label>

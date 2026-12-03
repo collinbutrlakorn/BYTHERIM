@@ -785,10 +785,14 @@
       const w = 300, h = w * wordmark.naturalHeight / wordmark.naturalWidth;
       shadow(ctx, true, 3); ctx.drawImage(wordmark, (W - w) / 2, 52, w, h); shadow(ctx, false);
     }
-    const CW = W * Math.max(50, Math.min(100, num(f.cardW, 86))) / 100, X = (W - CW) / 2, PAD = 44, IW = CW - PAD * 2;
+    // Size scales the whole card (text, photo, credit) about its bottom edge;
+    // past the frame's width the card stops widening and the text wraps more.
+    const k = Math.max(0.4, Math.min(1.6, num(f.cardS, 100) / 100));
+    const CW = Math.min(W * Math.max(50, Math.min(100, num(f.cardW, 86))) / 100, W * 0.96 / k), X = (W - CW) / 2, PAD = 44, IW = CW - PAD * 2;
     const handle = String(f.handle || '').replace(/^@/, '');
     const via = handle ? `via @${handle} / X` : 'via X';
-    const bottom = H - H * num(f.cardY, 7) / 100 - 56, maxH = bottom - 190;
+    const bottom = H - H * num(f.cardY, 7) / 100 - 56, maxH = (bottom - 190) / k;
+    ctx.save(); ctx.translate(W / 2, bottom); ctx.scale(k, k); ctx.translate(-W / 2, -bottom);
     const text = clean(f.text), useMedia = media && !f.noImage;
     const mh = useMedia ? Math.min(IW * 0.62, IW * media.naturalHeight / media.naturalWidth) : 0;
     let size = 54, lines, lh, ch;
@@ -841,6 +845,7 @@
     // The credit, under the card.
     shadow(ctx, true, 3); setFont(ctx, 500, 30, FONT.body, false, 0.2); ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.textAlign = 'center';
     ctx.fillText(via, W / 2, bottom + 52); ctx.textAlign = 'left'; shadow(ctx, false);
+    ctx.restore();
   }
 
   const TEMPLATES = { statline, awards, leaders, cover };

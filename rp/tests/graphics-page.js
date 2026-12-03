@@ -88,6 +88,7 @@ const ROOT = path.join(RP, '..');
   ok(/Could not get that post/.test(G.cur.f.msg) && G.cur.f.handle === '@bytherimhoops', 'a failed lookup says so and keeps what was there');
   G.cur.f.link = 'nonsense'; await G.getPost();
   ok(/does not look like/.test(G.cur.f.msg), 'a link that is not a post is refused');
+  ok(body().querySelector('[data-k="cardS"]') && body().querySelector('[data-k="cardW"]') && body().querySelector('[data-k="cardY"]'), 'the post has size, width and position sliders');
   body().querySelector('[data-theme="light"]').click();
   ok(G.cur.f.theme === 'light', 'the card can be light');
   // Text and accent colors.
