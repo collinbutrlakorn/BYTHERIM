@@ -92,3 +92,6 @@
 .gx-linkrow .site-field { flex: 1; min-width: 0; margin: 0; }
 .gx-checks { display: flex; flex-wrap: wrap; gap: 0.4rem 1.2rem; margin: 0.4rem 0; }
 #gxForm textarea { width: 100%; box-sizing: border-box; font: inherit; padding: 0.5rem 0.6rem; border-radius: 8px; border: 1px solid var(--border); background: transparent; color: inherit; resize: vertical; }
+.gx-chips { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.gx-chip { font: 600 0.82rem 'Inter', sans-serif; border: 1px solid var(--border); background: none; color: var(--text-muted); border-radius: 999px; padding: 0.25rem 0.7rem; cursor: pointer; }
+.gx-chip.on { background: var(--accent); color: var(--bg-color); border-color: var(--accent); }

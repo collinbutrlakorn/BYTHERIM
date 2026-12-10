@@ -848,6 +848,106 @@
     ctx.restore();
   }
 
+  // ------------------------------------------------------------ Torvik profile
+  // A player profile built from numbers pasted off a Barttorvik player page.
+  const BART_STATS = {
+    g: ['G', 'GAMES'], min: ['MIN%', 'MIN%'], prpg: ['PRPG!', 'PRPG!'], bpm: ['BPM', 'BPM'], obpm: ['OBPM', 'OBPM'], dbpm: ['DBPM', 'DBPM'],
+    ortg: ['ORtg', 'ORTG'], usg: ['USG%', 'USG%'], efg: ['eFG%', 'EFG%'], ts: ['TS%', 'TS%'], or: ['OR%', 'OREB%'], dr: ['DR%', 'DREB%'],
+    ast: ['AST%', 'AST%'], to: ['TO%', 'TO%'], blk: ['BLK%', 'BLK%'], stl: ['STL%', 'STL%'], ftr: ['FTR', 'FTR'], fc: ['FC/40', 'FOULS/40'], fd: ['FD/40', 'DRAWN/40']
+  };
+  const seasonLabel = y => { const n = +y; return n > 1900 ? `${n - 1}-${String(n).slice(2)}` : String(y || ''); };
+  const pctShow = v => { const n = parseFloat(v); return isNaN(n) ? '–' : (n < 1.5 ? (n * 100).toFixed(1) : String(v)) + '%'; };
+  function bartData(f) {
+    const ss = Array.isArray(f.seasons) ? f.seasons : [];
+    const se = ss[Math.min(ss.length - 1, Math.max(0, f.yi === '' || f.yi == null ? ss.length - 1 : num(f.yi, ss.length - 1)))];
+    if (!se) return null;
+    const sp = se.splits[Math.min(se.splits.length - 1, Math.max(0, num(f.si, 0)))] || se.splits[0];
+    return sp ? { yr: se.yr, label: sp.label, v: sp.v } : null;
+  }
+  async function bart(ctx, L, g, H, wordmark) {
+    const f = g.f, d = bartData(f);
+    if (wordmark) {
+      const w = 300, h = w * wordmark.naturalHeight / wordmark.naturalWidth;
+      shadow(ctx, true, 3); ctx.drawImage(wordmark, (W - w) / 2, 52, w, h); shadow(ctx, false);
+    }
+    const MUTE = 'rgba(255,255,255,0.58)', CW = 960, X0 = (W - CW) / 2, PAD = 48, IW = CW - PAD * 2;
+    const v = d ? d.v : {}, val = k => (v[k] === '' || v[k] == null ? '–' : String(v[k]));
+    const head = String(f.head || 'ortg,usg,ts,bpm').split(',').filter(k => BART_STATS[k]).slice(0, 4);
+    const show = String(f.show == null ? '' : f.show).split(',').filter(k => BART_STATS[k]);
+    const rows = Math.ceil(show.length / 4);
+    const hasShoot = d && (v.ft || v.p2 || v.p3);
+    const ch = PAD + 222 + (head.length ? 150 : 0) + (rows ? rows * 104 + 10 : 0) + (hasShoot ? 170 : 0) + 56;
+    const avail = H - 190 - 56, k = Math.min(1, avail / ch);
+    const y0 = H - 56 - ch * k;
+    ctx.save(); ctx.translate(X0 + CW / 2, y0 + ch * k); ctx.scale(k, k); ctx.translate(-(X0 + CW / 2), -(y0 + ch * k));
+    const top = y0 + ch * k - ch, X = X0;
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,0.4)'; ctx.shadowBlur = 40; ctx.shadowOffsetY = 10;
+    ctx.fillStyle = '#14161a'; rrect(ctx, X, top, CW, ch, 36); ctx.fill();
+    ctx.restore();
+    ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+    let y = top + PAD;
+    // Season and split, top right.
+    const lab = d ? String(d.label || '').replace(/:$/, '').replace(/^top (\d+) quality games/i, 'Top $1 games').replace(/^conf\. games/i, 'Conf games') : '';
+    const tag = d ? `${seasonLabel(d.yr)}${lab && !/^season$/i.test(lab) ? ' · ' + lab : ''}`.toUpperCase() : '';
+    let nameW = IW;
+    if (tag) {
+      setFont(ctx, 600, 24, FONT.body, false, 1.2); ctx.fillStyle = MUTE; ctx.textAlign = 'right';
+      ctx.fillText(fit(ctx, tag, IW * 0.4), X + CW - PAD, y + 28); ctx.textAlign = 'left';
+      nameW = IW - Math.min(ctx.measureText(tag).width, IW * 0.4) - 24;
+    }
+    const nm = sized(ctx, String(f.name || 'Player Name'), 82, 44, nameW, z => setFont(ctx, 700, z, FONT.head, false, -0.5));
+    ctx.fillStyle = INK; ctx.fillText(nm.text, X + PAD, y + 76);
+    const l2 = [f.team, f.conf && `(${f.conf})`].filter(Boolean).join(' ');
+    setFont(ctx, 600, 32, FONT.body, false, -0.2); ctx.fillStyle = L.a; ctx.fillText(fit(ctx, l2, IW), X + PAD, y + 124);
+    const l3 = [f.cls, [f.ht, f.wt && (/lbs/i.test(f.wt) ? f.wt : f.wt + ' lbs')].filter(Boolean).join(', '), f.role].filter(Boolean).join('  ·  ');
+    setFont(ctx, 500, 28, FONT.body, false, 0); ctx.fillStyle = 'rgba(255,255,255,0.82)'; ctx.fillText(fit(ctx, l3, IW), X + PAD, y + 164);
+    const l4 = [f.town, f.rank && `RecruiT-Rank ${f.rank}`].filter(Boolean).join('  ·  ');
+    if (l4) { setFont(ctx, 400, 25, FONT.body, false, 0); ctx.fillStyle = MUTE; ctx.fillText(fit(ctx, l4, IW), X + PAD, y + 202); }
+    y += 222;
+    const rule = yy => { ctx.fillStyle = 'rgba(255,255,255,0.09)'; ctx.fillRect(X + PAD, yy, IW, 2); };
+    // Headline numbers.
+    if (head.length) {
+      rule(y);
+      const cw = IW / head.length;
+      head.forEach((key, i) => {
+        const cx = X + PAD + i * cw;
+        const hs = sized(ctx, val(key), 88, 52, cw - 34, z => setFont(ctx, 700, z, FONT.head, false, -1));
+        ctx.fillStyle = L.a; ctx.fillText(hs.text, cx, y + 94);
+        setFont(ctx, 600, 25, FONT.body, false, 1.4); ctx.fillStyle = MUTE; ctx.fillText(BART_STATS[key][1], cx, y + 136);
+      });
+      y += 150;
+    }
+    // The rest, four to a row.
+    if (rows) {
+      rule(y);
+      const cw = IW / 4;
+      show.forEach((key, i) => {
+        const cx = X + PAD + (i % 4) * cw, cy = y + 16 + Math.floor(i / 4) * 104;
+        const vs = sized(ctx, val(key), 54, 34, cw - 12, z => setFont(ctx, 600, z, FONT.head, false, -0.5));
+        ctx.fillStyle = INK; ctx.fillText(vs.text, cx, cy + 56);
+        setFont(ctx, 500, 22, FONT.body, false, 1.2); ctx.fillStyle = MUTE; ctx.fillText(BART_STATS[key][1], cx, cy + 86);
+      });
+      y += rows * 104 + 10;
+    }
+    // Free throws, twos, threes: percent over makes-attempts.
+    if (hasShoot) {
+      rule(y);
+      const gap = 20, tw = (IW - gap * 2) / 3;
+      [['FT', 'ft'], ['2P', 'p2'], ['3P', 'p3']].forEach(([lab, key], i) => {
+        const tx = X + PAD + i * (tw + gap), ty = y + 24, e = v[key] || {};
+        ctx.fillStyle = 'rgba(255,255,255,0.06)'; rrect(ctx, tx, ty, tw, 126, 20); ctx.fill();
+        setFont(ctx, 600, 24, FONT.body, false, 1.4); ctx.fillStyle = MUTE; ctx.fillText(lab, tx + 24, ty + 40);
+        setFont(ctx, 700, 56, FONT.head, false, -0.5); ctx.fillStyle = INK; ctx.fillText(pctShow(e.pct), tx + 24, ty + 98);
+        setFont(ctx, 500, 24, FONT.body, false, 0); ctx.fillStyle = MUTE; ctx.textAlign = 'right'; ctx.fillText(e.ma || '', tx + tw - 24, ty + 40); ctx.textAlign = 'left';
+      });
+      y += 170;
+    }
+    setFont(ctx, 500, 22, FONT.body, false, 0.4); ctx.fillStyle = 'rgba(255,255,255,0.42)';
+    ctx.fillText('Data: barttorvik.com', X + PAD, top + ch - 30);
+    ctx.restore();
+  }
+
   const TEMPLATES = { statline, awards, leaders, cover };
 
   // ------------------------------------------------------------ draw
@@ -886,6 +986,7 @@
     if (g.tpl === 'thumb') await thumb(ctx, L, { ...g, f }, LH, photo, wordmark);
     else if (g.tpl === 'cover') await cover(ctx, L, { ...g, f }, H, 0, 0, photo, wordmark);
     else if (g.tpl === 'screenshot') await screenshot(ctx, L, { ...g, f }, H, wordmark, shotImg);
+    else if (g.tpl === 'bart') await bart(ctx, L, { ...g, f }, H, wordmark);
     else if (g.tpl === 'post') await post(ctx, L, { ...g, f }, H, wordmark, avatarImg, mediaImg);
     else {
       const top = brandBlock(ctx, L, { ...g, f }, wordmark);

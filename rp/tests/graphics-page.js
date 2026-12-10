@@ -31,13 +31,13 @@ const ROOT = path.join(RP, '..');
   const body = () => w.document.getElementById('gxBody');
   for (const look of ['nba', 'draft', 'ncaa']) {
     body().querySelector(`[data-set="look"][data-v="${look}"]`).click();
-    for (const tpl of ['statline', 'screenshot', 'post', 'awards', 'leaders', 'overlay', 'cover', 'thumb']) {
+    for (const tpl of ['statline', 'screenshot', 'post', 'bart', 'awards', 'leaders', 'overlay', 'cover', 'thumb']) {
       if (tpl === 'overlay') body().querySelector('[data-set="tpl"][data-v="statline"]').click();
       if (tpl === 'thumb') body().querySelector('[data-set="tpl"][data-v="cover"]').click();
       body().querySelector(`[data-set="tpl"][data-v="${tpl}"]`).click();
-      ok(G.cur.look === look && G.cur.tpl === tpl && body().querySelector(tpl === 'post' ? '#gxForm [data-k="handle"]' : (tpl === 'overlay' || tpl === 'cover' || tpl === 'thumb' || tpl === 'screenshot') ? '#gxForm [data-k="player"]' : '#gxForm [data-k="note"]'), `${look} ${tpl} form builds`);
+      ok(G.cur.look === look && G.cur.tpl === tpl && body().querySelector(tpl === 'bart' ? '#gxForm [data-k="name"]' : tpl === 'post' ? '#gxForm [data-k="handle"]' : (tpl === 'overlay' || tpl === 'cover' || tpl === 'thumb' || tpl === 'screenshot') ? '#gxForm [data-k="player"]' : '#gxForm [data-k="note"]'), `${look} ${tpl} form builds`);
       if (tpl === 'overlay') ok(G.cur.size === '9x16' && /transparent/.test(body().innerHTML) && !body().querySelector('[data-act="all-sizes"]'), `${look} overlay is 9:16 and transparent`);
-      if (tpl === 'cover' || tpl === 'thumb' || tpl === 'screenshot' || tpl === 'post') ok(G.cur.size === '3x4' && body().querySelector('.gx-canvas-wrap.gx-3x4') && body().querySelector('[data-set-select="size"]').value === '3x4', `${look} ${tpl} starts at 3:4, the tile shape of both the TikTok and Instagram profile grids`);
+      if (tpl === 'cover' || tpl === 'thumb' || tpl === 'screenshot' || tpl === 'post' || tpl === 'bart') ok(G.cur.size === '3x4' && body().querySelector('.gx-canvas-wrap.gx-3x4') && body().querySelector('[data-set-select="size"]').value === '3x4', `${look} ${tpl} starts at 3:4, the tile shape of both the TikTok and Instagram profile grids`);
     }
   }
   // Thumbnails are 3:4: a 4:5 one has white bars on TikTok and a 9:16 one is cropped on Instagram.
@@ -55,7 +55,7 @@ const ROOT = path.join(RP, '..');
   body().querySelector('[data-set="tpl"][data-v="cover"]').click();
   G.newGraphic('nba', 'cover');
   ok(G.cur.size === '3x4' && (G.newGraphic('nba', 'thumb'), G.cur.size === '3x4') && (G.newGraphic('nba', 'statline'), G.cur.size === '4x5'), 'new graphics start at 3:4 for thumbnails and 4:5 for the rest');
-  for (const [tpl, size, scale, h] of [['thumb', '3x4', 1, 1440], ['thumb', '9x16', 1, 1920], ['thumb', '3x4', 2, 2880], ['cover', '3x4', 1, 1440], ['cover', '4x5', 1, 1350], ['overlay', '3x4', 1, 1920], ['statline', '3x4', 1, 1440], ['screenshot', '4x5', 1, 1350], ['screenshot', '3x4', 1, 1440], ['post', '3x4', 1, 1440], ['post', '9x16', 1, 1920], ['screenshot', '9x16', 1, 1920]]) {
+  for (const [tpl, size, scale, h] of [['thumb', '3x4', 1, 1440], ['thumb', '9x16', 1, 1920], ['thumb', '3x4', 2, 2880], ['cover', '3x4', 1, 1440], ['cover', '4x5', 1, 1350], ['overlay', '3x4', 1, 1920], ['statline', '3x4', 1, 1440], ['screenshot', '4x5', 1, 1350], ['screenshot', '3x4', 1, 1440], ['post', '3x4', 1, 1440], ['bart', '3x4', 1, 1440], ['bart', '1x1', 1, 1080], ['post', '9x16', 1, 1920], ['screenshot', '9x16', 1, 1920]]) {
     G.newGraphic('nba', tpl);
     const c = w.document.createElement('canvas'), g = JSON.parse(JSON.stringify(G.cur));
     g.size = size;
@@ -70,6 +70,30 @@ const ROOT = path.join(RP, '..');
   await G.save();
   ok(saved.items[saved.items.length - 1].f.shot === undefined, 'a screenshot is not saved to the database (like uploaded photos)');
   G.shotData = '';
+  // Torvik profile: numbers pasted off a Barttorvik player page.
+  const BT = "#1Jeremy Fears Jr.\n[Michigan St.](https://barttorvik.com/team.php?team=Michigan+St.&year=2027) ([B10](https://barttorvik.com/conf.php?conf=B10&year=2027))\nSr\n6-2, 190 lbs\nPure PG\nJoliet, IL\nRecruiT-Rank: 94.0\n[Shot Chart \ud83c\udfaf](https://barttorvik.com/shotchart.php?mode=player&year=2027&team=Michigan+St.&trid=77892)\nYr\tCls\tHt\tPlayer\tTeam\tConf.\t[Role](https://hoop-explorer.blogspot.com/2020/05/classifying-college-basketball.html)\tG\tMin%\tPRPG!\t[BPM](https://www.basketball-reference.com/about/bpm2.html)\t[OBPM](http://apbr.org/metrics/viewtopic.php?f=2&t=9689&sid=f593fa4213b2c009b324027ee1c21dbc&start=75#p34792)\t[DBPM](http://apbr.org/metrics/viewtopic.php?f=2&t=9689&sid=f593fa4213b2c009b324027ee1c21dbc&start=75#p34792)\tORtg\tUsg\teFG\tTS\tOR\tDR\tAst\tTO\tBlk\tStl\tFTR\tFC/40\tFD/40\tFT\t2P\t3P\n[2027](https://barttorvik.com/playerstat.php?year=2027&p=Jeremy%20Fears%20Jr.&t=Michigan%20St.#gamelog-2027)\tSr\t6-2\t[Jeremy Fears Jr.](https://barttorvik.com/playerstat.php?trid=77892&year=all&minmin=10&minGP=1&sIndex=99&compyear=2027)\t[MSU](https://barttorvik.com/team.php?team=Michigan+St.&year=2027)\t[B10](https://barttorvik.com/conf.php?conf=B10&year=2027)\tPure PG\t[10](https://barttorvik.com/trank.php?year=2027&trid=77892)\t74.4\t7.3\t15.6\t11.5\t4.0\t139.5\t29.0\t59.0\t68.7\t2.1\t8.7\t60.4\t16.2\t1.2\t2.6\t133.3\t2.2\t9.9\t83-104\t.798\t31-52\t.596\t10-26\t.385\nConf. games:\t2\t76.4\t7.9\t18.2\t12.2\t6.1\t139.9\t27.8\t47.2\t64.3\t0.0\t11.4\t48.5\t7.0\t2.3\t3.9\t116.7\t1.3\t11.1\t19-21\t.905\t7-11\t.636\t1-7\t.143\nTop 100 quality games:\t5\t78.9\t7.3\t14.7\t9.8\t4.9\t126.5\t30.3\t50.0\t65.8\t1.5\t10.0\t53.2\t16.4\t2.3\t2.7\t178.4\t3.0\t12.2\t53-66\t.803\t14-27\t.519\t3-10\t.300\nTop 50 quality games:\t4\t81.9\t7.8\t15.5\t10.2\t5.3\t127.2\t30.8\t61.1\t71.2\t1.8\t9.9\t54.1\t19.5\t1.8\t2.8\t211.1\t3.4\t12.8\t44-57\t.772\t12-21\t.571\t3-6\t.500\n";
+  const b1 = G.parseBart(BT), b2 = G.parseBart(BT.replace(/\[([^\]]*)\]\([^)\s]*\)/g, '$1').replace(/\t/g, '   '));
+  ok(b1 && b1.name === 'Jeremy Fears Jr.' && b1.team === 'Michigan St.' && b1.conf === 'B10' && b1.cls === 'Sr' && b1.ht === '6-2' && b1.wt === '190' && b1.role === 'Pure PG' && b1.town === 'Joliet, IL' && b1.rank === '94.0', 'the Torvik profile block is read (name, team, conference, class, size, role, hometown)');
+  ok(b1.seasons.length === 1 && b1.seasons[0].yr === '2027' && b1.seasons[0].splits.map(x => x.label).join('|') === 'Season|Conf. games|Top 100 quality games|Top 50 quality games', 'the season and its three splits are found');
+  const sv = b1.seasons[0].splits[0].v;
+  ok(sv.g === '10' && sv.min === '74.4' && sv.prpg === '7.3' && sv.bpm === '15.6' && sv.ortg === '139.5' && sv.usg === '29.0' && sv.efg === '59.0' && sv.ts === '68.7' && sv.or === '2.1' && sv.dr === '8.7' && sv.ast === '60.4' && sv.to === '16.2' && sv.blk === '1.2' && sv.stl === '2.6' && sv.ftr === '133.3' && sv.fc === '2.2' && sv.fd === '9.9', 'every season stat lands under the right name');
+  ok(sv.ft.ma === '83-104' && sv.ft.pct === '.798' && sv.p2.ma === '31-52' && sv.p3.pct === '.385', 'free throws, twos and threes carry makes-attempts and percent');
+  const s3 = b1.seasons[0].splits[1].v;
+  ok(s3.g === '2' && s3.bpm === '18.2' && s3.fd === '11.1' && s3.p3.ma === '1-7', 'a split row lines up too');
+  ok(b2 && b2.name === 'Jeremy Fears Jr.' && b2.seasons[0].splits[0].v.ortg === '139.5' && b2.seasons[0].splits[0].v.p3.pct === '.385', 'plain text with spaces instead of tabs and no links reads the same');
+  ok(G.parseBart('hello') === null && G.parseBart('') === null, 'text with no Torvik table fills nothing');
+  G.newGraphic('ncaa', 'bart'); G.render();
+  ok(body().querySelector('[data-bart]') && body().querySelector('[data-act="read-bart"]') && G.cur.size === '3x4', 'the Torvik template has a paste box');
+  body().querySelector('[data-bart]').value = BT; body().querySelector('[data-act="read-bart"]').click();
+  ok(G.cur.f.name === 'Jeremy Fears Jr.' && G.cur.f.seasons.length === 1 && body().querySelector('[data-bart-si="2"]') && body().querySelector('[data-bart-head="3"]'), 'Read it fills the card and offers the splits');
+  body().querySelector('[data-bart-si="2"]').click();
+  ok(G.cur.f.si === '2', 'a split can be picked');
+  body().querySelector('[data-bart-show="g"]').click();
+  ok(/(^|,)g(,|$)/.test(G.cur.f.show), 'a smaller number can be switched on');
+  body().querySelector('[data-bart-show="g"]').click();
+  ok(!/(^|,)g(,|$)/.test(G.cur.f.show), 'and off again');
+  body().querySelector('[data-bart]').value = 'junk'; body().querySelector('[data-act="read-bart"]').click();
+  ok(/Could not find/.test(G.cur.f.msg) && G.cur.f.name === 'Jeremy Fears Jr.', 'junk leaves the card alone');
   // X posts: a link fills the card.
   const P = G.parseTweetUrl;
   ok(P('https://x.com/NBA/status/1860000000000000000?s=20') && P('https://x.com/NBA/status/1860000000000000000?s=20').user === 'NBA' && P('twitter.com/a_b/status/12/photo/1').id === '12' && !P('https://x.com/NBA') && !P('https://example.com/a/status/1'), 'X and Twitter status links are recognized');
@@ -100,7 +124,7 @@ const ROOT = path.join(RP, '..');
   const cp = body().querySelector('[data-col-pick="accent"]'); cp.value = '#22c55e'; cp.dispatchEvent(new w.Event('input', { bubbles: true }));
   ok(G.cur.style.accent === '#22c55e', 'accent color can be picked');
   // Five templates; the video overlay and the designed cover are options inside two of them.
-  ok([...body().querySelectorAll('.gx-row:not(.gx-sub) [data-set="tpl"]')].map(b => b.dataset.v).join() === 'statline,screenshot,awards,leaders,post,cover', 'five templates');
+  ok([...body().querySelectorAll('.gx-row:not(.gx-sub) [data-set="tpl"]')].map(b => b.dataset.v).join() === 'statline,screenshot,awards,leaders,post,bart,cover', 'five templates');
   body().querySelector('[data-set="tpl"][data-v="overlay"]').click();
   ok(G.cur.tpl === 'overlay' && body().querySelector('.gx-sub [data-v="statline"]'), 'the video overlay is an option under Stat line');
   G.newGraphic('nba', 'statline');
