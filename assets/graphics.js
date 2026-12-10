@@ -51,7 +51,7 @@
       teamA: 'Team A', scoreA: '00', teamB: 'Team B', scoreB: '00', headline: 'What *happened* in the game', context: '',
       team: '', note: ''
     };
-    if (tpl === 'bart') return { photo: '', tint: '10', shade: '40', layout: 'compact', cardS: '100', name: '', team: '', conf: '', cls: '', ht: '', wt: '', role: '', town: '', rank: '', seasons: [], yi: '', si: '0', head: 'ortg,usg,ts,bpm', show: 'min,prpg,obpm,dbpm,efg,ftr,or,dr,ast,to,stl,blk', msg: '' };
+    if (tpl === 'bart') return { photo: '', tint: '10', shade: '40', layout: 'compact', cstyle: 'broadcast', cardS: '100', name: '', team: '', conf: '', cls: '', ht: '', wt: '', role: '', town: '', rank: '', seasons: [], yi: '', si: '0', head: 'ortg,usg,ts,bpm', show: 'min,prpg,obpm,dbpm,efg,ftr,or,dr,ast,to,stl,blk', msg: '' };
     if (tpl === 'post') return { photo: '', tint: '25', shade: '60', link: '', name: '', handle: '', verified: false, text: '', date: '', avatar: '', image: '', noImage: false, theme: 'dark', cardS: '100', cardW: '86', cardY: '7', msg: '' };
     if (tpl === 'screenshot') return { photo: '', tint: '20', shade: '60', shotSize: '78', shotY: '7', shotR: '0', player: '' };
     if (tpl === 'cover') return { title: 'BEAST', sub: '', swipe: true, swipeText: 'Swipe for the stats', player: '', photo: '', tint: '0' };
@@ -352,6 +352,7 @@
         <button type="button" class="sim-btn btn-sm" data-act="read-bart">Read it</button>
         ${f.msg ? `<p class="adm-note">${esc(f.msg)}</p>` : ''}
         <h3 class="gx-h3">Card</h3>
+        <div class="site-field"><span>Style</span><div class="gx-seg">${[['broadcast', 'Broadcast'], ['editorial', 'Editorial'], ['panel', 'Panel']].map(([v, l]) => `<button type="button" class="${(f.cstyle || 'broadcast') === v ? 'on' : ''}" data-bart-style="${v}">${l}</button>`).join('')}</div></div>
         <div class="site-field"><span>Layout</span><div class="gx-seg">${[['full', 'Full'], ['compact', 'Compact'], ['mini', 'Mini']].map(([v, l]) => `<button type="button" class="${(f.layout || 'compact') === v ? 'on' : ''}" data-bart-layout="${v}">${l}</button>`).join('')}</div></div>
         <div class="gx-sliders">${rngf('cardS', 'Size %', 40, 100, 100)}</div>
         ${se ? `<h3 class="gx-h3">Which numbers</h3>
@@ -676,10 +677,11 @@
         this.cur.style[cs.dataset.col] = cs.dataset.c.toLowerCase() === d.toLowerCase() ? '' : cs.dataset.c;
         this.dirty = true; document.getElementById('gxStyle').innerHTML = this.styleHTML(); this.redraw(); return;
       }
-      const bb = e.target.closest('[data-bart-yi],[data-bart-si],[data-bart-show],[data-bart-layout]');
+      const bb = e.target.closest('[data-bart-yi],[data-bart-si],[data-bart-show],[data-bart-layout],[data-bart-style]');
       if (bb) {
         const f = this.cur.f;
         if (bb.dataset.bartLayout) f.layout = bb.dataset.bartLayout;
+        if (bb.dataset.bartStyle) f.cstyle = bb.dataset.bartStyle;
         if (bb.dataset.bartYi != null) { f.yi = bb.dataset.bartYi; f.si = '0'; }
         if (bb.dataset.bartSi != null) f.si = bb.dataset.bartSi;
         if (bb.dataset.bartShow) { const on = String(f.show || '').split(',').filter(Boolean), k = bb.dataset.bartShow; f.show = (on.includes(k) ? on.filter(x => x !== k) : BART_ALL.filter(x => on.includes(x) || x === k)).join(','); }

@@ -94,6 +94,9 @@ const ROOT = path.join(RP, '..');
   ok(!/(^|,)g(,|$)/.test(G.cur.f.show), 'and off again');
   ok(!body().querySelector('[data-k="town"]') && !body().querySelector('[data-k="rank"]'), 'hometown and recruit rank are not on the card');
   ok(G.cur.f.layout === 'compact' && [...body().querySelectorAll('[data-bart-layout]')].map(b => b.dataset.bartLayout).join() === 'full,compact,mini', 'the card starts compact, with full and mini to switch to');
+  ok(G.cur.f.cstyle === 'broadcast' && [...body().querySelectorAll('[data-bart-style]')].map(b => b.dataset.bartStyle).join() === 'broadcast,editorial,panel', 'the card starts in the broadcast style, with editorial and panel to switch to');
+  body().querySelector('[data-bart-style="panel"]').click(); ok(G.cur.f.cstyle === 'panel', 'the style switch works');
+  body().querySelector('[data-bart-style="broadcast"]').click();
   body().querySelector('[data-bart-layout="mini"]').click();
   ok(G.cur.f.layout === 'mini' && body().querySelector('[data-k="cardS"]'), 'the card can be mini, and scaled');
   // Landscape sizes (Torvik profile only) and the school's colors as the accent.

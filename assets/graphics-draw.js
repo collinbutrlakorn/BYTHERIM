@@ -865,6 +865,10 @@
   }
 
   // A color pulled up in brightness until it reads on a near-black card.
+  function shadeHex(hex, m) {
+    const n = parseInt(String(hex).replace('#', '').padEnd(6, '0').slice(0, 6), 16);
+    return 'rgb(' + [(n >> 16) & 255, (n >> 8) & 255, n & 255].map(c => Math.round(c * m)).join(',') + ')';
+  }
   function lift(hex) {
     const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || '').trim());
     if (!m) return hex;
@@ -893,7 +897,7 @@
   async function bart(ctx, L, g, H, wordmark) {
     const f = g.f, d = bartData(f), land = W > H, A = lift(L.a);
     if (wordmark) {
-      const w = land ? 220 : 300, h = w * wordmark.naturalHeight / wordmark.naturalWidth;
+      const w = land ? 180 : 300, h = w * wordmark.naturalHeight / wordmark.naturalWidth;
       shadow(ctx, true, 3); ctx.drawImage(wordmark, land ? 40 : (W - w) / 2, land ? 34 : 52, w, h); shadow(ctx, false);
     }
     const MUTE = 'rgba(255,255,255,0.58)', CW = land ? 640 : 960, PAD = 48, IW = CW - PAD * 2;
@@ -916,9 +920,33 @@
       ctx.translate(ax, ay); ctx.scale(k, k); ctx.translate(-ax, -ay);
       X = (W - CW) / 2; top = ay - ch;
     }
+    const sty = ['panel', 'editorial'].includes(f.cstyle) ? f.cstyle : 'broadcast';
     ctx.save();
-    ctx.shadowColor = 'rgba(0,0,0,0.4)'; ctx.shadowBlur = 40; ctx.shadowOffsetY = 10;
-    ctx.fillStyle = '#14161a'; rrect(ctx, X, top, CW, ch, 36); ctx.fill();
+    if (sty === 'panel') {
+      ctx.shadowColor = 'rgba(0,0,0,0.4)'; ctx.shadowBlur = 40; ctx.shadowOffsetY = 10;
+      ctx.fillStyle = '#14161a'; rrect(ctx, X, top, CW, ch, 36); ctx.fill();
+    } else if (sty === 'broadcast') {
+      // No box: the photo fades to black underneath the type, with a bar of the school's color.
+      const gx = land ? X - 260 : 0, gy = land ? 0 : top - 250;
+      const gr = land ? ctx.createLinearGradient(gx, 0, X + 60, 0) : ctx.createLinearGradient(0, gy, 0, top + 70);
+      gr.addColorStop(0, 'rgba(8,9,11,0)'); gr.addColorStop(0.55, 'rgba(8,9,11,0.55)'); gr.addColorStop(1, 'rgba(8,9,11,0.92)');
+      ctx.fillStyle = gr;
+      if (land) { ctx.fillRect(gx, -H, X + 60 - gx, H * 3); ctx.fillStyle = 'rgba(8,9,11,0.92)'; ctx.fillRect(X + 60, -H, W, H * 3); }
+      else { ctx.fillRect(-W, gy, W * 3, H * 2); ctx.fillStyle = 'rgba(8,9,11,0.92)'; ctx.fillRect(-W, top + 70, W * 3, H * 2); }
+      ctx.fillStyle = A; ctx.fillRect(X + PAD, top + PAD - 6, 120, 8);
+    } else {
+      // A slanted block of the school's color, and the name huge and faint behind the player.
+      const dk = shadeHex(L.a, 0.38), ys = top - 70;
+      ctx.fillStyle = dk;
+      ctx.beginPath(); ctx.moveTo(-W, ys + 90); ctx.lineTo(W * 2, ys - 50); ctx.lineTo(W * 2, H * 2); ctx.lineTo(-W, H * 2); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = A; ctx.beginPath(); ctx.moveTo(-W, ys + 90); ctx.lineTo(W * 2, ys - 50); ctx.lineTo(W * 2, ys - 34); ctx.lineTo(-W, ys + 106); ctx.closePath(); ctx.fill();
+      const ghost = String(f.name || '').split(' ').slice(-2).join(' ').toUpperCase().replace(/\s+(JR|SR|II|III|IV)\.?$/, '');
+      if (ghost) {
+        ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
+        const gs = sized(ctx, ghost, 360, 120, W - 40, z => setFont(ctx, 700, z, FONT.head, false, -4));
+        ctx.globalAlpha = 0.16; ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.fillText(gs.text, W / 2, (land ? H * 0.32 : H * 0.34)); ctx.restore();
+      }
+    }
     ctx.restore();
     ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
     let y = top + PAD;
@@ -929,7 +957,7 @@
     const l3 = [f.cls, [f.ht, f.wt && (/lbs/i.test(f.wt) ? f.wt : f.wt + ' lbs')].filter(Boolean).join(', '), f.role].filter(Boolean).join('  ·  ');
     setFont(ctx, 500, 28, FONT.body, false, 0); ctx.fillStyle = 'rgba(255,255,255,0.82)'; ctx.fillText(fit(ctx, l3, IW), X + PAD, y + 166);
     y += 196;
-    const rule = yy => { ctx.fillStyle = 'rgba(255,255,255,0.09)'; ctx.fillRect(X + PAD, yy, IW, 2); };
+    const rule = yy => { ctx.fillStyle = sty === 'panel' ? 'rgba(255,255,255,0.09)' : 'rgba(255,255,255,0.2)'; ctx.fillRect(X + PAD, yy, IW, 2); };
     if (head.length) {
       rule(y);
       const cw = IW / head.length;
@@ -960,7 +988,7 @@
       const pz = Math.min(...['ft', 'p2', 'p3'].map(k => sized(ctx, pctShow((v[k] || {}).pct), 56, 36, tw - 40, z => setFont(ctx, 700, z, FONT.head, false, -0.5)).size));
       [['FT', 'ft'], ['2P', 'p2'], ['3P', 'p3']].forEach(([lab, key], i) => {
         const tx = X + PAD + i * (tw + gap), ty = y + 24, e = v[key] || {};
-        ctx.fillStyle = 'rgba(255,255,255,0.06)'; rrect(ctx, tx, ty, tw, 126, 20); ctx.fill();
+        if (sty === 'panel') { ctx.fillStyle = 'rgba(255,255,255,0.06)'; rrect(ctx, tx, ty, tw, 126, 20); ctx.fill(); }
         setFont(ctx, 600, 24, FONT.body, false, 1.4); ctx.fillStyle = MUTE; ctx.fillText(lab, tx + 24, ty + 40);
         setFont(ctx, 700, pz, FONT.head, false, -0.5);
         ctx.fillStyle = INK; ctx.fillText(fit(ctx, pctShow(e.pct), tw - 40), tx + 24, ty + 98);
