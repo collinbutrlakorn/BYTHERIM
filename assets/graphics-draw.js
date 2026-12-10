@@ -26,7 +26,9 @@
     '3x4': { h: 1440, label: 'Grid thumbnail (3:4): TikTok + Instagram' },
     '4x5': { h: 1350, label: 'Instagram post (4:5)' },
     '1x1': { h: 1080, label: 'Square (1:1)' },
-    '9x16': { h: 1920, label: 'Story / video cover (9:16)' }
+    '9x16': { h: 1920, label: 'Story / video cover (9:16)' },
+    '16x9': { h: 608, label: 'Landscape (16:9): X, YouTube' },
+    '3x2': { h: 720, label: 'Landscape (3:2)' }
   };
   // The site's own pair: Oswald for names, numbers and titles; Inter for
   // everything small.
@@ -159,19 +161,33 @@
 
   // The photo covers the whole graphic. zoom (100-300) crops in; photoX
   // and photoY (0-100) pick which part shows.
-  function drawPhoto(ctx, im, f, H) {
+  function drawPhoto(ctx, im, f, H, pw) {
+    pw = pw || W;
     const z = Math.max(1, num(f.zoom, 100) / 100);
-    const s = Math.max(W / im.naturalWidth, H / im.naturalHeight) * z;
+    const s = Math.max(pw / im.naturalWidth, H / im.naturalHeight) * z;
     const iw = im.naturalWidth * s, ih = im.naturalHeight * s;
     const px = num(f.photoX, 50) / 100, py = num(f.photoY, 30) / 100;
-    ctx.drawImage(im, -(iw - W) * px, -(ih - H) * py, iw, ih);
+    ctx.drawImage(im, -(iw - pw) * px, -(ih - H) * py, iw, ih);
   }
 
   // ------------------------------------------------------------ frame parts
   // Flat color; a photo on top of it, darkened by a flat black wash.
-  function background(ctx, L, H, photo, f) {
+  function background(ctx, L, H, photo, f, pw) {
     ctx.fillStyle = L.bg; ctx.fillRect(0, 0, W, H);
     if (!photo) return;
+    if (pw && pw < W) {
+      // Landscape: the photo owns the left part and fades into a dark panel.
+      ctx.fillStyle = '#0d0f12'; ctx.fillRect(0, 0, W, H);
+      ctx.save(); ctx.beginPath(); ctx.rect(0, 0, pw, H); ctx.clip();
+      drawPhoto(ctx, photo, f, H, pw);
+      const tt = Math.max(0, Math.min(0.95, num(f.tint, 10) / 100));
+      if (tt) { ctx.fillStyle = `rgba(0,0,0,${tt})`; ctx.fillRect(0, 0, pw, H); }
+      const fade = ctx.createLinearGradient(pw - 260, 0, pw, 0);
+      fade.addColorStop(0, 'rgba(13,15,18,0)'); fade.addColorStop(1, 'rgba(13,15,18,1)');
+      ctx.fillStyle = fade; ctx.fillRect(pw - 260, 0, 260, H);
+      ctx.restore();
+      return;
+    }
     drawPhoto(ctx, photo, f, H);
     const t = Math.max(0, Math.min(0.95, num(f.tint, 35) / 100));
     if (t) { ctx.fillStyle = `rgba(0,0,0,${t})`; ctx.fillRect(0, 0, W, H); }
@@ -848,6 +864,16 @@
     ctx.restore();
   }
 
+  // A color pulled up in brightness until it reads on a near-black card.
+  function lift(hex) {
+    const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || '').trim());
+    if (!m) return hex;
+    let c = [0, 2, 4].map(i => parseInt(m[1].substr(i, 2), 16));
+    const lum = a => { const l = a.map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }); return 0.2126 * l[0] + 0.7152 * l[1] + 0.0722 * l[2]; };
+    for (let i = 0; i < 14 && lum(c) < 0.2; i++) c = c.map(v => Math.round(v + (255 - v) * 0.12));
+    return '#' + c.map(v => v.toString(16).padStart(2, '0')).join('');
+  }
+
   // ------------------------------------------------------------ Torvik profile
   // A player profile built from numbers pasted off a Barttorvik player page.
   const BART_STATS = {
@@ -865,72 +891,67 @@
     return sp ? { yr: se.yr, label: sp.label, v: sp.v } : null;
   }
   async function bart(ctx, L, g, H, wordmark) {
-    const f = g.f, d = bartData(f);
+    const f = g.f, d = bartData(f), land = W > H, A = lift(L.a);
     if (wordmark) {
-      const w = 300, h = w * wordmark.naturalHeight / wordmark.naturalWidth;
-      shadow(ctx, true, 3); ctx.drawImage(wordmark, (W - w) / 2, 52, w, h); shadow(ctx, false);
+      const w = land ? 220 : 300, h = w * wordmark.naturalHeight / wordmark.naturalWidth;
+      shadow(ctx, true, 3); ctx.drawImage(wordmark, land ? 40 : (W - w) / 2, land ? 34 : 52, w, h); shadow(ctx, false);
     }
-    const MUTE = 'rgba(255,255,255,0.58)', CW = 960, X0 = (W - CW) / 2, PAD = 48, IW = CW - PAD * 2;
+    const MUTE = 'rgba(255,255,255,0.58)', CW = land ? 640 : 960, PAD = 48, IW = CW - PAD * 2;
     const v = d ? d.v : {}, val = k => (v[k] === '' || v[k] == null ? '–' : String(v[k]));
+    const lay = ['full', 'compact', 'mini'].includes(f.layout) ? f.layout : 'compact';
     const head = String(f.head || 'ortg,usg,ts,bpm').split(',').filter(k => BART_STATS[k]).slice(0, 4);
-    const show = String(f.show == null ? '' : f.show).split(',').filter(k => BART_STATS[k]);
+    const show = lay === 'full' ? String(f.show == null ? '' : f.show).split(',').filter(k => BART_STATS[k]) : [];
     const rows = Math.ceil(show.length / 4);
-    const hasShoot = d && (v.ft || v.p2 || v.p3);
-    const ch = PAD + 222 + (head.length ? 150 : 0) + (rows ? rows * 104 + 10 : 0) + (hasShoot ? 170 : 0) + 56;
-    const avail = H - 190 - 56, k = Math.min(1, avail / ch);
-    const y0 = H - 56 - ch * k;
-    ctx.save(); ctx.translate(X0 + CW / 2, y0 + ch * k); ctx.scale(k, k); ctx.translate(-(X0 + CW / 2), -(y0 + ch * k));
-    const top = y0 + ch * k - ch, X = X0;
+    const hasShoot = lay !== 'mini' && d && (v.ft || v.p2 || v.p3);
+    const ch = PAD + 196 + (head.length ? 150 : 0) + (rows ? rows * 104 + 10 : 0) + (hasShoot ? 170 : 0) + 56;
+    const S = Math.max(0.4, Math.min(1, num(f.cardS, 100) / 100));
+    let k, X, top;
+    ctx.save();
+    if (land) {
+      k = Math.min(S, (H - 64) / ch); const ax = W - 40, ay = H / 2;
+      ctx.translate(ax, ay); ctx.scale(k, k); ctx.translate(-ax, -ay);
+      X = ax - CW; top = ay - ch / 2;
+    } else {
+      k = Math.min(S, (H - 190 - 56) / ch); const ax = W / 2, ay = H - 56;
+      ctx.translate(ax, ay); ctx.scale(k, k); ctx.translate(-ax, -ay);
+      X = (W - CW) / 2; top = ay - ch;
+    }
     ctx.save();
     ctx.shadowColor = 'rgba(0,0,0,0.4)'; ctx.shadowBlur = 40; ctx.shadowOffsetY = 10;
     ctx.fillStyle = '#14161a'; rrect(ctx, X, top, CW, ch, 36); ctx.fill();
     ctx.restore();
     ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
     let y = top + PAD;
-    // Season and split, top right.
-    const lab = d ? String(d.label || '').replace(/:$/, '').replace(/^top (\d+) quality games/i, 'Top $1 games').replace(/^conf\. games/i, 'Conf games') : '';
-    const tag = d ? `${seasonLabel(d.yr)}${lab && !/^season$/i.test(lab) ? ' · ' + lab : ''}`.toUpperCase() : '';
-    let nameW = IW;
-    if (tag) {
-      setFont(ctx, 600, 24, FONT.body, false, 1.2); ctx.fillStyle = MUTE; ctx.textAlign = 'right';
-      ctx.fillText(fit(ctx, tag, IW * 0.4), X + CW - PAD, y + 28); ctx.textAlign = 'left';
-      nameW = IW - Math.min(ctx.measureText(tag).width, IW * 0.4) - 24;
-    }
-    const nm = sized(ctx, String(f.name || 'Player Name'), 82, 44, nameW, z => setFont(ctx, 700, z, FONT.head, false, -0.5));
+    const nm = sized(ctx, String(f.name || 'Player Name'), 82, 40, IW, z => setFont(ctx, 700, z, FONT.head, false, -0.5));
     ctx.fillStyle = INK; ctx.fillText(nm.text, X + PAD, y + 76);
     const l2 = [f.team, f.conf && `(${f.conf})`].filter(Boolean).join(' ');
-    setFont(ctx, 600, 32, FONT.body, false, -0.2); ctx.fillStyle = L.a; ctx.fillText(fit(ctx, l2, IW), X + PAD, y + 124);
+    setFont(ctx, 600, 32, FONT.body, false, -0.2); ctx.fillStyle = A; ctx.fillText(fit(ctx, l2, IW), X + PAD, y + 124);
     const l3 = [f.cls, [f.ht, f.wt && (/lbs/i.test(f.wt) ? f.wt : f.wt + ' lbs')].filter(Boolean).join(', '), f.role].filter(Boolean).join('  ·  ');
-    setFont(ctx, 500, 28, FONT.body, false, 0); ctx.fillStyle = 'rgba(255,255,255,0.82)'; ctx.fillText(fit(ctx, l3, IW), X + PAD, y + 164);
-    const l4 = [f.town, f.rank && `RecruiT-Rank ${f.rank}`].filter(Boolean).join('  ·  ');
-    if (l4) { setFont(ctx, 400, 25, FONT.body, false, 0); ctx.fillStyle = MUTE; ctx.fillText(fit(ctx, l4, IW), X + PAD, y + 202); }
-    y += 222;
+    setFont(ctx, 500, 28, FONT.body, false, 0); ctx.fillStyle = 'rgba(255,255,255,0.82)'; ctx.fillText(fit(ctx, l3, IW), X + PAD, y + 166);
+    y += 196;
     const rule = yy => { ctx.fillStyle = 'rgba(255,255,255,0.09)'; ctx.fillRect(X + PAD, yy, IW, 2); };
-    // Headline numbers.
     if (head.length) {
       rule(y);
       const cw = IW / head.length;
       head.forEach((key, i) => {
         const cx = X + PAD + i * cw;
-        const hs = sized(ctx, val(key), 88, 52, cw - 34, z => setFont(ctx, 700, z, FONT.head, false, -1));
-        ctx.fillStyle = L.a; ctx.fillText(hs.text, cx, y + 94);
+        const hs = sized(ctx, val(key), 88, 40, cw - 30, z => setFont(ctx, 700, z, FONT.head, false, -1));
+        ctx.fillStyle = A; ctx.fillText(hs.text, cx, y + 94);
         setFont(ctx, 600, 25, FONT.body, false, 1.4); ctx.fillStyle = MUTE; ctx.fillText(BART_STATS[key][1], cx, y + 136);
       });
       y += 150;
     }
-    // The rest, four to a row.
     if (rows) {
       rule(y);
       const cw = IW / 4;
       show.forEach((key, i) => {
         const cx = X + PAD + (i % 4) * cw, cy = y + 16 + Math.floor(i / 4) * 104;
-        const vs = sized(ctx, val(key), 54, 34, cw - 12, z => setFont(ctx, 600, z, FONT.head, false, -0.5));
+        const vs = sized(ctx, val(key), 54, 30, cw - 14, z => setFont(ctx, 600, z, FONT.head, false, -0.5));
         ctx.fillStyle = INK; ctx.fillText(vs.text, cx, cy + 56);
         setFont(ctx, 500, 22, FONT.body, false, 1.2); ctx.fillStyle = MUTE; ctx.fillText(BART_STATS[key][1], cx, cy + 86);
       });
       y += rows * 104 + 10;
     }
-    // Free throws, twos, threes: percent over makes-attempts.
     if (hasShoot) {
       rule(y);
       const gap = 20, tw = (IW - gap * 2) / 3;
@@ -938,13 +959,18 @@
         const tx = X + PAD + i * (tw + gap), ty = y + 24, e = v[key] || {};
         ctx.fillStyle = 'rgba(255,255,255,0.06)'; rrect(ctx, tx, ty, tw, 126, 20); ctx.fill();
         setFont(ctx, 600, 24, FONT.body, false, 1.4); ctx.fillStyle = MUTE; ctx.fillText(lab, tx + 24, ty + 40);
-        setFont(ctx, 700, 56, FONT.head, false, -0.5); ctx.fillStyle = INK; ctx.fillText(pctShow(e.pct), tx + 24, ty + 98);
+        const ps = sized(ctx, pctShow(e.pct), 56, 36, tw - 40, z => setFont(ctx, 700, z, FONT.head, false, -0.5));
+        ctx.fillStyle = INK; ctx.fillText(ps.text, tx + 24, ty + 98);
         setFont(ctx, 500, 24, FONT.body, false, 0); ctx.fillStyle = MUTE; ctx.textAlign = 'right'; ctx.fillText(e.ma || '', tx + tw - 24, ty + 40); ctx.textAlign = 'left';
       });
       y += 170;
     }
+    // Footer: the credit, and which season and split these numbers are.
+    const lab = d ? String(d.label || '').replace(/:$/, '').replace(/^top (\d+) quality games/i, 'Top $1 games').replace(/^conf\. games/i, 'Conf games') : '';
+    const tag = d ? `${seasonLabel(d.yr)}${lab && !/^season$/i.test(lab) ? ' · ' + lab : ''}`.toUpperCase() : '';
     setFont(ctx, 500, 22, FONT.body, false, 0.4); ctx.fillStyle = 'rgba(255,255,255,0.42)';
     ctx.fillText('Data: barttorvik.com', X + PAD, top + ch - 30);
+    if (tag) { setFont(ctx, 600, 22, FONT.body, false, 1.2); ctx.fillStyle = MUTE; ctx.textAlign = 'right'; ctx.fillText(fit(ctx, tag, IW * 0.6), X + CW - PAD, top + ch - 30); ctx.textAlign = 'left'; }
     ctx.restore();
   }
 
@@ -982,7 +1008,7 @@
     M = 64 + F;
     if (F) { ctx.save(); ctx.beginPath(); ctx.rect(F, F, W - F * 2, H - F * 2); ctx.clip(); }
     ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
-    background(ctx, L, LH, photo, f);
+    background(ctx, L, LH, photo, f, g.tpl === 'bart' && W > LH ? Math.round(W * 0.62) : 0);
     if (g.tpl === 'thumb') await thumb(ctx, L, { ...g, f }, LH, photo, wordmark);
     else if (g.tpl === 'cover') await cover(ctx, L, { ...g, f }, H, 0, 0, photo, wordmark);
     else if (g.tpl === 'screenshot') await screenshot(ctx, L, { ...g, f }, H, wordmark, shotImg);

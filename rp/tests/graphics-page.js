@@ -55,7 +55,7 @@ const ROOT = path.join(RP, '..');
   body().querySelector('[data-set="tpl"][data-v="cover"]').click();
   G.newGraphic('nba', 'cover');
   ok(G.cur.size === '3x4' && (G.newGraphic('nba', 'thumb'), G.cur.size === '3x4') && (G.newGraphic('nba', 'statline'), G.cur.size === '4x5'), 'new graphics start at 3:4 for thumbnails and 4:5 for the rest');
-  for (const [tpl, size, scale, h] of [['thumb', '3x4', 1, 1440], ['thumb', '9x16', 1, 1920], ['thumb', '3x4', 2, 2880], ['cover', '3x4', 1, 1440], ['cover', '4x5', 1, 1350], ['overlay', '3x4', 1, 1920], ['statline', '3x4', 1, 1440], ['screenshot', '4x5', 1, 1350], ['screenshot', '3x4', 1, 1440], ['post', '3x4', 1, 1440], ['bart', '3x4', 1, 1440], ['bart', '1x1', 1, 1080], ['post', '9x16', 1, 1920], ['screenshot', '9x16', 1, 1920]]) {
+  for (const [tpl, size, scale, h] of [['thumb', '3x4', 1, 1440], ['thumb', '9x16', 1, 1920], ['thumb', '3x4', 2, 2880], ['cover', '3x4', 1, 1440], ['cover', '4x5', 1, 1350], ['overlay', '3x4', 1, 1920], ['statline', '3x4', 1, 1440], ['screenshot', '4x5', 1, 1350], ['screenshot', '3x4', 1, 1440], ['post', '3x4', 1, 1440], ['bart', '3x4', 1, 1440], ['bart', '1x1', 1, 1080], ['bart', '16x9', 1, 608], ['bart', '3x2', 1, 720], ['post', '9x16', 1, 1920], ['screenshot', '9x16', 1, 1920]]) {
     G.newGraphic('nba', tpl);
     const c = w.document.createElement('canvas'), g = JSON.parse(JSON.stringify(G.cur));
     g.size = size;
@@ -92,6 +92,24 @@ const ROOT = path.join(RP, '..');
   ok(/(^|,)g(,|$)/.test(G.cur.f.show), 'a smaller number can be switched on');
   body().querySelector('[data-bart-show="g"]').click();
   ok(!/(^|,)g(,|$)/.test(G.cur.f.show), 'and off again');
+  ok(!body().querySelector('[data-k="town"]') && !body().querySelector('[data-k="rank"]'), 'hometown and recruit rank are not on the card');
+  ok(G.cur.f.layout === 'compact' && [...body().querySelectorAll('[data-bart-layout]')].map(b => b.dataset.bartLayout).join() === 'full,compact,mini', 'the card starts compact, with full and mini to switch to');
+  body().querySelector('[data-bart-layout="mini"]').click();
+  ok(G.cur.f.layout === 'mini' && body().querySelector('[data-k="cardS"]'), 'the card can be mini, and scaled');
+  // Landscape sizes (Torvik profile only) and the school's colors as the accent.
+  const szOpts = [...body().querySelectorAll('[data-set-select="size"] option')].map(o => o.value);
+  ok(szOpts.includes('16x9') && szOpts.includes('3x2') && D.SIZES['16x9'].h < 1080, 'the Torvik profile offers landscape sizes');
+  w.BTR = { schoolLogo: n => 'schoollogos/' + ({ 'Michigan St.': 'michiganstate', 'Oregon St.': 'oregonstate' }[n] || String(n).toLowerCase().replace(/[^a-z]/g, '')) + '.png' };
+  G.colors = { michiganstate: ['#18453b', '#e9e9e9'], oregonstate: ['#d83f0a'] };
+  G.cur.f.team = 'Michigan St.'; G.cur.size = '16x9'; G.render();
+  ok(G.accentDefault(G.cur) === '#18453b' && G.drawable().style.accent === '#18453b' && body().querySelector('[data-col="accent"][data-c="#18453b"]') && body().querySelector('[data-col="accent"][data-c="#e9e9e9"]'), 'the accent starts as the school color, with its second color and the usual ones to pick');
+  G.cur.f.team = 'Oregon St.'; ok(G.accentDefault(G.cur) === '#d83f0a', 'a different school gives its own colors');
+  G.cur.f.team = 'Nowhere Tech'; ok(G.accentDefault(G.cur) === D.LOOKS[G.cur.look].a, 'a school with no colors falls back to the look color');
+  G.cur.f.team = 'Michigan St.';
+  body().querySelector('[data-set="tpl"][data-v="statline"]').click();
+  ok(G.cur.size !== '16x9' && ![...body().querySelectorAll('[data-set-select="size"] option')].some(o => o.value === '16x9'), 'landscape does not follow you to other templates');
+  body().querySelector('[data-set="tpl"][data-v="bart"]').click();
+  ok(G.cur.tpl === 'bart', 'back on the Torvik profile');
   body().querySelector('[data-bart]').value = 'junk'; body().querySelector('[data-act="read-bart"]').click();
   ok(/Could not find/.test(G.cur.f.msg) && G.cur.f.name === 'Jeremy Fears Jr.', 'junk leaves the card alone');
   // X posts: a link fills the card.

@@ -21,6 +21,8 @@
   // TikTok and Instagram profile grids show. The Reel thumbnail is only
   // ever 3:4 or the full 9:16.
   const THUMB_SIZES = ['3x4', '9x16'];
+  // Only the Torvik profile has a landscape layout.
+  const sizesFor = t => (t === 'thumb' ? THUMB_SIZES : t === 'bart' ? [...SIZE_KEYS, '16x9', '3x2'] : SIZE_KEYS);
   const isGrid = t => t === 'cover' || t === 'thumb' || t === 'screenshot' || t === 'post' || t === 'bart';
   const today = () => root.GraphicsDraw.prettyDate(new Date());
   const CLASS = { FR: 'Freshman', SO: 'Sophomore', JR: 'Junior', SR: 'Senior', INTL: 'International' };
@@ -49,7 +51,7 @@
       teamA: 'Team A', scoreA: '00', teamB: 'Team B', scoreB: '00', headline: 'What *happened* in the game', context: '',
       team: '', note: ''
     };
-    if (tpl === 'bart') return { photo: '', tint: '25', shade: '55', name: '', team: '', conf: '', cls: '', ht: '', wt: '', role: '', town: '', rank: '', seasons: [], yi: '', si: '0', head: 'ortg,usg,ts,bpm', show: 'min,prpg,obpm,dbpm,efg,ftr,or,dr,ast,to,stl,blk', msg: '' };
+    if (tpl === 'bart') return { photo: '', tint: '10', shade: '40', layout: 'compact', cardS: '100', name: '', team: '', conf: '', cls: '', ht: '', wt: '', role: '', town: '', rank: '', seasons: [], yi: '', si: '0', head: 'ortg,usg,ts,bpm', show: 'min,prpg,obpm,dbpm,efg,ftr,or,dr,ast,to,stl,blk', msg: '' };
     if (tpl === 'post') return { photo: '', tint: '25', shade: '60', link: '', name: '', handle: '', verified: false, text: '', date: '', avatar: '', image: '', noImage: false, theme: 'dark', cardS: '100', cardW: '86', cardY: '7', msg: '' };
     if (tpl === 'screenshot') return { photo: '', tint: '20', shade: '60', shotSize: '78', shotY: '7', shotR: '0', player: '' };
     if (tpl === 'cover') return { title: 'BEAST', sub: '', swipe: true, swipeText: 'Swipe for the stats', player: '', photo: '', tint: '0' };
@@ -177,6 +179,8 @@
 
     async load() {
       const C = root.Cloud;
+      // School colors for the Torvik card's accent; not needed to open the page.
+      try { const fe = root.fetch ? root.fetch.bind(root) : (typeof fetch === 'function' ? fetch : null); if (fe) fe('data/school-colors.json').then(r => r.ok ? r.json() : null).then(j => { if (j) { this.colors = j; if (this.cur && this.cur.tpl === 'bart') { const st = document.getElementById('gxStyle'); if (st) st.innerHTML = this.styleHTML(); this.redraw(); } } }).catch(() => {}); } catch (e) { /* colors are optional */ }
       let saved = null;
       try { saved = C && C.getGraphics ? await Promise.race([C.getGraphics(), new Promise((_, rej) => setTimeout(() => rej(new Error('your saved graphics took too long to load, so they aren\'t shown. You can still make and download graphics; reload to try again.')), 9000))]) : null; } catch (e) { console.error('Loading graphics:', e); this.msg = explain(e); }
       this.lib = (saved && Array.isArray(saved.items)) ? saved.items.map(upgrade) : [];
@@ -191,6 +195,7 @@
 
     // ---------- rendering
     render() {
+      if (this.cur && !sizesFor(this.cur.tpl).includes(this.cur.size)) this.cur.size = isGrid(this.cur.tpl) ? '3x4' : '4x5';
       const el = this.el;
       if (!el) return;
       document.querySelectorAll('#gxTabs [data-tab]').forEach(b => b.classList.toggle('active', b.dataset.tab === this.tab));
@@ -210,7 +215,7 @@
             <div class="gx-row">${seg('tpl', TPLS, groupOf(g.tpl))}</div>
             ${GROUPS[groupOf(g.tpl)] ? `<div class="gx-row gx-sub">${seg('tpl', GROUPS[groupOf(g.tpl)], g.tpl)}</div>` : ''}
             <div class="gx-fields2">
-              ${g.tpl === 'overlay' ? `<div class="site-field"><span>Size</span><div class="gx-fixed">1080 × 1920, transparent</div></div>` : `<label class="site-field"><span>Size</span><select data-set-select="size">${(g.tpl === 'thumb' ? THUMB_SIZES : SIZE_KEYS).map(k => `<option value="${k}"${g.size === k ? ' selected' : ''}>${esc(D.SIZES[k].label)}</option>`).join('')}</select></label>`}
+              ${g.tpl === 'overlay' ? `<div class="site-field"><span>Size</span><div class="gx-fixed">1080 × 1920, transparent</div></div>` : `<label class="site-field"><span>Size</span><select data-set-select="size">${sizesFor(g.tpl).map(k => `<option value="${k}"${g.size === k ? ' selected' : ''}>${esc(D.SIZES[k].label)}</option>`).join('')}</select></label>`}
               <label class="site-field"><span>Saved as</span><input type="text" data-name value="${esc(g.name)}" placeholder="Name it to save (e.g. NBA awards wk 1)"></label>
             </div>
             <div class="gx-actions">
@@ -227,7 +232,7 @@
           <div class="gx-canvas-wrap gx-${g.tpl === 'overlay' ? '9x16' : g.size}${g.tpl === 'overlay' ? ' gx-clear' : ''}"><canvas id="gxCanvas" aria-label="Graphic preview"></canvas></div>
           <div class="gx-actions gx-export">
             <button type="button" class="sim-btn" data-act="png">Download PNG</button>
-            ${g.tpl === 'overlay' || g.tpl === 'thumb' ? '' : `<button type="button" class="sim-btn sim-btn-secondary" data-act="all-sizes">All ${SIZE_KEYS.length} sizes</button>`}
+            ${g.tpl === 'overlay' || g.tpl === 'thumb' ? '' : `<button type="button" class="sim-btn sim-btn-secondary" data-act="all-sizes">All ${sizesFor(g.tpl).length} sizes</button>`}
             <label class="gx-check"><input type="checkbox" data-hd ${this.hd ? 'checked' : ''}> 2× size (sharper; recommended)</label>
           </div>
           ${g.tpl === 'overlay' ? `<label class="gx-check"><input type="checkbox" data-guides ${this.guides === false ? '' : 'checked'}> Show the TikTok / Reels safe area (preview only)</label>
@@ -255,7 +260,8 @@
         return `<div class="site-field"><span>${label}</span><div class="gx-swatches">${all.map(c => `<button type="button" class="gx-sw${cur === c.toLowerCase() ? ' on' : ''}" data-col="${key}" data-c="${c}" style="background:${c}" aria-label="${label} ${c}"></button>`).join('')}
           <input type="color" data-col-pick="${key}" value="${esc(cur)}" aria-label="Custom ${label.toLowerCase()}"></div></div>`;
       };
-      const colors = g.tpl === 'screenshot' || g.tpl === 'post' ? '' : `<div class="gx-fields2">${col('text', 'Text', '#ffffff', ['#f3ead9', '#111216', '#e2b45a'])}${col('accent', 'Accent', D.LOOKS[g.look].a, ['#e5243b', '#e283cd', '#1d9bf0', '#e2b45a', '#22c55e', '#ffffff'])}</div>`;
+      const sc = this.schoolColors(g), accentDef = this.accentDefault(g);
+      const colors = g.tpl === 'screenshot' || g.tpl === 'post' ? '' : `<div class="gx-fields2">${col('text', 'Text', '#ffffff', ['#f3ead9', '#111216', '#e2b45a'])}${col('accent', g.tpl === 'bart' && sc.length ? 'Accent (school colors first)' : 'Accent', accentDef, [...sc.slice(1), D.LOOKS[g.look].a, '#e5243b', '#e283cd', '#1d9bf0', '#e2b45a', '#22c55e', '#ffffff'])}</div>`;
       return `${colors}<div class="gx-fields2">
           <div class="site-field"><span>Background</span><div class="gx-swatches">${list.map(c => `<button type="button" class="gx-sw${cur.toLowerCase() === c.toLowerCase() ? ' on' : ''}" data-bg="${c}" style="background:${c}" aria-label="${c}"></button>`).join('')}
             <input type="color" data-bg-pick value="${esc(cur)}" aria-label="Custom color"></div></div>
@@ -345,17 +351,19 @@
         <label class="site-field"><textarea data-bart rows="4" placeholder="Paste the player page, or just its stat table"></textarea></label>
         <button type="button" class="sim-btn btn-sm" data-act="read-bart">Read it</button>
         ${f.msg ? `<p class="adm-note">${esc(f.msg)}</p>` : ''}
+        <h3 class="gx-h3">Card</h3>
+        <div class="site-field"><span>Layout</span><div class="gx-seg">${[['full', 'Full'], ['compact', 'Compact'], ['mini', 'Mini']].map(([v, l]) => `<button type="button" class="${(f.layout || 'compact') === v ? 'on' : ''}" data-bart-layout="${v}">${l}</button>`).join('')}</div></div>
+        <div class="gx-sliders">${rngf('cardS', 'Size %', 40, 100, 100)}</div>
         ${se ? `<h3 class="gx-h3">Which numbers</h3>
           ${ss.length > 1 ? `<div class="site-field"><span>Season</span><div class="gx-seg">${ss.map((x, i) => `<button type="button" class="${i === yi ? 'on' : ''}" data-bart-yi="${i}">${esc(x.yr)}</button>`).join('')}</div></div>` : ''}
           <div class="site-field"><span>Split</span><div class="gx-seg">${se.splits.map((x, i) => `<button type="button" class="${i === (+f.si || 0) ? 'on' : ''}" data-bart-si="${i}">${esc(x.label)}</button>`).join('')}</div></div>
           <div class="site-field"><span>Big four</span><div class="gx-fields2">${[0, 1, 2, 3].map(i => `<select data-bart-head="${i}">${BART_ALL.map(k => `<option value="${k}"${head[i] === k ? ' selected' : ''}>${BART_NAMES[k]}</option>`).join('')}</select>`).join('')}</div></div>
-          <div class="site-field"><span>Smaller numbers</span><div class="gx-chips">${BART_ALL.map(k => `<button type="button" class="gx-chip${show.includes(k) ? ' on' : ''}" data-bart-show="${k}">${BART_NAMES[k]}</button>`).join('')}</div></div>` : ''}
+          <div class="site-field"><span>Smaller numbers <small>(Full layout only)</small></span><div class="gx-chips">${BART_ALL.map(k => `<button type="button" class="gx-chip${show.includes(k) ? ' on' : ''}" data-bart-show="${k}">${BART_NAMES[k]}</button>`).join('')}</div></div>` : ''}
         <h3 class="gx-h3">Player</h3>
         ${fld('name', 'Name', 'Jeremy Fears Jr.', players + ' data-pick="bart"')}
         <div class="gx-fields2">${fld('team', 'Team', 'Michigan St.')}${fld('conf', 'Conference', 'B10')}</div>
         <div class="gx-fields2">${fld('cls', 'Class', 'Sr')}${fld('role', 'Role', 'Pure PG')}</div>
         <div class="gx-fields2">${fld('ht', 'Height', '6-2')}${fld('wt', 'Weight (lbs)', '190')}</div>
-        <div class="gx-fields2">${fld('town', 'Hometown', 'Joliet, IL')}${fld('rank', 'RecruiT-Rank', '94.0')}</div>
         ${datalist}`;
       }
       if (g.tpl === 'post') return `<h3 class="gx-h3">Post <small>paste an X link and the post fills in</small></h3>
@@ -477,6 +485,7 @@
       if (size) g.size = size;
       if (this.uploaded) g.f.photo = this.uploaded;
       if (g.tpl === 'screenshot') g.f.shot = this.shotData || '';
+      if (g.tpl === 'bart' && !g.style.accent) g.style = Object.assign({}, g.style, { accent: this.accentDefault(g) });
       return g;
     },
     async exportPNG(sizes) {
@@ -511,6 +520,14 @@
       Object.assign(f, got, { msg: 'Filled from the link. Edit anything below.' });
       this.dirty = true; say(f.msg);
     },
+
+    // The two main colors of the player's school, pulled from its logo
+    // (data/school-colors.json, made by tools/school-colors.py).
+    schoolColors(g) {
+      const B = root.BTR, p = B && B.schoolLogo && g.f.team ? B.schoolLogo(g.f.team) : '', m = /([^\/]+)\.png$/.exec(p || '');
+      return (g.tpl === 'bart' && m && this.colors && this.colors[m[1]]) || [];
+    },
+    accentDefault(g) { const sc = this.schoolColors(g); return sc[0] || root.GraphicsDraw.LOOKS[g.look].a; },
 
     readBart() {
       const f = this.cur.f, box = document.querySelector('[data-bart]'), got = parseBart(box && box.value);
@@ -548,6 +565,7 @@
         if (p.image && !this.uploaded) f.photo = p.image;
       } else if (input.dataset.pick === 'bart') {
         f.name = p.name; if (p.image && !this.uploaded) f.photo = p.image;
+        if (p.school && !f.team) f.team = p.school;
       } else if (input.dataset.pick === 'statline') {
         f.player = p.name;
         f.team = p.isPro ? 'Pro' : p.school;
@@ -654,13 +672,14 @@
       if (sb) { this.cur.f.series = sb.dataset.series; this.dirty = true; this.render(); return; }
       const cs = e.target.closest('button[data-col]');
       if (cs) {
-        const d = cs.dataset.col === 'text' ? '#ffffff' : root.GraphicsDraw.LOOKS[this.cur.look].a;
+        const d = cs.dataset.col === 'text' ? '#ffffff' : this.accentDefault(this.cur);
         this.cur.style[cs.dataset.col] = cs.dataset.c.toLowerCase() === d.toLowerCase() ? '' : cs.dataset.c;
         this.dirty = true; document.getElementById('gxStyle').innerHTML = this.styleHTML(); this.redraw(); return;
       }
-      const bb = e.target.closest('[data-bart-yi],[data-bart-si],[data-bart-show]');
+      const bb = e.target.closest('[data-bart-yi],[data-bart-si],[data-bart-show],[data-bart-layout]');
       if (bb) {
         const f = this.cur.f;
+        if (bb.dataset.bartLayout) f.layout = bb.dataset.bartLayout;
         if (bb.dataset.bartYi != null) { f.yi = bb.dataset.bartYi; f.si = '0'; }
         if (bb.dataset.bartSi != null) f.si = bb.dataset.bartSi;
         if (bb.dataset.bartShow) { const on = String(f.show || '').split(',').filter(Boolean), k = bb.dataset.bartShow; f.show = (on.includes(k) ? on.filter(x => x !== k) : BART_ALL.filter(x => on.includes(x) || x === k)).join(','); }
@@ -699,7 +718,7 @@
           await this.persist();
           this.newGraphic(g.look, g.tpl); this.render(); return;
         case 'png': return this.exportPNG([g.size]);
-        case 'all-sizes': return this.exportPNG(SIZE_KEYS);
+        case 'all-sizes': return this.exportPNG(sizesFor(g.tpl));
         case 'clear-photo': this.uploaded = null; document.getElementById('gxStyle').innerHTML = this.styleHTML(); this.redraw(); return;
         case 'reset-photo': Object.assign(g.f, { zoom: '', photoX: '', photoY: '', tint: '', shade: '' }); document.getElementById('gxStyle').innerHTML = this.styleHTML(); this.redraw(); return;
         case 'week-of': {
