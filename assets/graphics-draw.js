@@ -933,10 +933,11 @@
     if (head.length) {
       rule(y);
       const cw = IW / head.length;
+      const hz = Math.min(...head.map(key => sized(ctx, val(key), 88, 40, cw - 30, z => setFont(ctx, 700, z, FONT.head, false, -1)).size));
       head.forEach((key, i) => {
         const cx = X + PAD + i * cw;
-        const hs = sized(ctx, val(key), 88, 40, cw - 30, z => setFont(ctx, 700, z, FONT.head, false, -1));
-        ctx.fillStyle = A; ctx.fillText(hs.text, cx, y + 94);
+        setFont(ctx, 700, hz, FONT.head, false, -1);
+        ctx.fillStyle = A; ctx.fillText(fit(ctx, val(key), cw - 30), cx, y + 94);
         setFont(ctx, 600, 25, FONT.body, false, 1.4); ctx.fillStyle = MUTE; ctx.fillText(BART_STATS[key][1], cx, y + 136);
       });
       y += 150;
@@ -944,10 +945,11 @@
     if (rows) {
       rule(y);
       const cw = IW / 4;
+      const sz = Math.min(...show.map(key => sized(ctx, val(key), 54, 30, cw - 14, z => setFont(ctx, 600, z, FONT.head, false, -0.5)).size));
       show.forEach((key, i) => {
         const cx = X + PAD + (i % 4) * cw, cy = y + 16 + Math.floor(i / 4) * 104;
-        const vs = sized(ctx, val(key), 54, 30, cw - 14, z => setFont(ctx, 600, z, FONT.head, false, -0.5));
-        ctx.fillStyle = INK; ctx.fillText(vs.text, cx, cy + 56);
+        setFont(ctx, 600, sz, FONT.head, false, -0.5);
+        ctx.fillStyle = INK; ctx.fillText(fit(ctx, val(key), cw - 14), cx, cy + 56);
         setFont(ctx, 500, 22, FONT.body, false, 1.2); ctx.fillStyle = MUTE; ctx.fillText(BART_STATS[key][1], cx, cy + 86);
       });
       y += rows * 104 + 10;
@@ -955,12 +957,13 @@
     if (hasShoot) {
       rule(y);
       const gap = 20, tw = (IW - gap * 2) / 3;
+      const pz = Math.min(...['ft', 'p2', 'p3'].map(k => sized(ctx, pctShow((v[k] || {}).pct), 56, 36, tw - 40, z => setFont(ctx, 700, z, FONT.head, false, -0.5)).size));
       [['FT', 'ft'], ['2P', 'p2'], ['3P', 'p3']].forEach(([lab, key], i) => {
         const tx = X + PAD + i * (tw + gap), ty = y + 24, e = v[key] || {};
         ctx.fillStyle = 'rgba(255,255,255,0.06)'; rrect(ctx, tx, ty, tw, 126, 20); ctx.fill();
         setFont(ctx, 600, 24, FONT.body, false, 1.4); ctx.fillStyle = MUTE; ctx.fillText(lab, tx + 24, ty + 40);
-        const ps = sized(ctx, pctShow(e.pct), 56, 36, tw - 40, z => setFont(ctx, 700, z, FONT.head, false, -0.5));
-        ctx.fillStyle = INK; ctx.fillText(ps.text, tx + 24, ty + 98);
+        setFont(ctx, 700, pz, FONT.head, false, -0.5);
+        ctx.fillStyle = INK; ctx.fillText(fit(ctx, pctShow(e.pct), tw - 40), tx + 24, ty + 98);
         setFont(ctx, 500, 24, FONT.body, false, 0); ctx.fillStyle = MUTE; ctx.textAlign = 'right'; ctx.fillText(e.ma || '', tx + tw - 24, ty + 40); ctx.textAlign = 'left';
       });
       y += 170;
