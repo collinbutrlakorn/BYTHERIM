@@ -51,7 +51,7 @@
       teamA: 'Team A', scoreA: '00', teamB: 'Team B', scoreB: '00', headline: 'What *happened* in the game', context: '',
       team: '', note: ''
     };
-    if (tpl === 'bart') return { photo: '', tint: '10', shade: '40', layout: 'compact', cstyle: 'broadcast', cardS: '100', name: '', team: '', conf: '', cls: '', ht: '', wt: '', role: '', town: '', rank: '', seasons: [], yi: '', si: '0', head: 'ortg,usg,ts,bpm', show: 'min,prpg,obpm,dbpm,efg,ftr,or,dr,ast,to,stl,blk', msg: '' };
+    if (tpl === 'bart') return { photo: '', tint: '10', shade: '40', layout: 'compact', cstyle: 'broadcast', pbp: null, pbpOn: 'off', cardS: '100', name: '', team: '', conf: '', cls: '', ht: '', wt: '', role: '', town: '', rank: '', seasons: [], yi: '', si: '0', head: 'ortg,usg,ts,bpm', show: 'min,prpg,obpm,dbpm,efg,ftr,or,dr,ast,to,stl,blk', msg: '' };
     if (tpl === 'post') return { photo: '', tint: '25', shade: '60', link: '', name: '', handle: '', verified: false, text: '', date: '', avatar: '', image: '', noImage: false, theme: 'dark', cardS: '100', cardW: '86', cardY: '7', msg: '' };
     if (tpl === 'screenshot') return { photo: '', tint: '20', shade: '60', shotSize: '78', shotY: '7', shotR: '0', player: '' };
     if (tpl === 'cover') return { title: 'BEAST', sub: '', swipe: true, swipeText: 'Swipe for the stats', player: '', photo: '', tint: '0' };
@@ -168,6 +168,20 @@
       }
     });
     if (!out.seasons.length) return null;
+    // Play-by-play shot splits: two rows of numbers, 14 values (shot types) and 20 (situations).
+    const num = t => /^(\d+-\d+|-?[\d.]+%)$/.test(t);
+    lines.forEach(l => {
+      const t = l.trim().split(/\s+/);
+      if (!/^\d+-\d+$/.test(t[0]) || !t.every(num)) return;
+      if (t.length === 14 && !out.pbp) {
+        out.pbp = out.pbp || {}; const g = (i, n) => t.slice(i, i + n);
+        out.pbp.types = { dunk: { tot: t[0], pct: t[1] }, rim: { tot: t[2], pct: t[3], share: t[4], ast: t[5] }, mid: { tot: t[6], pct: t[7], share: t[8], ast: t[9] }, three: { tot: t[10], pct: t[11], share: t[12], ast: t[13] } };
+      } else if (t.length === 20) {
+        out.pbp = out.pbp || {};
+        const q = i => ({ tot: t[i], efg: t[i + 1], freq: t[i + 2], ast: t[i + 3] });
+        out.pbp.sits = { trans: q(0), half: q(4), second: q(8), tov: q(12), clutch: q(16) };
+      }
+    });
     if (!out.name) { const r = lines[hi + 1] && cut(lines[hi + 1]); if (r) out.name = r[3] || ''; }
     return out;
   }
@@ -354,6 +368,7 @@
         <h3 class="gx-h3">Card</h3>
         <div class="site-field"><span>Style</span><div class="gx-seg">${[['broadcast', 'Broadcast'], ['editorial', 'Editorial'], ['panel', 'Panel']].map(([v, l]) => `<button type="button" class="${(f.cstyle || 'broadcast') === v ? 'on' : ''}" data-bart-style="${v}">${l}</button>`).join('')}</div></div>
         <div class="site-field"><span>Layout</span><div class="gx-seg">${[['full', 'Full'], ['compact', 'Compact'], ['mini', 'Mini']].map(([v, l]) => `<button type="button" class="${(f.layout || 'compact') === v ? 'on' : ''}" data-bart-layout="${v}">${l}</button>`).join('')}</div></div>
+        <div class="site-field"><span>Play-by-play splits <small>${f.pbp ? '' : '(paste the whole page, down to the Play-by-Play tables)'}</small></span><div class="gx-seg">${[['off', 'Off'], ['types', 'Shot types'], ['sits', 'Situations'], ['both', 'Both']].map(([v, l]) => `<button type="button" class="${(f.pbpOn || 'off') === v ? 'on' : ''}" data-bart-pbp="${v}"${f.pbp ? '' : ' disabled'}>${l}</button>`).join('')}</div></div>
         <div class="gx-sliders">${rngf('cardS', 'Size %', 40, 100, 100)}</div>
         ${se ? `<h3 class="gx-h3">Which numbers</h3>
           ${ss.length > 1 ? `<div class="site-field"><span>Season</span><div class="gx-seg">${ss.map((x, i) => `<button type="button" class="${i === yi ? 'on' : ''}" data-bart-yi="${i}">${esc(x.yr)}</button>`).join('')}</div></div>` : ''}
@@ -535,6 +550,7 @@
       const say = m => { f.msg = m; const el = document.getElementById('gxForm'); if (el) el.innerHTML = this.formHTML(); this.redraw(); };
       if (!got) return say('Could not find the stat table in that. Copy the whole player page (Ctrl+A, Ctrl+C) and paste it again.');
       Object.keys(got).forEach(k => { if (k === 'seasons' || got[k]) f[k] = got[k]; });
+      f.pbp = got.pbp || null; if (!got.pbp) f.pbpOn = 'off';
       f.yi = ''; f.si = '0'; this.dirty = true;
       say(`Read ${got.name || 'the player'}: ${got.seasons.length} season${got.seasons.length > 1 ? 's' : ''}, ${got.seasons[got.seasons.length - 1].splits.length} splits.`);
     },
@@ -677,11 +693,12 @@
         this.cur.style[cs.dataset.col] = cs.dataset.c.toLowerCase() === d.toLowerCase() ? '' : cs.dataset.c;
         this.dirty = true; document.getElementById('gxStyle').innerHTML = this.styleHTML(); this.redraw(); return;
       }
-      const bb = e.target.closest('[data-bart-yi],[data-bart-si],[data-bart-show],[data-bart-layout],[data-bart-style]');
+      const bb = e.target.closest('[data-bart-yi],[data-bart-si],[data-bart-show],[data-bart-layout],[data-bart-style],[data-bart-pbp]');
       if (bb) {
         const f = this.cur.f;
         if (bb.dataset.bartLayout) f.layout = bb.dataset.bartLayout;
         if (bb.dataset.bartStyle) f.cstyle = bb.dataset.bartStyle;
+        if (bb.dataset.bartPbp) f.pbpOn = bb.dataset.bartPbp;
         if (bb.dataset.bartYi != null) { f.yi = bb.dataset.bartYi; f.si = '0'; }
         if (bb.dataset.bartSi != null) f.si = bb.dataset.bartSi;
         if (bb.dataset.bartShow) { const on = String(f.show || '').split(',').filter(Boolean), k = bb.dataset.bartShow; f.show = (on.includes(k) ? on.filter(x => x !== k) : BART_ALL.filter(x => on.includes(x) || x === k)).join(','); }

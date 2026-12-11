@@ -894,6 +894,30 @@
     const sp = se.splits[Math.min(se.splits.length - 1, Math.max(0, num(f.si, 0)))] || se.splits[0];
     return sp ? { yr: se.yr, label: sp.label, v: sp.v } : null;
   }
+  // The play-by-play tables, as rows of columns to draw. Empty columns (0-0) are left out.
+  function pbpCells(f) {
+    const p = f.pbp, on = f.pbpOn;
+    if (!p || !on || on === 'off') return [];
+    const out = [];
+    const used = c => c && c.tot && !/^0-0$/.test(c.tot);
+    if (on === 'types' || on === 'both') {
+      const T = [['dunk', 'DUNKS', 'DUNKS'], ['rim', 'AT THE RIM', 'AT RIM'], ['mid', 'OTHER 2-PT', 'OTHER 2'], ['three', '3-PT JUMPERS', '3-PT']];
+      const cells = T.filter(([k]) => used(p.types && p.types[k])).map(([k, label, short]) => {
+        const c = p.types[k];
+        return { label, short, big: c.pct, l1: c.tot + ' FG', l2: c.share && c.share + ' of shots', l3: c.ast && c.ast + ' ast\'d' };
+      });
+      if (cells.length) out.push({ cells });
+    }
+    if (on === 'sits' || on === 'both') {
+      const T = [['trans', 'TRANSITION', 'TRANS.'], ['half', 'HALF-COURT', 'HALF-CT'], ['second', '2ND CHANCE', '2ND CH.'], ['tov', 'OFF TURNOVER', 'OFF TO'], ['clutch', 'CLUTCH', 'CLUTCH']];
+      const cells = T.filter(([k]) => used(p.sits && p.sits[k])).map(([k, label, short]) => {
+        const c = p.sits[k];
+        return { label, short, big: c.efg, l1: c.tot + ' FG · eFG%', l2: c.freq && c.freq + ' freq', l3: c.ast && c.ast + ' ast\'d' };
+      });
+      if (cells.length) out.push({ cells });
+    }
+    return out;
+  }
   async function bart(ctx, L, g, H, wordmark) {
     const f = g.f, d = bartData(f), land = W > H, A = lift(L.a);
     if (wordmark) {
@@ -907,7 +931,9 @@
     const show = lay === 'full' ? String(f.show == null ? '' : f.show).split(',').filter(k => BART_STATS[k]) : [];
     const rows = Math.ceil(show.length / 4);
     const hasShoot = lay !== 'mini' && d && (v.ft || v.p2 || v.p3);
-    const ch = PAD + 196 + (head.length ? 150 : 0) + (rows ? rows * 104 + 10 : 0) + (hasShoot ? 170 : 0) + 56;
+    const pbpRows = lay === 'mini' ? [] : pbpCells(f);
+    const PBP_H = 222;
+    const ch = PAD + 196 + (head.length ? 150 : 0) + (rows ? rows * 104 + 10 : 0) + (hasShoot ? 170 : 0) + pbpRows.length * PBP_H + 56;
     const S = Math.max(0.4, Math.min(1, num(f.cardS, 100) / 100));
     let k, X, top;
     ctx.save();
@@ -927,12 +953,12 @@
       ctx.fillStyle = '#14161a'; rrect(ctx, X, top, CW, ch, 36); ctx.fill();
     } else if (sty === 'broadcast') {
       // No box: the photo fades to black underneath the type, with a bar of the school's color.
-      const gx = land ? X - 260 : 0, gy = land ? 0 : top - 250;
-      const gr = land ? ctx.createLinearGradient(gx, 0, X + 60, 0) : ctx.createLinearGradient(0, gy, 0, top + 70);
-      gr.addColorStop(0, 'rgba(8,9,11,0)'); gr.addColorStop(0.55, 'rgba(8,9,11,0.55)'); gr.addColorStop(1, 'rgba(8,9,11,0.92)');
+      const gx = land ? X - 380 : 0, gy = land ? 0 : top - 380;
+      const gr = land ? ctx.createLinearGradient(gx, 0, X + 40, 0) : ctx.createLinearGradient(0, gy, 0, top + 40);
+      [[0, 0], [0.18, 0.05], [0.38, 0.2], [0.58, 0.45], [0.78, 0.74], [0.92, 0.9], [1, 0.94]].forEach(([o, a]) => gr.addColorStop(o, 'rgba(8,9,11,' + a + ')'));
       ctx.fillStyle = gr;
-      if (land) { ctx.fillRect(gx, -H, X + 60 - gx, H * 3); ctx.fillStyle = 'rgba(8,9,11,0.92)'; ctx.fillRect(X + 60, -H, W, H * 3); }
-      else { ctx.fillRect(-W, gy, W * 3, H * 2); ctx.fillStyle = 'rgba(8,9,11,0.92)'; ctx.fillRect(-W, top + 70, W * 3, H * 2); }
+      if (land) ctx.fillRect(gx, -H, W * 2, H * 3);
+      else ctx.fillRect(-W, gy, W * 3, H * 3);
       ctx.fillStyle = A; ctx.fillRect(X + PAD, top + PAD - 6, 120, 8);
     } else {
       // A slanted block of the school's color, and the name huge and faint behind the player.
@@ -963,10 +989,12 @@
       const cw = IW / head.length;
       const hz = Math.min(...head.map(key => sized(ctx, val(key), 88, 40, cw - 30, z => setFont(ctx, 700, z, FONT.head, false, -1)).size));
       head.forEach((key, i) => {
-        const cx = X + PAD + i * cw;
+        const cx = X + PAD + i * cw + cw / 2;
+        ctx.textAlign = 'center';
         setFont(ctx, 700, hz, FONT.head, false, -1);
         ctx.fillStyle = A; ctx.fillText(fit(ctx, val(key), cw - 30), cx, y + 94);
         setFont(ctx, 600, 25, FONT.body, false, 1.4); ctx.fillStyle = MUTE; ctx.fillText(BART_STATS[key][1], cx, y + 136);
+        ctx.textAlign = 'left';
       });
       y += 150;
     }
@@ -975,10 +1003,12 @@
       const cw = IW / 4;
       const sz = Math.min(...show.map(key => sized(ctx, val(key), 54, 30, cw - 14, z => setFont(ctx, 600, z, FONT.head, false, -0.5)).size));
       show.forEach((key, i) => {
-        const cx = X + PAD + (i % 4) * cw, cy = y + 16 + Math.floor(i / 4) * 104;
+        const cx = X + PAD + (i % 4) * cw + cw / 2, cy = y + 16 + Math.floor(i / 4) * 104;
+        ctx.textAlign = 'center';
         setFont(ctx, 600, sz, FONT.head, false, -0.5);
         ctx.fillStyle = INK; ctx.fillText(fit(ctx, val(key), cw - 14), cx, cy + 56);
         setFont(ctx, 500, 22, FONT.body, false, 1.2); ctx.fillStyle = MUTE; ctx.fillText(BART_STATS[key][1], cx, cy + 86);
+        ctx.textAlign = 'left';
       });
       y += rows * 104 + 10;
     }
@@ -989,13 +1019,31 @@
       [['FT', 'ft'], ['2P', 'p2'], ['3P', 'p3']].forEach(([lab, key], i) => {
         const tx = X + PAD + i * (tw + gap), ty = y + 24, e = v[key] || {};
         if (sty === 'panel') { ctx.fillStyle = 'rgba(255,255,255,0.06)'; rrect(ctx, tx, ty, tw, 126, 20); ctx.fill(); }
-        setFont(ctx, 600, 24, FONT.body, false, 1.4); ctx.fillStyle = MUTE; ctx.fillText(lab, tx + 24, ty + 40);
+        const mx = tx + tw / 2;
+        ctx.textAlign = 'center';
+        setFont(ctx, 600, 24, FONT.body, false, 1.2); ctx.fillStyle = MUTE; ctx.fillText(fit(ctx, [lab, e.ma].filter(Boolean).join('  '), tw - 16), mx, ty + 40);
         setFont(ctx, 700, pz, FONT.head, false, -0.5);
-        ctx.fillStyle = INK; ctx.fillText(fit(ctx, pctShow(e.pct), tw - 40), tx + 24, ty + 98);
-        setFont(ctx, 500, 24, FONT.body, false, 0); ctx.fillStyle = MUTE; ctx.textAlign = 'right'; ctx.fillText(e.ma || '', tx + tw - 24, ty + 40); ctx.textAlign = 'left';
+        ctx.fillStyle = INK; ctx.fillText(fit(ctx, pctShow(e.pct), tw - 40), mx, ty + 98);
+        ctx.textAlign = 'left';
       });
       y += 170;
     }
+    // Play-by-play splits (shot types, game situations): a row of centered columns each.
+    pbpRows.forEach(r => {
+      rule(y);
+      const cw = IW / r.cells.length, narrow = cw < 150 / Math.max(0.01, 1);
+      const bz = Math.min(...r.cells.map(c => sized(ctx, c.big, 52, 28, cw - 14, z => setFont(ctx, 700, z, FONT.head, false, -0.5)).size));
+      r.cells.forEach((c, i) => {
+        const cx = X + PAD + i * cw + cw / 2;
+        ctx.textAlign = 'center';
+        setFont(ctx, 600, 21, FONT.body, false, 1); ctx.fillStyle = MUTE; ctx.fillText(fit(ctx, narrow ? c.short : c.label, cw - 8), cx, y + 46);
+        setFont(ctx, 700, bz, FONT.head, false, -0.5); ctx.fillStyle = INK; ctx.fillText(fit(ctx, c.big, cw - 14), cx, y + 106);
+        setFont(ctx, 500, 22, FONT.body, false, 0); ctx.fillStyle = MUTE;
+        (narrow ? [c.l1.replace(/ FG.*$/, ''), c.l2 && c.l2.replace(/ of shots$/, ' freq')] : [c.l1, c.l2, c.l3]).forEach((t, j) => { if (t) ctx.fillText(fit(ctx, t, cw - 8), cx, y + 140 + j * 28); });
+        ctx.textAlign = 'left';
+      });
+      y += PBP_H;
+    });
     // Footer: the credit, and which season and split these numbers are.
     const lab = d ? String(d.label || '').replace(/:$/, '').replace(/^top (\d+) quality games/i, 'Top $1 games').replace(/^conf\. games/i, 'Conf games') : '';
     const tag = d ? `${seasonLabel(d.yr)}${lab && !/^season$/i.test(lab) ? ' · ' + lab : ''}`.toUpperCase() : '';
