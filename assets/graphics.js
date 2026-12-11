@@ -51,7 +51,7 @@
       teamA: 'Team A', scoreA: '00', teamB: 'Team B', scoreB: '00', headline: 'What *happened* in the game', context: '',
       team: '', note: ''
     };
-    if (tpl === 'bart') return { photo: '', tint: '10', shade: '40', layout: 'compact', cstyle: 'broadcast', pbp: null, pbpOn: 'off', cardS: '100', name: '', team: '', conf: '', cls: '', ht: '', wt: '', role: '', town: '', rank: '', seasons: [], yi: '', si: '0', head: 'ortg,usg,ts,bpm', show: 'min,prpg,obpm,dbpm,efg,ftr,or,dr,ast,to,stl,blk', msg: '' };
+    if (tpl === 'bart') return { photo: '', tint: '10', shade: '40', layout: 'compact', cstyle: 'broadcast', mode: 'profile', logo: '', pbp: null, pbpOn: 'both', cardS: '100', name: '', team: '', conf: '', cls: '', ht: '', wt: '', role: '', town: '', rank: '', seasons: [], yi: '', si: '0', head: 'ortg,usg,ts,bpm', show: 'min,prpg,obpm,dbpm,efg,ftr,or,dr,ast,to,stl,blk', msg: '' };
     if (tpl === 'post') return { photo: '', tint: '25', shade: '60', link: '', name: '', handle: '', verified: false, text: '', date: '', avatar: '', image: '', noImage: false, theme: 'dark', cardS: '100', cardW: '86', cardY: '7', msg: '' };
     if (tpl === 'screenshot') return { photo: '', tint: '20', shade: '60', shotSize: '78', shotY: '7', shotR: '0', player: '' };
     if (tpl === 'cover') return { title: 'BEAST', sub: '', swipe: true, swipeText: 'Swipe for the stats', player: '', photo: '', tint: '0' };
@@ -170,14 +170,16 @@
     if (!out.seasons.length) return null;
     // Play-by-play shot splits: two rows of numbers, 14 values (shot types) and 20 (situations).
     const num = t => /^(\d+-\d+|-?[\d.]+%)$/.test(t);
+    const pbHead = lines.findIndex(l => /play-by-play shot splits/i.test(l));
+    const pbYear = pbHead >= 0 ? (lines.slice(pbHead, pbHead + 4).map(l => /\b(20\d\d)\b/.exec(l)).find(Boolean) || [])[1] || '' : '';
     lines.forEach(l => {
       const t = l.trim().split(/\s+/);
       if (!/^\d+-\d+$/.test(t[0]) || !t.every(num)) return;
       if (t.length === 14 && !out.pbp) {
-        out.pbp = out.pbp || {}; const g = (i, n) => t.slice(i, i + n);
+        out.pbp = out.pbp || {}; if (pbYear) out.pbp.yr = pbYear;
         out.pbp.types = { dunk: { tot: t[0], pct: t[1] }, rim: { tot: t[2], pct: t[3], share: t[4], ast: t[5] }, mid: { tot: t[6], pct: t[7], share: t[8], ast: t[9] }, three: { tot: t[10], pct: t[11], share: t[12], ast: t[13] } };
       } else if (t.length === 20) {
-        out.pbp = out.pbp || {};
+        out.pbp = out.pbp || {}; if (pbYear) out.pbp.yr = pbYear;
         const q = i => ({ tot: t[i], efg: t[i + 1], freq: t[i + 2], ast: t[i + 3] });
         out.pbp.sits = { trans: q(0), half: q(4), second: q(8), tov: q(12), clutch: q(16) };
       }
@@ -185,8 +187,8 @@
     if (!out.name) { const r = lines[hi + 1] && cut(lines[hi + 1]); if (r) out.name = r[3] || ''; }
     return out;
   }
-  const BART_ALL = ['g', 'min', 'prpg', 'bpm', 'obpm', 'dbpm', 'ortg', 'usg', 'efg', 'ts', 'or', 'dr', 'ast', 'to', 'blk', 'stl', 'ftr', 'fc', 'fd'];
-  const BART_NAMES = { g: 'Games', min: 'Min%', prpg: 'PRPG!', bpm: 'BPM', obpm: 'OBPM', dbpm: 'DBPM', ortg: 'ORtg', usg: 'Usg%', efg: 'eFG%', ts: 'TS%', or: 'OR%', dr: 'DR%', ast: 'Ast%', to: 'TO%', blk: 'Blk%', stl: 'Stl%', ftr: 'FTR', fc: 'Fouls/40', fd: 'Drawn/40' };
+  const BART_ALL = ['g', 'min', 'prpg', 'bpm', 'obpm', 'dbpm', 'ortg', 'usg', 'efg', 'ts', 'or', 'dr', 'ast', 'to', 'blk', 'stl', 'ftr', 'tpr', 'fc', 'fd'];
+  const BART_NAMES = { g: 'Games', min: 'Min%', prpg: 'PRPG!', bpm: 'BPM', obpm: 'OBPM', dbpm: 'DBPM', ortg: 'ORtg', usg: 'Usg%', efg: 'eFG%', ts: 'TS%', or: 'OR%', dr: 'DR%', ast: 'Ast%', to: 'TO%', blk: 'Blk%', stl: 'Stl%', ftr: 'FTR', tpr: '3Pr', fc: 'Fouls/40', fd: 'Drawn/40' };
 
   const Graphics = {
     lib: [], cur: null, byTpl: {}, tab: 'create', filter: 'all', board: null, dirty: false, uploaded: null, shotData: '', hd: true,
@@ -366,18 +368,20 @@
         <button type="button" class="sim-btn btn-sm" data-act="read-bart">Read it</button>
         ${f.msg ? `<p class="adm-note">${esc(f.msg)}</p>` : ''}
         <h3 class="gx-h3">Card</h3>
+        <div class="site-field"><span>Card type</span><div class="gx-seg">${[['profile', 'Profile'], ['splits', 'Play-by-play splits']].map(([v, l]) => `<button type="button" class="${(f.mode || 'profile') === v ? 'on' : ''}" data-bart-mode="${v}">${l}</button>`).join('')}</div></div>
+        ${f.mode === 'splits' ? `<div class="site-field"><span>Show <small>${f.pbp ? '' : '(paste the whole page, down to the Play-by-Play tables)'}</small></span><div class="gx-seg">${[['both', 'Both'], ['types', 'Shot types'], ['sits', 'Situations']].map(([v, l]) => `<button type="button" class="${(f.pbpOn || 'both') === v ? 'on' : ''}" data-bart-pbp="${v}">${l}</button>`).join('')}</div></div>` : ''}
         <div class="site-field"><span>Style</span><div class="gx-seg">${[['broadcast', 'Broadcast'], ['editorial', 'Editorial'], ['panel', 'Panel']].map(([v, l]) => `<button type="button" class="${(f.cstyle || 'broadcast') === v ? 'on' : ''}" data-bart-style="${v}">${l}</button>`).join('')}</div></div>
-        <div class="site-field"><span>Layout</span><div class="gx-seg">${[['full', 'Full'], ['compact', 'Compact'], ['mini', 'Mini']].map(([v, l]) => `<button type="button" class="${(f.layout || 'compact') === v ? 'on' : ''}" data-bart-layout="${v}">${l}</button>`).join('')}</div></div>
-        <div class="site-field"><span>Play-by-play splits <small>${f.pbp ? '' : '(paste the whole page, down to the Play-by-Play tables)'}</small></span><div class="gx-seg">${[['off', 'Off'], ['types', 'Shot types'], ['sits', 'Situations'], ['both', 'Both']].map(([v, l]) => `<button type="button" class="${(f.pbpOn || 'off') === v ? 'on' : ''}" data-bart-pbp="${v}"${f.pbp ? '' : ' disabled'}>${l}</button>`).join('')}</div></div>
+        ${f.mode === 'splits' ? '' : `<div class="site-field"><span>Layout</span><div class="gx-seg">${[['full', 'Full'], ['compact', 'Compact'], ['mini', 'Mini']].map(([v, l]) => `<button type="button" class="${(f.layout || 'compact') === v ? 'on' : ''}" data-bart-layout="${v}">${l}</button>`).join('')}</div></div>`}
         <div class="gx-sliders">${rngf('cardS', 'Size %', 40, 100, 100)}</div>
-        ${se ? `<h3 class="gx-h3">Which numbers</h3>
+        ${se && f.mode !== 'splits' ? `<h3 class="gx-h3">Which numbers</h3>
           ${ss.length > 1 ? `<div class="site-field"><span>Season</span><div class="gx-seg">${ss.map((x, i) => `<button type="button" class="${i === yi ? 'on' : ''}" data-bart-yi="${i}">${esc(x.yr)}</button>`).join('')}</div></div>` : ''}
           <div class="site-field"><span>Split</span><div class="gx-seg">${se.splits.map((x, i) => `<button type="button" class="${i === (+f.si || 0) ? 'on' : ''}" data-bart-si="${i}">${esc(x.label)}</button>`).join('')}</div></div>
-          <div class="site-field"><span>Big four</span><div class="gx-fields2">${[0, 1, 2, 3].map(i => `<select data-bart-head="${i}">${BART_ALL.map(k => `<option value="${k}"${head[i] === k ? ' selected' : ''}>${BART_NAMES[k]}</option>`).join('')}</select>`).join('')}</div></div>
-          <div class="site-field"><span>Smaller numbers <small>(Full layout only)</small></span><div class="gx-chips">${BART_ALL.map(k => `<button type="button" class="gx-chip${show.includes(k) ? ' on' : ''}" data-bart-show="${k}">${BART_NAMES[k]}</button>`).join('')}</div></div>` : ''}
+          ${f.mode === 'splits' ? '' : `<div class="site-field"><span>Big numbers <small>up to four; pick (none) for fewer</small></span><div class="gx-fields2">${[0, 1, 2, 3].map(i => `<select data-bart-head="${i}"><option value=""${head[i] ? '' : ' selected'}>(none)</option>${BART_ALL.map(k => `<option value="${k}"${head[i] === k ? ' selected' : ''}>${BART_NAMES[k]}</option>`).join('')}</select>`).join('')}</div></div>
+          <div class="site-field"><span>Smaller numbers <small>(Full layout only)</small></span><div class="gx-chips">${BART_ALL.map(k => `<button type="button" class="gx-chip${show.includes(k) ? ' on' : ''}" data-bart-show="${k}">${BART_NAMES[k]}</button>`).join('')}</div></div>`}` : ''}
         <h3 class="gx-h3">Player</h3>
         ${fld('name', 'Name', 'Jeremy Fears Jr.', players + ' data-pick="bart"')}
         <div class="gx-fields2">${fld('team', 'Team', 'Michigan St.')}${fld('conf', 'Conference', 'B10')}</div>
+        <label class="gx-check"><input type="checkbox" data-k="logo" ${f.logo ? 'checked' : ''}> School logo next to the name</label>
         <div class="gx-fields2">${fld('cls', 'Class', 'Sr')}${fld('role', 'Role', 'Pure PG')}</div>
         <div class="gx-fields2">${fld('ht', 'Height', '6-2')}${fld('wt', 'Weight (lbs)', '190')}</div>
         ${datalist}`;
@@ -693,12 +697,13 @@
         this.cur.style[cs.dataset.col] = cs.dataset.c.toLowerCase() === d.toLowerCase() ? '' : cs.dataset.c;
         this.dirty = true; document.getElementById('gxStyle').innerHTML = this.styleHTML(); this.redraw(); return;
       }
-      const bb = e.target.closest('[data-bart-yi],[data-bart-si],[data-bart-show],[data-bart-layout],[data-bart-style],[data-bart-pbp]');
+      const bb = e.target.closest('[data-bart-yi],[data-bart-si],[data-bart-show],[data-bart-layout],[data-bart-style],[data-bart-pbp],[data-bart-mode]');
       if (bb) {
         const f = this.cur.f;
         if (bb.dataset.bartLayout) f.layout = bb.dataset.bartLayout;
         if (bb.dataset.bartStyle) f.cstyle = bb.dataset.bartStyle;
         if (bb.dataset.bartPbp) f.pbpOn = bb.dataset.bartPbp;
+        if (bb.dataset.bartMode) f.mode = bb.dataset.bartMode;
         if (bb.dataset.bartYi != null) { f.yi = bb.dataset.bartYi; f.si = '0'; }
         if (bb.dataset.bartSi != null) f.si = bb.dataset.bartSi;
         if (bb.dataset.bartShow) { const on = String(f.show || '').split(',').filter(Boolean), k = bb.dataset.bartShow; f.show = (on.includes(k) ? on.filter(x => x !== k) : BART_ALL.filter(x => on.includes(x) || x === k)).join(','); }

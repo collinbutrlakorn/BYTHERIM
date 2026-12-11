@@ -55,7 +55,7 @@ const ROOT = path.join(RP, '..');
   body().querySelector('[data-set="tpl"][data-v="cover"]').click();
   G.newGraphic('nba', 'cover');
   ok(G.cur.size === '3x4' && (G.newGraphic('nba', 'thumb'), G.cur.size === '3x4') && (G.newGraphic('nba', 'statline'), G.cur.size === '4x5'), 'new graphics start at 3:4 for thumbnails and 4:5 for the rest');
-  for (const [tpl, size, scale, h] of [['thumb', '3x4', 1, 1440], ['thumb', '9x16', 1, 1920], ['thumb', '3x4', 2, 2880], ['cover', '3x4', 1, 1440], ['cover', '4x5', 1, 1350], ['overlay', '3x4', 1, 1920], ['statline', '3x4', 1, 1440], ['screenshot', '4x5', 1, 1350], ['screenshot', '3x4', 1, 1440], ['post', '3x4', 1, 1440], ['bart', '3x4', 1, 1440], ['bart', '1x1', 1, 1080], ['bart', '16x9', 1, 608], ['bart', '3x2', 1, 720], ['post', '9x16', 1, 1920], ['screenshot', '9x16', 1, 1920]]) {
+  for (const [tpl, size, scale, h] of [['thumb', '3x4', 1, 1440], ['thumb', '9x16', 1, 1920], ['thumb', '3x4', 2, 2880], ['cover', '3x4', 1, 1440], ['cover', '4x5', 1, 1350], ['overlay', '3x4', 1, 1920], ['statline', '3x4', 1, 1440], ['screenshot', '4x5', 1, 1350], ['screenshot', '3x4', 1, 1440], ['post', '3x4', 1, 1440], ['bart', '3x4', 1, 1440], ['bart', '4x5', 1, 1350], ['bart', '1x1', 1, 1080], ['bart', '16x9', 1, 608], ['bart', '3x2', 1, 720], ['post', '9x16', 1, 1920], ['screenshot', '9x16', 1, 1920]]) {
     G.newGraphic('nba', tpl);
     const c = w.document.createElement('canvas'), g = JSON.parse(JSON.stringify(G.cur));
     g.size = size;
@@ -84,7 +84,6 @@ const ROOT = path.join(RP, '..');
   const PB = G.parseBart(BT + '\nPlay-by-Play Shot Splits\nDUNKS\tAT THE RIM\n1-1\t100.0%\t15-19\t78.9%\t24.7%\t33.3%\t2-2\t100.0%\t2.6%\t50.0%\t28-56\t50.0%\t72.7%\t96.4%\n9-10\t110.0%\t13.0%\t55.6%\t36-67\t71.6%\t87.0%\t77.8%\t12-17\t91.2%\t22.1%\t66.7%\t12-16\t90.6%\t20.8%\t41.7%\t0-0\t0.0%\t0.0%\t0.0%\n');
   ok(PB.pbp && PB.pbp.types.rim.pct === '78.9%' && PB.pbp.types.three.ast === '96.4%' && PB.pbp.sits.half.efg === '71.6%' && PB.pbp.sits.clutch.tot === '0-0', 'the play-by-play shot splits are read from the page');
   ok(!b1.pbp, 'a page without those tables has none');
-  body().querySelector('[data-bart-pbp="both"]') && ok(body().querySelector('[data-bart-pbp="both"]').disabled, 'the splits are greyed out until a page with them is pasted');
   ok(G.parseBart('hello') === null && G.parseBart('') === null, 'text with no Torvik table fills nothing');
   G.newGraphic('ncaa', 'bart'); G.render();
   ok(body().querySelector('[data-bart]') && body().querySelector('[data-act="read-bart"]') && G.cur.size === '3x4', 'the Torvik template has a paste box');
@@ -101,6 +100,12 @@ const ROOT = path.join(RP, '..');
   ok(G.cur.f.cstyle === 'broadcast' && [...body().querySelectorAll('[data-bart-style]')].map(b => b.dataset.bartStyle).join() === 'broadcast,editorial,panel', 'the card starts in the broadcast style, with editorial and panel to switch to');
   body().querySelector('[data-bart-style="panel"]').click(); ok(G.cur.f.cstyle === 'panel', 'the style switch works');
   body().querySelector('[data-bart-style="broadcast"]').click();
+  ok(!body().querySelector('[data-bart-pbp]'), 'the splits choices belong to the splits card, not the profile');
+  body().querySelector('[data-bart-mode="splits"]').click();
+  ok(G.cur.f.mode === 'splits' && [...body().querySelectorAll('[data-bart-pbp]')].map(b => b.dataset.bartPbp).join() === 'both,types,sits' && !body().querySelector('[data-bart-layout]'), 'play-by-play splits is its own card type, with its own choices');
+  body().querySelector('[data-bart-mode="profile"]').click();
+  ok(G.cur.f.mode === 'profile' && body().querySelector('[data-bart-head="3"] option[value=""]') && body().querySelector('[data-bart-head="0"] option[value="tpr"]'), 'back on the profile: the big numbers can be fewer than four, and 3Pr is offered');
+  ok(body().querySelector('[data-k="logo"]'), 'there is a school logo option');
   body().querySelector('[data-bart-layout="mini"]').click();
   ok(G.cur.f.layout === 'mini' && body().querySelector('[data-k="cardS"]'), 'the card can be mini, and scaled');
   // Landscape sizes (Torvik profile only) and the school's colors as the accent.

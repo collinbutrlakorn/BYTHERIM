@@ -883,7 +883,7 @@
   const BART_STATS = {
     g: ['G', 'GAMES'], min: ['MIN%', 'MIN%'], prpg: ['PRPG!', 'PRPG!'], bpm: ['BPM', 'BPM'], obpm: ['OBPM', 'OBPM'], dbpm: ['DBPM', 'DBPM'],
     ortg: ['ORtg', 'ORTG'], usg: ['USG%', 'USG%'], efg: ['eFG%', 'EFG%'], ts: ['TS%', 'TS%'], or: ['OR%', 'OREB%'], dr: ['DR%', 'DREB%'],
-    ast: ['AST%', 'AST%'], to: ['TO%', 'TO%'], blk: ['BLK%', 'BLK%'], stl: ['STL%', 'STL%'], ftr: ['FTR', 'FTR'], fc: ['FC/40', 'FOULS/40'], fd: ['FD/40', 'DRAWN/40']
+    ast: ['AST%', 'AST%'], to: ['TO%', 'TO%'], blk: ['BLK%', 'BLK%'], stl: ['STL%', 'STL%'], ftr: ['FTR', 'FTR'], tpr: ['3PR', '3P RATE'], fc: ['FC/40', 'FOULS/40'], fd: ['FD/40', 'DRAWN/40']
   };
   const seasonLabel = y => { const n = +y; return n > 1900 ? `${n - 1}-${String(n).slice(2)}` : String(y || ''); };
   const pctShow = v => { const n = parseFloat(v); return isNaN(n) ? '–' : (n < 1.5 ? (n * 100).toFixed(1) : String(v)) + '%'; };
@@ -896,15 +896,15 @@
   }
   // The play-by-play tables, as rows of columns to draw. Empty columns (0-0) are left out.
   function pbpCells(f) {
-    const p = f.pbp, on = f.pbpOn;
-    if (!p || !on || on === 'off') return [];
+    const p = f.pbp, on = ['types', 'sits'].includes(f.pbpOn) ? f.pbpOn : 'both';
+    if (!p) return [];
     const out = [];
     const used = c => c && c.tot && !/^0-0$/.test(c.tot);
     if (on === 'types' || on === 'both') {
-      const T = [['dunk', 'DUNKS', 'DUNKS'], ['rim', 'AT THE RIM', 'AT RIM'], ['mid', 'OTHER 2-PT', 'OTHER 2'], ['three', '3-PT JUMPERS', '3-PT']];
+      const T = [['rim', 'AT THE RIM', 'AT RIM'], ['mid', 'OTHER 2-PT', 'OTHER 2'], ['three', '3-PT JUMPERS', '3-PT']];
       const cells = T.filter(([k]) => used(p.types && p.types[k])).map(([k, label, short]) => {
         const c = p.types[k];
-        return { label, short, big: c.pct, l1: c.tot + ' FG', l2: c.share && c.share + ' of shots', l3: c.ast && c.ast + ' ast\'d' };
+        return { label, short, big: c.pct, l1: c.tot + ' FG', dk: k === 'rim' && used(p.types.dunk) ? p.types.dunk.tot : '', l2: c.share && c.share + ' of shots', l3: c.ast && c.ast + ' ast\'d' };
       });
       if (cells.length) out.push({ cells });
     }
@@ -918,22 +918,28 @@
     }
     return out;
   }
-  async function bart(ctx, L, g, H, wordmark) {
-    const f = g.f, d = bartData(f), land = W > H, A = lift(L.a);
+  const tprOf = v => {
+    const att = x => { const m = /-(\d+)$/.exec(x && x.ma || ''); return m ? +m[1] : 0; };
+    const t = att(v.p2) + att(v.p3);
+    return t ? (att(v.p3) / t * 100).toFixed(1) : '';
+  };
+  async function bart(ctx, L, g, H, wordmark, logoImg) {
+    const f = g.f, d = bartData(f), land = W > H, A = lift(L.a), splits = f.mode === 'splits';
     if (wordmark) {
       const w = land ? 180 : 300, h = w * wordmark.naturalHeight / wordmark.naturalWidth;
       shadow(ctx, true, 3); ctx.drawImage(wordmark, land ? 40 : (W - w) / 2, land ? 34 : 52, w, h); shadow(ctx, false);
     }
     const MUTE = 'rgba(255,255,255,0.58)', CW = land ? 640 : 960, PAD = 48, IW = CW - PAD * 2;
-    const v = d ? d.v : {}, val = k => (v[k] === '' || v[k] == null ? '–' : String(v[k]));
+    const v = d ? d.v : {}, val = k => { const x = k === 'tpr' ? tprOf(v) : v[k]; return x === '' || x == null ? '–' : String(x); };
     const lay = ['full', 'compact', 'mini'].includes(f.layout) ? f.layout : 'compact';
-    const head = String(f.head || 'ortg,usg,ts,bpm').split(',').filter(k => BART_STATS[k]).slice(0, 4);
-    const show = lay === 'full' ? String(f.show == null ? '' : f.show).split(',').filter(k => BART_STATS[k]) : [];
+    const head = splits ? [] : String(f.head || 'ortg,usg,ts,bpm').split(',').filter(k => BART_STATS[k]).slice(0, 4);
+    const show = lay === 'full' && !splits ? String(f.show == null ? '' : f.show).split(',').filter(k => BART_STATS[k]) : [];
     const rows = Math.ceil(show.length / 4);
-    const hasShoot = lay !== 'mini' && d && (v.ft || v.p2 || v.p3);
-    const pbpRows = lay === 'mini' ? [] : pbpCells(f);
+    const hasShoot = !splits && lay !== 'mini' && d && (v.ft || v.p2 || v.p3);
+    const pbpRows = splits ? pbpCells(f) : [];
+    const noSplits = splits && !pbpRows.length;
     const PBP_H = 222;
-    const ch = PAD + 196 + (head.length ? 150 : 0) + (rows ? rows * 104 + 10 : 0) + (hasShoot ? 170 : 0) + pbpRows.length * PBP_H + 56;
+    const ch = PAD + 196 + (head.length ? 150 : 0) + (rows ? rows * 104 + 10 : 0) + (hasShoot ? 170 : 0) + pbpRows.length * PBP_H + (noSplits ? 120 : 0) + 56;
     const S = Math.max(0.4, Math.min(1, num(f.cardS, 100) / 100));
     let k, X, top;
     ctx.save();
@@ -976,12 +982,14 @@
     ctx.restore();
     ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
     let y = top + PAD;
-    const nm = sized(ctx, String(f.name || 'Player Name'), 82, 40, IW, z => setFont(ctx, 700, z, FONT.head, false, -0.5));
+    const HW = logoImg ? IW - 150 : IW;
+    if (logoImg) { shadow(ctx, false); ctx.fillStyle = 'rgba(255,255,255,0.94)'; ctx.beginPath(); ctx.arc(X + CW - PAD - 66, y + 90, 66, 0, Math.PI * 2); ctx.fill(); logoFit(ctx, logoImg, X + CW - PAD - 66, y + 90, 96); }
+    const nm = sized(ctx, String(f.name || 'Player Name'), 82, 40, HW, z => setFont(ctx, 700, z, FONT.head, false, -0.5));
     ctx.fillStyle = INK; ctx.fillText(nm.text, X + PAD, y + 76);
     const l2 = [f.team, f.conf && `(${f.conf})`].filter(Boolean).join(' ');
-    setFont(ctx, 600, 32, FONT.body, false, -0.2); ctx.fillStyle = A; ctx.fillText(fit(ctx, l2, IW), X + PAD, y + 124);
+    setFont(ctx, 600, 32, FONT.body, false, -0.2); ctx.fillStyle = A; ctx.fillText(fit(ctx, l2, HW), X + PAD, y + 124);
     const l3 = [f.cls, [f.ht, f.wt && (/lbs/i.test(f.wt) ? f.wt : f.wt + ' lbs')].filter(Boolean).join(', '), f.role].filter(Boolean).join('  ·  ');
-    setFont(ctx, 500, 28, FONT.body, false, 0); ctx.fillStyle = 'rgba(255,255,255,0.82)'; ctx.fillText(fit(ctx, l3, IW), X + PAD, y + 166);
+    setFont(ctx, 500, 28, FONT.body, false, 0); ctx.fillStyle = 'rgba(255,255,255,0.82)'; ctx.fillText(fit(ctx, l3, HW), X + PAD, y + 166);
     y += 196;
     const rule = yy => { ctx.fillStyle = sty === 'panel' ? 'rgba(255,255,255,0.09)' : 'rgba(255,255,255,0.2)'; ctx.fillRect(X + PAD, yy, IW, 2); };
     if (head.length) {
@@ -1003,7 +1011,8 @@
       const cw = IW / 4;
       const sz = Math.min(...show.map(key => sized(ctx, val(key), 54, 30, cw - 14, z => setFont(ctx, 600, z, FONT.head, false, -0.5)).size));
       show.forEach((key, i) => {
-        const cx = X + PAD + (i % 4) * cw + cw / 2, cy = y + 16 + Math.floor(i / 4) * 104;
+        const rw = Math.floor(i / 4), inRow = Math.min(4, show.length - rw * 4);
+        const cx = X + PAD + ((4 - inRow) * cw) / 2 + (i % 4) * cw + cw / 2, cy = y + 16 + rw * 104;
         ctx.textAlign = 'center';
         setFont(ctx, 600, sz, FONT.head, false, -0.5);
         ctx.fillStyle = INK; ctx.fillText(fit(ctx, val(key), cw - 14), cx, cy + 56);
@@ -1031,7 +1040,7 @@
     // Play-by-play splits (shot types, game situations): a row of centered columns each.
     pbpRows.forEach(r => {
       rule(y);
-      const cw = IW / r.cells.length, narrow = cw < 150 / Math.max(0.01, 1);
+      const cw = IW / r.cells.length, narrow = cw < 150;
       const bz = Math.min(...r.cells.map(c => sized(ctx, c.big, 52, 28, cw - 14, z => setFont(ctx, 700, z, FONT.head, false, -0.5)).size));
       r.cells.forEach((c, i) => {
         const cx = X + PAD + i * cw + cw / 2;
@@ -1039,14 +1048,15 @@
         setFont(ctx, 600, 21, FONT.body, false, 1); ctx.fillStyle = MUTE; ctx.fillText(fit(ctx, narrow ? c.short : c.label, cw - 8), cx, y + 46);
         setFont(ctx, 700, bz, FONT.head, false, -0.5); ctx.fillStyle = INK; ctx.fillText(fit(ctx, c.big, cw - 14), cx, y + 106);
         setFont(ctx, 500, 22, FONT.body, false, 0); ctx.fillStyle = MUTE;
-        (narrow ? [c.l1.replace(/ FG.*$/, ''), c.l2 && c.l2.replace(/ of shots$/, ' freq')] : [c.l1, c.l2, c.l3]).forEach((t, j) => { if (t) ctx.fillText(fit(ctx, t, cw - 8), cx, y + 140 + j * 28); });
+        (narrow ? [c.l1.replace(/ FG.*$/, '') + (c.dk ? ' (' + c.dk + ')' : ''), c.l2 && c.l2.replace(/ of shots$/, ' freq')] : [c.l1.replace(/ FG$/, cw < 230 ? '' : ' FG') + (c.dk ? ' (' + c.dk + (cw < 230 ? '' : ' dunks') + ')' : ''), c.l2, c.l3]).forEach((t, j) => { if (t) ctx.fillText(fit(ctx, t, cw - 8), cx, y + 140 + j * 28); });
         ctx.textAlign = 'left';
       });
       y += PBP_H;
     });
+    if (noSplits) { rule(y); ctx.textAlign = 'center'; setFont(ctx, 500, 26, FONT.body, false, 0); ctx.fillStyle = MUTE; ctx.fillText('No play-by-play tables in that paste', X + CW / 2, y + 70); ctx.textAlign = 'left'; y += 120; }
     // Footer: the credit, and which season and split these numbers are.
     const lab = d ? String(d.label || '').replace(/:$/, '').replace(/^top (\d+) quality games/i, 'Top $1 games').replace(/^conf\. games/i, 'Conf games') : '';
-    const tag = d ? `${seasonLabel(d.yr)}${lab && !/^season$/i.test(lab) ? ' · ' + lab : ''}`.toUpperCase() : '';
+    const tag = splits ? ('PLAY-BY-PLAY' + (f.pbp && f.pbp.yr ? ' · ' + seasonLabel(f.pbp.yr) : '')) : d ? `${seasonLabel(d.yr)}${lab && !/^season$/i.test(lab) ? ' · ' + lab : ''}`.toUpperCase() : '';
     setFont(ctx, 500, 22, FONT.body, false, 0.4); ctx.fillStyle = 'rgba(255,255,255,0.42)';
     ctx.fillText('Data: barttorvik.com', X + PAD, top + ch - 30);
     if (tag) { setFont(ctx, 600, 22, FONT.body, false, 1.2); ctx.fillStyle = MUTE; ctx.textAlign = 'right'; ctx.fillText(fit(ctx, tag, IW * 0.6), X + CW - PAD, top + ch - 30); ctx.textAlign = 'left'; }
@@ -1091,7 +1101,7 @@
     if (g.tpl === 'thumb') await thumb(ctx, L, { ...g, f }, LH, photo, wordmark);
     else if (g.tpl === 'cover') await cover(ctx, L, { ...g, f }, H, 0, 0, photo, wordmark);
     else if (g.tpl === 'screenshot') await screenshot(ctx, L, { ...g, f }, H, wordmark, shotImg);
-    else if (g.tpl === 'bart') await bart(ctx, L, { ...g, f }, H, wordmark);
+    else if (g.tpl === 'bart') await bart(ctx, L, { ...g, f }, H, wordmark, f.logo && f.team ? await loadImg(logoSrc('ncaa', f.team)) : null);
     else if (g.tpl === 'post') await post(ctx, L, { ...g, f }, H, wordmark, avatarImg, mediaImg);
     else {
       const top = brandBlock(ctx, L, { ...g, f }, wordmark);
