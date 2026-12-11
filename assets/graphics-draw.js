@@ -1008,11 +1008,14 @@
     }
     if (rows) {
       rule(y);
-      const cw = IW / 4;
+      // Rows come out even: 12 is 4+4+4, 9 is 3+3+3, 5 is 3+2, 10 is 4+3+3.
+      const base = Math.floor(show.length / rows), extra = show.length % rows;
+      const sizes = Array.from({ length: rows }, (_, r) => base + (r < extra ? 1 : 0));
+      const cols = Math.max(...sizes), cw = IW / cols;
       const sz = Math.min(...show.map(key => sized(ctx, val(key), 54, 30, cw - 14, z => setFont(ctx, 600, z, FONT.head, false, -0.5)).size));
       show.forEach((key, i) => {
-        const rw = Math.floor(i / 4), inRow = Math.min(4, show.length - rw * 4);
-        const cx = X + PAD + ((4 - inRow) * cw) / 2 + (i % 4) * cw + cw / 2, cy = y + 16 + rw * 104;
+        let rw = 0, at = i; while (at >= sizes[rw]) { at -= sizes[rw]; rw++; }
+        const cx = X + PAD + ((cols - sizes[rw]) * cw) / 2 + at * cw + cw / 2, cy = y + 16 + rw * 104;
         ctx.textAlign = 'center';
         setFont(ctx, 600, sz, FONT.head, false, -0.5);
         ctx.fillStyle = INK; ctx.fillText(fit(ctx, val(key), cw - 14), cx, cy + 56);
