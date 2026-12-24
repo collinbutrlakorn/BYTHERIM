@@ -30,9 +30,9 @@
     '16x9': { h: 608, label: 'Landscape (16:9): X, YouTube' },
     '3x2': { h: 720, label: 'Landscape (3:2)' }
   };
-  // The site's own pair: Oswald for names, numbers and titles; Inter for
+  // The site's own pair: Oswald for names, numbers and titles; Barlow Semi Condensed for
   // everything small.
-  const FONT = { head: '"Oswald", "Arial Narrow", sans-serif', body: '"Inter", "Helvetica Neue", Arial, sans-serif' };
+  const FONT = { head: '"Oswald", "Arial Narrow", sans-serif', body: '"Barlow Semi Condensed", "Helvetica Neue", Arial, sans-serif' };
 
   // One look per category. a = main color, b = highlight, shape = card style.
   // One look per category: a flat background color (shown when there's no
@@ -81,7 +81,7 @@
   }
   function fontsReady() {
     if (typeof document === 'undefined' || !document.fonts || !document.fonts.load) return Promise.resolve();
-    const want = ['600 70px "Oswald"', '700 70px "Oswald"', '500 30px Inter', '700 30px Inter'];
+    const want = ['600 70px "Oswald"', '700 70px "Oswald"', '500 30px "Barlow Semi Condensed"', '700 30px "Barlow Semi Condensed"'];
     return Promise.race([new Promise(r => setTimeout(r, 3500)), Promise.all(want.map(f => document.fonts.load(f).catch(() => null)))]);
   }
 
@@ -115,7 +115,8 @@
   // ------------------------------------------------------------ helpers
   const num = (v, d) => (v === '' || v == null || isNaN(+v) ? d : +v);
   function setFont(ctx, weight, size, family, italic, track) {
-    ctx.font = `${family === FONT.head ? Math.min(700, weight) : weight} ${Math.round(size)}px ${family}`;
+    // Barlow Semi Condensed runs narrow, so the body face is drawn a little larger to read the same as Oswald beside it.
+    ctx.font = `${family === FONT.head ? Math.min(700, weight) : weight} ${Math.round(family === FONT.head ? size : size * 1.08)}px ${family}`;
     if ('letterSpacing' in ctx) ctx.letterSpacing = `${track || 0}px`;
   }
   function fit(ctx, text, max) {
