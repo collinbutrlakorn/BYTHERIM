@@ -51,7 +51,7 @@
       teamA: 'Team A', scoreA: '00', teamB: 'Team B', scoreB: '00', headline: 'What *happened* in the game', context: '',
       team: '', note: ''
     };
-    if (tpl === 'bart') return { photo: '', tint: '10', shade: '40', layout: 'compact', cstyle: 'broadcast', mode: 'profile', logo: '', pbp: null, pbpOn: 'both', cardS: '100', name: '', team: '', conf: '', cls: '', ht: '', wt: '', role: '', town: '', rank: '', seasons: [], yi: '', si: '0', head: 'ortg,usg,ts,bpm', show: 'min,prpg,obpm,dbpm,efg,ftr,or,dr,ast,to,stl,blk', msg: '' };
+    if (tpl === 'bart') return { photo: '', tint: '10', shade: '40', layout: 'compact', cstyle: 'broadcast', mode: 'profile', logo: '', pbp: null, pbpOn: 'both', cardS: '100', name: '', team: '', conf: '', cls: '', ht: '', wt: '', role: '', town: '', rank: '', seasons: [], yi: '', si: '0', src: 'torvik', bars: '', nbaV: {}, nbaPlay: [], nbaSeason: '', nbaUnit: '', nbaHead: 'DPM,O-DPM,D-DPM,RAPM', nbaShow: 'RTS%,3PR,FTR,STOV%,DRB%,STL,BLK,DEFL', nbaSplits: 'play', head: 'ortg,usg,ts,bpm', show: 'min,prpg,obpm,dbpm,efg,ftr,or,dr,ast,to,stl,blk', msg: '' };
     if (tpl === 'post') return { photo: '', tint: '25', shade: '60', link: '', name: '', handle: '', verified: false, text: '', date: '', avatar: '', image: '', noImage: false, theme: 'dark', cardS: '100', cardW: '86', cardY: '7', msg: '' };
     if (tpl === 'screenshot') return { photo: '', tint: '20', shade: '60', shotSize: '78', shotY: '7', shotR: '0', player: '' };
     if (tpl === 'cover') return { title: 'BEAST', sub: '', swipe: true, swipeText: 'Swipe for the stats', player: '', photo: '', tint: '0' };
@@ -187,6 +187,49 @@
     if (!out.name) { const r = lines[hi + 1] && cut(lines[hi + 1]); if (r) out.name = r[3] || ''; }
     return out;
   }
+  // DataBallr player dashboard. Each tab, copied as text, comes out one item per line: a label, then its number
+  // (a sign and a % can sit on lines of their own), then the percentile. Tabs pasted together or one at a time add up.
+  function parseNba(raw) {
+    const lines = String(raw || '').replace(/\r/g, '').split('\n').map(x => x.trim()).filter(Boolean);
+    if (lines.length < 8) return null;
+    const isNum = t => /^[+-]?\d*\.?\d+%?$/.test(t);
+    const toks = [];
+    for (let i = 0; i < lines.length; i++) {
+      let t = lines[i];
+      if (/^[+\-−]$/.test(t) && i + 1 < lines.length && /^\d*\.?\d+%?$/.test(lines[i + 1])) t = (t === '−' ? '-' : t) + lines[++i];
+      if (t === '%' && toks.length && isNum(toks[toks.length - 1]) && !/%$/.test(toks[toks.length - 1])) { toks[toks.length - 1] += '%'; continue; }
+      toks.push(t);
+    }
+    const PLAY = ['CREATION', 'SPACING', 'TRANSITION', 'FINISHING'], QUAL = ['ONCOURT', 'ON-OFF', 'FREQ', 'EFG'];
+    const V = {}, play = [];
+    let mode = '', sec = '', name = '', season = '', unit = '';
+    const title = t => t.toLowerCase().replace(/(^|[\s.'-])([a-z])/g, (m, a, b) => a + b.toUpperCase());
+    for (let i = 0; i < toks.length; i++) {
+      const t = toks[i], u = t.toUpperCase().replace(/:$/, '');
+      if (isNum(t) || t === '•') continue;
+      const hm = /^(.+?)\s+(\d{4})-(\d{4})\s+PER\s+(\d+)$/i.exec(t);
+      if (hm) { name = title(hm[1]); season = hm[2] + '-' + hm[3].slice(2); unit = hm[4]; mode = 'COUNTING'; continue; }
+      if (/^(ADVANCED|OFFENSE|DEFENSE|COUNTING)$/.test(u) && toks[i - 1] !== '•' && toks[i + 1] !== '•') { mode = u; continue; }
+      const nx = toks[i + 1];
+      if (PLAY.includes(u) && i > 0 && isNum(toks[i - 1]) && nx && isNum(nx)) { const pe = { k: u, freq: toks[i - 1], rts: nx }, at = play.findIndex(x => x.k === u); if (at >= 0) play[at] = pe; else play.push(pe); i++; continue; }
+      if (nx && isNum(nx)) {
+        if (u === 'RTS' && toks[i + 2] && PLAY.includes(toks[i + 2].toUpperCase())) continue;   // the playtypes column heading
+        let key = u;
+        if (QUAL.includes(u)) key = sec + ' ' + u;
+        else if (mode === 'COUNTING' && (u === 'BLK' || u === 'DEFL')) key = u + '/75';
+        else if (u === 'DIFF' && V.DIFF) key = 'RIMDIFF';
+        const e = { v: nx, p: null };
+        let used = 1;
+        if (toks[i + 2] && /^\d{1,3}$/.test(toks[i + 2]) && !(toks[i + 3] && isNum(toks[i + 3]))) { e.p = +toks[i + 2]; used = 2; }
+        V[key] = e; i += used; continue;
+      }
+      sec = u;
+    }
+    if (Object.keys(V).length < 5) return null;
+    return { v: V, play, name, season, unit };
+  }
+  const NBA_ALL = () => Object.keys(root.GraphicsDraw.NBA_STATS);
+  const NBA_NAME = k => root.GraphicsDraw.NBA_STATS[k][0];
   const BART_ALL = ['g', 'min', 'prpg', 'bpm', 'obpm', 'dbpm', 'ortg', 'usg', 'efg', 'ts', 'or', 'dr', 'ast', 'to', 'blk', 'stl', 'ftr', 'tpr', 'fc', 'fd'];
   const BART_NAMES = { g: 'Games', min: 'Min%', prpg: 'PRPG!', bpm: 'BPM', obpm: 'OBPM', dbpm: 'DBPM', ortg: 'ORtg', usg: 'Usg%', efg: 'eFG%', ts: 'TS%', or: 'OR%', dr: 'DR%', ast: 'Ast%', to: 'TO%', blk: 'Blk%', stl: 'Stl%', ftr: 'FTR', tpr: '3Pr', fc: 'Fouls/40', fd: 'Drawn/40' };
 
@@ -361,30 +404,41 @@
         ${f.swipe !== false ? fld('swipeText', 'Swipe line', 'Swipe for the stats') : ''}${datalist}`;
 
       if (g.tpl === 'bart') {
+        const nba = f.src === 'nba';
         const ss = f.seasons || [], yi = f.yi === '' || f.yi == null ? ss.length - 1 : +f.yi, se = ss[yi];
         const head = String(f.head || '').split(','), show = String(f.show || '').split(',');
-        return `<h3 class="gx-h3">Barttorvik page <small>copy the player page (Ctrl+A, Ctrl+C) and paste it here</small></h3>
+        const nHead = String(f.nbaHead || '').split(','), nShow = String(f.nbaShow || '').split(','), have = k => f.nbaV && f.nbaV[k];
+        const seg = (attr, cur, items) => `<div class="gx-seg">${items.map(([v, l]) => `<button type="button" class="${cur === v ? 'on' : ''}" ${attr}="${v}">${l}</button>`).join('')}</div>`;
+        return `<div class="site-field"><span>Stats from</span>${seg('data-bart-src', nba ? 'nba' : 'torvik', [['torvik', 'College (Barttorvik)'], ['nba', 'NBA (DataBallr)']])}</div>
+        ${nba ? `<h3 class="gx-h3">DataBallr dashboard <small>open a tab, select all, copy, paste. Paste the tabs you want, one at a time or together</small></h3>
+        <label class="site-field"><textarea data-nba rows="4" placeholder="Paste a tab of the player dashboard (Advanced, Offense, Counting…)"></textarea></label>
+        <button type="button" class="sim-btn btn-sm" data-act="read-nba">Read it</button>`
+        : `<h3 class="gx-h3">Barttorvik page <small>copy the player page (Ctrl+A, Ctrl+C) and paste it here</small></h3>
         <label class="site-field"><textarea data-bart rows="4" placeholder="Paste the player page, or just its stat table"></textarea></label>
-        <button type="button" class="sim-btn btn-sm" data-act="read-bart">Read it</button>
+        <button type="button" class="sim-btn btn-sm" data-act="read-bart">Read it</button>`}
         ${f.msg ? `<p class="adm-note">${esc(f.msg)}</p>` : ''}
         <h3 class="gx-h3">Card</h3>
-        <div class="site-field"><span>Card type</span><div class="gx-seg">${[['profile', 'Profile'], ['splits', 'Play-by-play splits']].map(([v, l]) => `<button type="button" class="${(f.mode || 'profile') === v ? 'on' : ''}" data-bart-mode="${v}">${l}</button>`).join('')}</div></div>
-        ${f.mode === 'splits' ? `<div class="site-field"><span>Show <small>${f.pbp ? '' : '(paste the whole page, down to the Play-by-Play tables)'}</small></span><div class="gx-seg">${[['both', 'Both'], ['types', 'Shot types'], ['sits', 'Situations']].map(([v, l]) => `<button type="button" class="${(f.pbpOn || 'both') === v ? 'on' : ''}" data-bart-pbp="${v}">${l}</button>`).join('')}</div></div>` : ''}
-        <div class="site-field"><span>Style</span><div class="gx-seg">${[['broadcast', 'Broadcast'], ['editorial', 'Editorial'], ['panel', 'Panel']].map(([v, l]) => `<button type="button" class="${(f.cstyle || 'broadcast') === v ? 'on' : ''}" data-bart-style="${v}">${l}</button>`).join('')}</div></div>
-        ${f.mode === 'splits' ? '' : `<div class="site-field"><span>Layout</span><div class="gx-seg">${[['full', 'Full'], ['compact', 'Compact'], ['mini', 'Mini']].map(([v, l]) => `<button type="button" class="${(f.layout || 'compact') === v ? 'on' : ''}" data-bart-layout="${v}">${l}</button>`).join('')}</div></div>`}
+        <div class="site-field"><span>Card type</span>${seg('data-bart-mode', f.mode || 'profile', [['profile', 'Profile'], ['splits', nba ? 'Impact & playtypes' : 'Play-by-play splits']])}</div>
+        ${f.mode === 'splits' ? (nba ? `<div class="site-field"><span>Show</span>${seg('data-bart-nsplit', f.nbaSplits || 'play', [['play', 'Playtypes'], ['six', 'Six-factor'], ['onoff', 'On/off'], ['all', 'All']])}</div>` : `<div class="site-field"><span>Show <small>${f.pbp ? '' : '(paste the whole page, down to the Play-by-Play tables)'}</small></span>${seg('data-bart-pbp', f.pbpOn || 'both', [['both', 'Both'], ['types', 'Shot types'], ['sits', 'Situations']])}</div>`) : ''}
+        <div class="site-field"><span>Style</span>${seg('data-bart-style', f.cstyle || 'broadcast', [['broadcast', 'Broadcast'], ['editorial', 'Editorial'], ['panel', 'Panel']])}</div>
+        ${f.mode === 'splits' ? '' : `<div class="site-field"><span>Layout</span>${seg('data-bart-layout', f.layout || 'compact', [['full', 'Full'], ['compact', 'Compact'], ['mini', 'Mini']])}</div>`}
         <div class="gx-sliders">${rngf('cardS', 'Size %', 40, 100, 100)}</div>
-        ${se && f.mode !== 'splits' ? `<h3 class="gx-h3">Which numbers</h3>
+        ${nba && f.mode !== 'splits' ? `<h3 class="gx-h3">Which numbers</h3>
+          <div class="site-field"><span>Big numbers <small>up to four; pick (none) for fewer</small></span><div class="gx-fields2">${[0, 1, 2, 3].map(i => `<select data-bart-head="${i}"><option value=""${nHead[i] ? '' : ' selected'}>(none)</option>${NBA_ALL().filter(k => have(k) || nHead[i] === k).map(k => `<option value="${k}"${nHead[i] === k ? ' selected' : ''}>${esc(NBA_NAME(k))}</option>`).join('')}</select>`).join('')}</div></div>
+          <div class="site-field"><span>Smaller numbers <small>(Full layout only)</small></span><div class="gx-chips">${NBA_ALL().filter(have).map(k => `<button type="button" class="gx-chip${nShow.includes(k) ? ' on' : ''}" data-bart-show="${k}">${esc(NBA_NAME(k))}</button>`).join('') || '<small>Paste a dashboard tab first.</small>'}</div></div>
+          <label class="gx-check"><input type="checkbox" data-k="bars" ${f.bars ? 'checked' : ''}> Percentile bars under the numbers</label>` : ''}
+        ${!nba && se && f.mode !== 'splits' ? `<h3 class="gx-h3">Which numbers</h3>
           ${ss.length > 1 ? `<div class="site-field"><span>Season</span><div class="gx-seg">${ss.map((x, i) => `<button type="button" class="${i === yi ? 'on' : ''}" data-bart-yi="${i}">${esc(x.yr)}</button>`).join('')}</div></div>` : ''}
           <div class="site-field"><span>Split</span><div class="gx-seg">${se.splits.map((x, i) => `<button type="button" class="${i === (+f.si || 0) ? 'on' : ''}" data-bart-si="${i}">${esc(x.label)}</button>`).join('')}</div></div>
-          ${f.mode === 'splits' ? '' : `<div class="site-field"><span>Big numbers <small>up to four; pick (none) for fewer</small></span><div class="gx-fields2">${[0, 1, 2, 3].map(i => `<select data-bart-head="${i}"><option value=""${head[i] ? '' : ' selected'}>(none)</option>${BART_ALL.map(k => `<option value="${k}"${head[i] === k ? ' selected' : ''}>${BART_NAMES[k]}</option>`).join('')}</select>`).join('')}</div></div>
-          <div class="site-field"><span>Smaller numbers <small>(Full layout only)</small></span><div class="gx-chips">${BART_ALL.map(k => `<button type="button" class="gx-chip${show.includes(k) ? ' on' : ''}" data-bart-show="${k}">${BART_NAMES[k]}</button>`).join('')}</div></div>`}` : ''}
+          <div class="site-field"><span>Big numbers <small>up to four; pick (none) for fewer</small></span><div class="gx-fields2">${[0, 1, 2, 3].map(i => `<select data-bart-head="${i}"><option value=""${head[i] ? '' : ' selected'}>(none)</option>${BART_ALL.map(k => `<option value="${k}"${head[i] === k ? ' selected' : ''}>${BART_NAMES[k]}</option>`).join('')}</select>`).join('')}</div></div>
+          <div class="site-field"><span>Smaller numbers <small>(Full layout only)</small></span><div class="gx-chips">${BART_ALL.map(k => `<button type="button" class="gx-chip${show.includes(k) ? ' on' : ''}" data-bart-show="${k}">${BART_NAMES[k]}</button>`).join('')}</div></div>` : ''}
         <h3 class="gx-h3">Player</h3>
-        ${fld('name', 'Name', 'Jeremy Fears Jr.', players + ' data-pick="bart"')}
-        <div class="gx-fields2">${fld('team', 'Team', 'Michigan St.')}${fld('conf', 'Conference', 'B10')}</div>
-        <label class="gx-check"><input type="checkbox" data-k="logo" ${f.logo ? 'checked' : ''}> School logo next to the name</label>
-        <div class="gx-fields2">${fld('cls', 'Class', 'Sr')}${fld('role', 'Role', 'Pure PG')}</div>
-        <div class="gx-fields2">${fld('ht', 'Height', '6-2')}${fld('wt', 'Weight (lbs)', '190')}</div>
-        ${datalist}`;
+        ${fld('name', 'Name', nba ? 'Victor Wembanyama' : 'Jeremy Fears Jr.', nba ? '' : players + ' data-pick="bart"')}
+        <div class="gx-fields2">${fld('team', 'Team', nba ? 'Spurs' : 'Michigan St.')}${nba ? '' : fld('conf', 'Conference', 'B10')}</div>
+        <label class="gx-check"><input type="checkbox" data-k="logo" ${f.logo ? 'checked' : ''}> ${nba ? 'Team' : 'School'} logo next to the name</label>
+        <div class="gx-fields2">${fld('cls', nba ? 'Position' : 'Class', nba ? 'C' : 'Sr')}${fld('role', nba ? 'Note' : 'Role', nba ? 'Defensive Player of the Year' : 'Pure PG')}</div>
+        <div class="gx-fields2">${fld('ht', 'Height', nba ? '7-4' : '6-2')}${fld('wt', 'Weight (lbs)', nba ? '235' : '190')}</div>
+        ${nba ? '' : datalist}`;
       }
       if (g.tpl === 'post') return `<h3 class="gx-h3">Post <small>paste an X link and the post fills in</small></h3>
         <div class="gx-linkrow"><label class="site-field"><span>X link</span><input type="text" data-k="link" value="${esc(f.link)}" placeholder="https://x.com/user/status/…"></label>
@@ -545,7 +599,7 @@
     // (data/school-colors.json, made by tools/school-colors.py).
     schoolColors(g) {
       const B = root.BTR, p = B && B.schoolLogo && g.f.team ? B.schoolLogo(g.f.team) : '', m = /([^\/]+)\.png$/.exec(p || '');
-      return (g.tpl === 'bart' && m && this.colors && this.colors[m[1]]) || [];
+      return (g.tpl === 'bart' && g.f.src !== 'nba' && m && this.colors && this.colors[m[1]]) || [];
     },
     accentDefault(g) { const sc = this.schoolColors(g); return sc[0] || root.GraphicsDraw.LOOKS[g.look].a; },
 
@@ -557,6 +611,19 @@
       f.pbp = got.pbp || null; if (!got.pbp) f.pbpOn = 'off';
       f.yi = ''; f.si = '0'; this.dirty = true;
       say(`Read ${got.name || 'the player'}: ${got.seasons.length} season${got.seasons.length > 1 ? 's' : ''}, ${got.seasons[got.seasons.length - 1].splits.length} splits.`);
+    },
+
+    readNba() {
+      const f = this.cur.f, box = document.querySelector('[data-nba]'), got = parseNba(box && box.value);
+      const say = m => { f.msg = m; const el = document.getElementById('gxForm'); if (el) el.innerHTML = this.formHTML(); this.redraw(); };
+      if (!got) return say('Could not find the numbers in that. Open a tab on the player dashboard, select all, copy, and paste it again.');
+      f.nbaV = Object.assign({}, f.nbaV || {}, got.v);
+      if (got.play.length) f.nbaPlay = got.play;
+      if (got.name) f.name = got.name;
+      if (got.season) f.nbaSeason = got.season;
+      if (got.unit) f.nbaUnit = got.unit;
+      this.dirty = true;
+      say(`Read ${Object.keys(got.v).length} numbers${got.name ? ' for ' + got.name : ''}. Paste another tab to add more (${Object.keys(f.nbaV).length} so far).`);
     },
 
     readShot(file) {
@@ -620,9 +687,10 @@
         return;
       }
       if (t.matches('[data-bart-head]')) {
-        const h = String(this.cur.f.head || '').split(','); h[+t.dataset.bartHead] = t.value; this.cur.f.head = h.join(','); this.dirty = true; this.redraw(); return;
+        const hk = this.cur.f.src === 'nba' ? 'nbaHead' : 'head'; const h = String(this.cur.f[hk] || '').split(','); h[+t.dataset.bartHead] = t.value; this.cur.f[hk] = h.join(','); this.dirty = true; this.redraw(); return;
       }
       if (t.matches('[data-bart]') && e.type === 'change' && /ORtg/.test(t.value)) { this.readBart(); return; }
+      if (t.matches('[data-nba]') && e.type === 'change' && /DPM|RAPM/.test(t.value)) { this.readNba(); return; }
       if (t.matches('[data-col-pick]')) {
         this.cur.style[t.dataset.colPick] = t.value; this.dirty = true; this.redraw();
         if (e.type === 'change') document.getElementById('gxStyle').innerHTML = this.styleHTML();
@@ -697,7 +765,7 @@
         this.cur.style[cs.dataset.col] = cs.dataset.c.toLowerCase() === d.toLowerCase() ? '' : cs.dataset.c;
         this.dirty = true; document.getElementById('gxStyle').innerHTML = this.styleHTML(); this.redraw(); return;
       }
-      const bb = e.target.closest('[data-bart-yi],[data-bart-si],[data-bart-show],[data-bart-layout],[data-bart-style],[data-bart-pbp],[data-bart-mode]');
+      const bb = e.target.closest('[data-bart-yi],[data-bart-si],[data-bart-show],[data-bart-layout],[data-bart-style],[data-bart-pbp],[data-bart-mode],[data-bart-src],[data-bart-nsplit]');
       if (bb) {
         const f = this.cur.f;
         if (bb.dataset.bartLayout) f.layout = bb.dataset.bartLayout;
@@ -706,7 +774,9 @@
         if (bb.dataset.bartMode) f.mode = bb.dataset.bartMode;
         if (bb.dataset.bartYi != null) { f.yi = bb.dataset.bartYi; f.si = '0'; }
         if (bb.dataset.bartSi != null) f.si = bb.dataset.bartSi;
-        if (bb.dataset.bartShow) { const on = String(f.show || '').split(',').filter(Boolean), k = bb.dataset.bartShow; f.show = (on.includes(k) ? on.filter(x => x !== k) : BART_ALL.filter(x => on.includes(x) || x === k)).join(','); }
+        if (bb.dataset.bartSrc) f.src = bb.dataset.bartSrc;
+        if (bb.dataset.bartNsplit) f.nbaSplits = bb.dataset.bartNsplit;
+        if (bb.dataset.bartShow) { const nb = f.src === 'nba', fk = nb ? 'nbaShow' : 'show', all = nb ? NBA_ALL() : BART_ALL, on = String(f[fk] || '').split(',').filter(Boolean), k = bb.dataset.bartShow; f[fk] = (on.includes(k) ? on.filter(x => x !== k) : all.filter(x => on.includes(x) || x === k)).join(','); }
         this.dirty = true; document.getElementById('gxForm').innerHTML = this.formHTML(); this.redraw(); return;
       }
       const th = e.target.closest('button[data-theme]');
@@ -753,6 +823,7 @@
         }
         case 'get-post': this.getPost(); return;
         case 'read-bart': this.readBart(); return;
+        case 'read-nba': this.readNba(); return;
         case 'clear-shot': this.shotData = ''; document.getElementById('gxForm').innerHTML = this.formHTML(); this.redraw(); return;
         case 'add-stat': g.f.stats.push({ label: '', value: '' }); break;
         case 'add-row': rows.push(g.tpl === 'awards' ? { award: '', player: '', team: '', detail: '' } : { player: '', team: '', value: '', detail: '' }); break;
@@ -893,6 +964,7 @@
   Graphics.upgrade = upgrade;
   Graphics.parseTweetUrl = parseTweetUrl;
   Graphics.parseBart = parseBart;
+  Graphics.parseNba = parseNba;
   Graphics.tweetFields = tweetFields;
   root.Graphics = Graphics;
   if (typeof document !== 'undefined' && !root.__GRAPHICS_NO_AUTOSTART && document.getElementById('gxBody')) {

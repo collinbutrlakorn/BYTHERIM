@@ -918,28 +918,71 @@
     }
     return out;
   }
+  // NBA numbers from DataBallr: key (the label on the page, upper case) -> [name in the picker, caption on the card].
+  const NBA_STATS = {
+    'DPM': ['DPM', 'DPM'], 'O-DPM': ['O-DPM', 'O-DPM'], 'D-DPM': ['D-DPM', 'D-DPM'], 'RAPM': ['RAPM (3 yr)', 'RAPM'], 'ORAPM': ['ORAPM', 'O-RAPM'], 'DRAPM': ['DRAPM', 'D-RAPM'],
+    'MIN': ['Minutes', 'MIN'], 'MPG': ['MPG', 'MPG'],
+    'OTS': ['oTS', 'OFF. SHOOTING'], 'OTOV': ['oTOV', 'OFF. TURNOVERS'], 'OREB': ['oREB', 'OFF. REBOUNDING'], 'DTS': ['dTS', 'DEF. SHOOTING'], 'DTOV': ['dTOV', 'DEF. TURNOVERS'], 'DREB': ['dREB', 'DEF. REBOUNDING'],
+    'RTS%': ['rTS%', 'REL. TS%'], 'ZTS%': ['zTS%', 'zTS%'], 'DIFFICULTY': ['Difficulty', 'DIFFICULTY'], 'TS%': ['TS%', 'TS%'], 'SHOTS': ['Shots', 'SHOTS'],
+    '3PR': ['3PR', '3P RATE'], '3P%': ['3P%', '3P%'], 'FTR': ['FTR', 'FTR'], 'STOV%': ['sTOV%', 'sTOV%'], 'CTOV%': ['cTOV%', 'cTOV%'],
+    'POTAST': ['Potential ast', 'POT. AST'], 'ASTEFG': ['AstEFG', 'AST EFG'], 'PASSTOV': ['Pass TOV', 'PASS TOV'], 'ONBALL': ['On-ball', 'ON-BALL'], 'PA/1M': ['PA/1M', 'PA/1M'], 'RIMAST': ['Rim ast', 'RIM AST'],
+    'OREB%': ['OREB%', 'OREB%'], 'DRB%': ['DRB%', 'DREB%'], 'OWNMISS': ['Own miss', 'OWN MISS'], 'TEAMMISS': ['Team miss', 'TEAM MISS'], 'ORB': ['ORB', 'ORB'], 'LBALLS': ['Loose balls', 'LOOSE BALLS'],
+    'DFGA': ['Defended FGA', 'DEF. FGA'], 'DIFF': ['Contest diff', 'DIFF%'], 'RIMDFGA': ['Rim DFGA', 'RIM DFGA'], 'RIMDIFF': ['Rim diff', 'RIM DIFF%'], 'FOUL%': ['Foul%', 'FOUL%'],
+    'STL': ['STL', 'STL'], 'OFFD': ['Off. deflections', 'OFFD'], 'BLK': ['BLK', 'BLK'], 'STOP%': ['Stop%', 'STOP%'], 'RFTOV': ['rFTOV', 'rFTOV'], 'DEFL': ['Deflections', 'DEFL'], 'RECOV%': ['Recovery%', 'RECOV%'],
+    'PTS': ['PTS', 'PTS'], 'ASTPTS': ['AST pts', 'AST PTS'], 'REB': ['REB', 'REB'], 'TOV': ['TOV', 'TOV'], 'STLCHG': ['STL + CHG', 'STL+CHG'], 'BLK/75': ['BLK (counting)', 'BLK'], 'DEFL/75': ['Deflections (counting)', 'DEFL'],
+    'FTA': ['FTA', 'FTA'], 'RIM': ['Rim att.', 'RIM FGA'], 'SMR': ['Short mid att.', 'SHORT MID'], 'LMR': ['Long mid att.', 'LONG MID'], '3PA': ['3PA', '3PA'],
+    'FT%': ['FT%', 'FT%'], 'RIM%': ['Rim%', 'RIM%'], 'SMR%': ['Short mid%', 'SHORT MID%'], 'LMR%': ['Long mid%', 'LONG MID%'],
+    'NET RTG ONCOURT': ['Net rtg, on court', 'NET RTG'], 'NET RTG ON-OFF': ['Net rtg, on-off', 'NET ON-OFF'],
+    'RORTG ONCOURT': ['Off rtg, on court', 'OFF RTG'], 'RORTG ON-OFF': ['Off rtg, on-off', 'OFF ON-OFF'], 'RDRTG ONCOURT': ['Def rtg, on court', 'DEF RTG'], 'RDRTG ON-OFF': ['Def rtg, on-off', 'DEF ON-OFF']
+  };
+  // The extra rows on the NBA splits card: playtypes, the six factors, and on/off.
+  function nbaSplitRows(f) {
+    const V = f.nbaV || {}, on = ['play', 'six', 'onoff', 'all'].includes(f.nbaSplits) ? f.nbaSplits : 'play';
+    const out = [], g = k => (V[k] && V[k].v) || '';
+    if ((on === 'play' || on === 'all') && (f.nbaPlay || []).length) {
+      out.push({ h: 194, cells: f.nbaPlay.map(c => ({ label: c.k, short: c.k.slice(0, 5), big: c.rts, l1: c.freq + ' of plays', l2: 'rTS%' })) });
+    }
+    if (on === 'six' || on === 'all') {
+      const six = ks => ({ h: 138, cells: ks.filter(k => g(k[0])).map(k => ({ label: k[1], short: k[2], big: g(k[0]), l1: '' })) });
+      const o = six([['OTS', 'OFF. SHOOTING', 'oTS'], ['OTOV', 'OFF. TURNOVERS', 'oTOV'], ['OREB', 'OFF. REBOUNDING', 'oREB']]);
+      const d = six([['DTS', 'DEF. SHOOTING', 'dTS'], ['DTOV', 'DEF. TURNOVERS', 'dTOV'], ['DREB', 'DEF. REBOUNDING', 'dREB']]);
+      if (o.cells.length) out.push(o);
+      if (d.cells.length) out.push(d);
+    }
+    if (on === 'onoff' || on === 'all') {
+      const T = [['NET RTG', 'NET RATING', 'NET'], ['RORTG', 'OFF. RATING', 'OFF'], ['RDRTG', 'DEF. RATING', 'DEF']];
+      const cells = T.filter(([k]) => g(k + ' ONCOURT')).map(([k, label, short]) => ({ label, short, big: g(k + ' ONCOURT'), l1: 'on court', l2: g(k + ' ON-OFF') && g(k + ' ON-OFF') + ' on-off' }));
+      if (cells.length) out.push({ h: 194, cells });
+    }
+    return out;
+  }
   const tprOf = v => {
     const att = x => { const m = /-(\d+)$/.exec(x && x.ma || ''); return m ? +m[1] : 0; };
     const t = att(v.p2) + att(v.p3);
     return t ? (att(v.p3) / t * 100).toFixed(1) : '';
   };
+  const PBP_H0 = 222;
   async function bart(ctx, L, g, H, wordmark, logoImg) {
-    const f = g.f, d = bartData(f), land = W > H, A = lift(L.a), splits = f.mode === 'splits';
+    const f = g.f, nba = f.src === 'nba', d = nba ? (f.nbaV && Object.keys(f.nbaV).length ? { yr: '', label: '', v: f.nbaV } : null) : bartData(f), land = W > H, A = lift(L.a), splits = f.mode === 'splits';
+    const STAT = nba ? NBA_STATS : BART_STATS, bars = nba && !!f.bars;
     if (wordmark) {
       const w = land ? 180 : 300, h = w * wordmark.naturalHeight / wordmark.naturalWidth;
       shadow(ctx, true, 3); ctx.drawImage(wordmark, land ? 40 : (W - w) / 2, land ? 34 : 52, w, h); shadow(ctx, false);
     }
     const MUTE = 'rgba(255,255,255,0.58)', CW = land ? 640 : 960, PAD = 48, IW = CW - PAD * 2;
-    const v = d ? d.v : {}, val = k => { const x = k === 'tpr' ? tprOf(v) : v[k]; return x === '' || x == null ? '–' : String(x); };
+    const v = d ? d.v : {}, val = k => { if (nba) return v[k] ? v[k].v : '–'; const x = k === 'tpr' ? tprOf(v) : v[k]; return x === '' || x == null ? '–' : String(x); };
+    const pctOf = k => (nba && v[k] && v[k].p != null ? +v[k].p : null);
+    const bar = (cx, by, w, p) => { if (p == null) return; ctx.fillStyle = 'rgba(255,255,255,0.16)'; rrect(ctx, cx - w / 2, by, w, 6, 3); ctx.fill(); ctx.fillStyle = A; rrect(ctx, cx - w / 2, by, Math.max(6, w * p / 100), 6, 3); ctx.fill(); };
     const lay = ['full', 'compact', 'mini'].includes(f.layout) ? f.layout : 'compact';
-    const head = splits ? [] : String(f.head || 'ortg,usg,ts,bpm').split(',').filter(k => BART_STATS[k]).slice(0, 4);
-    const show = lay === 'full' && !splits ? String(f.show == null ? '' : f.show).split(',').filter(k => BART_STATS[k]) : [];
+    const head = splits ? [] : String((nba ? f.nbaHead : f.head) || (nba ? 'DPM,O-DPM,D-DPM,RAPM' : 'ortg,usg,ts,bpm')).split(',').filter(k => STAT[k] && (!nba || v[k])).slice(0, 4);
+    const show = lay === 'full' && !splits ? String((nba ? f.nbaShow : f.show) == null ? '' : (nba ? f.nbaShow : f.show)).split(',').filter(k => STAT[k] && (!nba || v[k])) : [];
     const rows = Math.ceil(show.length / 4);
-    const hasShoot = !splits && lay !== 'mini' && d && (v.ft || v.p2 || v.p3);
-    const pbpRows = splits ? pbpCells(f) : [];
+    const hasShoot = !splits && lay !== 'mini' && d && (nba ? (v['FT%'] || v['RIM%'] || v['3P%']) : (v.ft || v.p2 || v.p3));
+    const pbpRows = splits ? (nba ? nbaSplitRows(f) : pbpCells(f)) : [];
+    const HH = bars ? 168 : 150, GH = bars ? 118 : 104;
+    pbpRows.forEach(r => { if (!r.h) r.h = PBP_H0; });
     const noSplits = splits && !pbpRows.length;
-    const PBP_H = 222;
-    const ch = PAD + 196 + (head.length ? 150 : 0) + (rows ? rows * 104 + 10 : 0) + (hasShoot ? 170 : 0) + pbpRows.length * PBP_H + (noSplits ? 120 : 0) + 56;
+    const ch = PAD + 196 + (head.length ? HH : 0) + (rows ? rows * GH + 10 : 0) + (hasShoot ? 170 : 0) + pbpRows.reduce((a, r) => a + r.h, 0) + (noSplits ? 120 : 0) + 56;
     const S = Math.max(0.4, Math.min(1, num(f.cardS, 100) / 100));
     let k, X, top;
     ctx.save();
@@ -1001,10 +1044,11 @@
         ctx.textAlign = 'center';
         setFont(ctx, 700, hz, FONT.head, false, -1);
         ctx.fillStyle = A; ctx.fillText(fit(ctx, val(key), cw - 30), cx, y + 94);
-        setFont(ctx, 600, 25, FONT.body, false, 1.4); ctx.fillStyle = MUTE; ctx.fillText(BART_STATS[key][1], cx, y + 136);
+        setFont(ctx, 600, 25, FONT.body, false, 1.4); ctx.fillStyle = MUTE; ctx.fillText(fit(ctx, STAT[key][1], cw - 14), cx, y + 136);
+        if (bars) bar(cx, y + 150, Math.min(150, cw - 40), pctOf(key));
         ctx.textAlign = 'left';
       });
-      y += 150;
+      y += HH;
     }
     if (rows) {
       rule(y);
@@ -1015,27 +1059,31 @@
       const sz = Math.min(...show.map(key => sized(ctx, val(key), 54, 30, cw - 14, z => setFont(ctx, 600, z, FONT.head, false, -0.5)).size));
       show.forEach((key, i) => {
         let rw = 0, at = i; while (at >= sizes[rw]) { at -= sizes[rw]; rw++; }
-        const cx = X + PAD + ((cols - sizes[rw]) * cw) / 2 + at * cw + cw / 2, cy = y + 16 + rw * 104;
+        const cx = X + PAD + ((cols - sizes[rw]) * cw) / 2 + at * cw + cw / 2, cy = y + 16 + rw * GH;
         ctx.textAlign = 'center';
         setFont(ctx, 600, sz, FONT.head, false, -0.5);
         ctx.fillStyle = INK; ctx.fillText(fit(ctx, val(key), cw - 14), cx, cy + 56);
-        setFont(ctx, 500, 22, FONT.body, false, 1.2); ctx.fillStyle = MUTE; ctx.fillText(BART_STATS[key][1], cx, cy + 86);
+        setFont(ctx, 500, 22, FONT.body, false, 1.2); ctx.fillStyle = MUTE; ctx.fillText(fit(ctx, STAT[key][1], cw - 8), cx, cy + 86);
+        if (bars) bar(cx, cy + 98, Math.min(110, cw - 40), pctOf(key));
         ctx.textAlign = 'left';
       });
-      y += rows * 104 + 10;
+      y += rows * GH + 10;
     }
     if (hasShoot) {
       rule(y);
       const gap = 20, tw = (IW - gap * 2) / 3;
-      const pz = Math.min(...['ft', 'p2', 'p3'].map(k => sized(ctx, pctShow((v[k] || {}).pct), 56, 36, tw - 40, z => setFont(ctx, 700, z, FONT.head, false, -0.5)).size));
-      [['FT', 'ft'], ['2P', 'p2'], ['3P', 'p3']].forEach(([lab, key], i) => {
-        const tx = X + PAD + i * (tw + gap), ty = y + 24, e = v[key] || {};
+      const tiles = nba ? [['FT', 'FT%', 'FTA', 'FTA'], ['RIM', 'RIM%', 'RIM', 'FGA'], ['3P', '3P%', '3PA', '3PA']].map(([lab, pk, ak, sfx]) => [lab, { pct: v[pk] ? v[pk].v : '', ma: v[ak] ? v[ak].v + (tw > 190 ? ' ' + sfx : '') : '' }])
+        : [['FT', 'ft'], ['2P', 'p2'], ['3P', 'p3']].map(([lab, key]) => [lab, v[key] || {}]);
+      const shown = e => nba ? (e.pct || '–') : pctShow(e.pct);
+      const pz = Math.min(...tiles.map(([, e]) => sized(ctx, shown(e), 56, 36, tw - 40, z => setFont(ctx, 700, z, FONT.head, false, -0.5)).size));
+      tiles.forEach(([lab, e], i) => {
+        const tx = X + PAD + i * (tw + gap), ty = y + 24;
         if (sty === 'panel') { ctx.fillStyle = 'rgba(255,255,255,0.06)'; rrect(ctx, tx, ty, tw, 126, 20); ctx.fill(); }
         const mx = tx + tw / 2;
         ctx.textAlign = 'center';
         setFont(ctx, 600, 24, FONT.body, false, 1.2); ctx.fillStyle = MUTE; ctx.fillText(fit(ctx, [lab, e.ma].filter(Boolean).join('  '), tw - 16), mx, ty + 40);
         setFont(ctx, 700, pz, FONT.head, false, -0.5);
-        ctx.fillStyle = INK; ctx.fillText(fit(ctx, pctShow(e.pct), tw - 40), mx, ty + 98);
+        ctx.fillStyle = INK; ctx.fillText(fit(ctx, shown(e), tw - 40), mx, ty + 98);
         ctx.textAlign = 'left';
       });
       y += 170;
@@ -1054,14 +1102,15 @@
         (narrow ? [c.l1.replace(/ FG.*$/, '') + (c.dk ? ' (' + c.dk + ')' : ''), c.l2 && c.l2.replace(/ of shots$/, ' freq')] : [c.l1.replace(/ FG$/, cw < 230 ? '' : ' FG') + (c.dk ? ' (' + c.dk + (cw < 230 ? '' : ' dunks') + ')' : ''), c.l2, c.l3]).forEach((t, j) => { if (t) ctx.fillText(fit(ctx, t, cw - 8), cx, y + 140 + j * 28); });
         ctx.textAlign = 'left';
       });
-      y += PBP_H;
+      y += r.h;
     });
-    if (noSplits) { rule(y); ctx.textAlign = 'center'; setFont(ctx, 500, 26, FONT.body, false, 0); ctx.fillStyle = MUTE; ctx.fillText('No play-by-play tables in that paste', X + CW / 2, y + 70); ctx.textAlign = 'left'; y += 120; }
+    if (noSplits) { rule(y); ctx.textAlign = 'center'; setFont(ctx, 500, 26, FONT.body, false, 0); ctx.fillStyle = MUTE; ctx.fillText((nba ? 'No impact numbers in that paste' : 'No play-by-play tables in that paste'), X + CW / 2, y + 70); ctx.textAlign = 'left'; y += 120; }
     // Footer: the credit, and which season and split these numbers are.
     const lab = d ? String(d.label || '').replace(/:$/, '').replace(/^top (\d+) quality games/i, 'Top $1 games').replace(/^conf\. games/i, 'Conf games') : '';
-    const tag = splits ? ('PLAY-BY-PLAY' + (f.pbp && f.pbp.yr ? ' · ' + seasonLabel(f.pbp.yr) : '')) : d ? `${seasonLabel(d.yr)}${lab && !/^season$/i.test(lab) ? ' · ' + lab : ''}`.toUpperCase() : '';
+    const nbaTag = [f.nbaSeason, f.nbaUnit && 'PER ' + f.nbaUnit].filter(Boolean).join(' · ').toUpperCase();
+    const tag = nba ? nbaTag : splits ? ('PLAY-BY-PLAY' + (f.pbp && f.pbp.yr ? ' · ' + seasonLabel(f.pbp.yr) : '')) : d ? `${seasonLabel(d.yr)}${lab && !/^season$/i.test(lab) ? ' · ' + lab : ''}`.toUpperCase() : '';
     setFont(ctx, 500, 22, FONT.body, false, 0.4); ctx.fillStyle = 'rgba(255,255,255,0.42)';
-    ctx.fillText('Data: barttorvik.com', X + PAD, top + ch - 30);
+    ctx.fillText(nba ? 'Data: databallr.com' : 'Data: barttorvik.com', X + PAD, top + ch - 30);
     if (tag) { setFont(ctx, 600, 22, FONT.body, false, 1.2); ctx.fillStyle = MUTE; ctx.textAlign = 'right'; ctx.fillText(fit(ctx, tag, IW * 0.6), X + CW - PAD, top + ch - 30); ctx.textAlign = 'left'; }
     ctx.restore();
   }
@@ -1104,7 +1153,7 @@
     if (g.tpl === 'thumb') await thumb(ctx, L, { ...g, f }, LH, photo, wordmark);
     else if (g.tpl === 'cover') await cover(ctx, L, { ...g, f }, H, 0, 0, photo, wordmark);
     else if (g.tpl === 'screenshot') await screenshot(ctx, L, { ...g, f }, H, wordmark, shotImg);
-    else if (g.tpl === 'bart') await bart(ctx, L, { ...g, f }, H, wordmark, f.logo && f.team ? await loadImg(logoSrc('ncaa', f.team)) : null);
+    else if (g.tpl === 'bart') await bart(ctx, L, { ...g, f }, H, wordmark, f.logo && f.team ? await loadImg(logoSrc(f.src === 'nba' ? 'nba' : 'ncaa', f.team)) : null);
     else if (g.tpl === 'post') await post(ctx, L, { ...g, f }, H, wordmark, avatarImg, mediaImg);
     else {
       const top = brandBlock(ctx, L, { ...g, f }, wordmark);
@@ -1121,5 +1170,5 @@
     return canvas;
   }
 
-  root.GraphicsDraw = { draw, SAFE, TSAFE, LOOKS, SIZES, SWATCHES, FRAMES, NBA_TEAMS, nbaTeam, logoSrc, prettyDate, W };
+  root.GraphicsDraw = { NBA_STATS, draw, SAFE, TSAFE, LOOKS, SIZES, SWATCHES, FRAMES, NBA_TEAMS, nbaTeam, logoSrc, prettyDate, W };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -55,7 +55,7 @@ const ROOT = path.join(RP, '..');
   body().querySelector('[data-set="tpl"][data-v="cover"]').click();
   G.newGraphic('nba', 'cover');
   ok(G.cur.size === '3x4' && (G.newGraphic('nba', 'thumb'), G.cur.size === '3x4') && (G.newGraphic('nba', 'statline'), G.cur.size === '4x5'), 'new graphics start at 3:4 for thumbnails and 4:5 for the rest');
-  for (const [tpl, size, scale, h] of [['thumb', '3x4', 1, 1440], ['thumb', '9x16', 1, 1920], ['thumb', '3x4', 2, 2880], ['cover', '3x4', 1, 1440], ['cover', '4x5', 1, 1350], ['overlay', '3x4', 1, 1920], ['statline', '3x4', 1, 1440], ['screenshot', '4x5', 1, 1350], ['screenshot', '3x4', 1, 1440], ['post', '3x4', 1, 1440], ['bart', '3x4', 1, 1440], ['bart', '4x5', 1, 1350], ['bart', '1x1', 1, 1080], ['bart', '16x9', 1, 608], ['bart', '3x2', 1, 720], ['post', '9x16', 1, 1920], ['screenshot', '9x16', 1, 1920]]) {
+  for (const [tpl, size, scale, h] of [['thumb', '3x4', 1, 1440], ['thumb', '9x16', 1, 1920], ['thumb', '3x4', 2, 2880], ['cover', '3x4', 1, 1440], ['cover', '4x5', 1, 1350], ['overlay', '3x4', 1, 1920], ['statline', '3x4', 1, 1440], ['screenshot', '4x5', 1, 1350], ['screenshot', '3x4', 1, 1440], ['post', '3x4', 1, 1440], ['bart', '3x4', 1, 1440], ['bart', '4x5', 1, 1350], ['bart', '1x1', 1, 1080], ['bart', '16x9', 1, 608], ['bart', '4x5', 1, 1350], ['bart', '3x2', 1, 720], ['post', '9x16', 1, 1920], ['screenshot', '9x16', 1, 1920]]) {
     G.newGraphic('nba', tpl);
     const c = w.document.createElement('canvas'), g = JSON.parse(JSON.stringify(G.cur));
     g.size = size;
@@ -84,6 +84,15 @@ const ROOT = path.join(RP, '..');
   const PB = G.parseBart(BT + '\nPlay-by-Play Shot Splits\nDUNKS\tAT THE RIM\n1-1\t100.0%\t15-19\t78.9%\t24.7%\t33.3%\t2-2\t100.0%\t2.6%\t50.0%\t28-56\t50.0%\t72.7%\t96.4%\n9-10\t110.0%\t13.0%\t55.6%\t36-67\t71.6%\t87.0%\t77.8%\t12-17\t91.2%\t22.1%\t66.7%\t12-16\t90.6%\t20.8%\t41.7%\t0-0\t0.0%\t0.0%\t0.0%\n');
   ok(PB.pbp && PB.pbp.types.rim.pct === '78.9%' && PB.pbp.types.three.ast === '96.4%' && PB.pbp.sits.half.efg === '71.6%' && PB.pbp.sits.clutch.tot === '0-0', 'the play-by-play shot splits are read from the page');
   ok(!b1.pbp, 'a page without those tables has none');
+  const NB = G.parseNba(fs.readFileSync(path.join(__dirname, 'nba-sample.txt'), 'utf8'));
+  ok(NB && NB.name === 'Victor Wembanyama' && NB.season === '2026-27' && NB.unit === '75', 'the NBA dashboard paste gives the name, season and per-75 basis');
+  ok(NB.v['DPM'].v === '+6.8' && NB.v['DPM'].p === 100 && NB.v['O-DPM'].v === '+4.3' && NB.v['D-DPM'].p === 99 && NB.v['RAPM'].v === '+9.9', 'DPM and RAPM come with their signs and percentiles');
+  ok(NB.v['RTS%'].v === '+4.4%' && NB.v['RTS%'].p === 55 && NB.v['3PR'].v === '.30' && NB.v['3P%'].v === '32.3%' && NB.v['DFGA'].v === '26' && NB.v['DFGA'].p === 93, 'percent signs and plain whole numbers are read right');
+  ok(NB.v['OTS'].v === '+2.4' && NB.v['OTS'].p === 96 && NB.v['DREB'].v === '+1.8' && NB.v['DIFF'].v === '-12.5%' && NB.v['RIMDIFF'].v === '-19.9%', 'the offense tab adds a percentile to oTS, the other factors have none, and the two DIFFs stay apart');
+  ok(NB.play.length === 4 && NB.play[0].k === 'CREATION' && NB.play[0].freq === '27%' && NB.play[0].rts === '-1.0%' && NB.play[3].k === 'FINISHING' && NB.play[3].rts === '+6.0%', 'playtypes keep frequency and rTS%');
+  ok(NB.v['BLK'].v === '5.7' && NB.v['BLK/75'].v === '4.3' && NB.v['DEFL/75'].v === '3.3' && NB.v['NET RTG ON-OFF'].v === '+30.5' && NB.v['RDRTG ONCOURT'].v === '+13.2' && NB.v['GRENADES FREQ'].v === '7.5%', 'numbers that appear on two tabs stay separate, and on/off is read');
+  ok(NB.v['FT%'].v === '79.3%' && NB.v['RIM'].v === '10.1' && NB.v['OREB%'].v === '8.9%' && NB.v['ZTS%'].v === '+3.5%', 'shot-location and offense-tab numbers are read');
+  ok(G.parseNba('hello world') === null, 'junk is not an NBA paste');
   ok(G.parseBart('hello') === null && G.parseBart('') === null, 'text with no Torvik table fills nothing');
   G.newGraphic('ncaa', 'bart'); G.render();
   ok(body().querySelector('[data-bart]') && body().querySelector('[data-act="read-bart"]') && G.cur.size === '3x4', 'the Torvik template has a paste box');
@@ -122,6 +131,20 @@ const ROOT = path.join(RP, '..');
   ok(G.cur.size !== '16x9' && ![...body().querySelectorAll('[data-set-select="size"] option')].some(o => o.value === '16x9'), 'landscape does not follow you to other templates');
   body().querySelector('[data-set="tpl"][data-v="bart"]').click();
   ok(G.cur.tpl === 'bart', 'back on the Torvik profile');
+  // The same card, for the NBA (DataBallr).
+  body().querySelector('[data-bart-src="nba"]').click();
+  ok(G.cur.f.src === 'nba' && body().querySelector('[data-nba]') && !body().querySelector('[data-bart]') && body().querySelector('[data-act="read-nba"]'), 'the NBA source has its own paste box');
+  body().querySelector('[data-nba]').value = fs.readFileSync(path.join(__dirname, 'nba-sample.txt'), 'utf8'); body().querySelector('[data-act="read-nba"]').click();
+  ok(G.cur.f.nbaV['DPM'].v === '+6.8' && G.cur.f.name === 'Victor Wembanyama' && G.cur.f.nbaSeason === '2026-27' && G.cur.f.nbaPlay.length === 4, 'reading the dashboard fills the NBA numbers and the name');
+  ok(body().querySelector('[data-bart-head="0"] option[value="DPM"]') && body().querySelector('[data-bart-head="0"] option[value="O-DPM"]') && body().querySelector('[data-k="bars"]'), 'the big numbers offer DPM and RAPM, and percentile bars are an option');
+  body().querySelector('[data-bart-head="3"]').value = ''; body().querySelector('[data-bart-head="3"]').dispatchEvent(new w.Event('change', { bubbles: true }));
+  ok(G.cur.f.nbaHead === 'DPM,O-DPM,D-DPM,', 'an NBA big number can be left out');
+  body().querySelector('[data-bart-mode="splits"]').click();
+  ok([...body().querySelectorAll('[data-bart-nsplit]')].map(b => b.dataset.bartNsplit).join() === 'play,six,onoff,all', 'the NBA splits card offers playtypes, six-factor and on/off');
+  body().querySelector('[data-bart-mode="profile"]').click();
+  body().querySelector('[data-bart-src="torvik"]').click();
+  ok(G.cur.f.src === 'torvik' && body().querySelector('[data-bart]'), 'back to the college numbers');
+  G.cur.f.name = 'Jeremy Fears Jr.';
   body().querySelector('[data-bart]').value = 'junk'; body().querySelector('[data-act="read-bart"]').click();
   ok(/Could not find/.test(G.cur.f.msg) && G.cur.f.name === 'Jeremy Fears Jr.', 'junk leaves the card alone');
   // X posts: a link fills the card.
