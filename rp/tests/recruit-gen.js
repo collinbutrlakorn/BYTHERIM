@@ -50,15 +50,31 @@ const empty = y => G.augment([], { keys: 'camel', classes: [String(y)] }).filter
 const genTop = Math.max(...[2050, 2051, 2052, 2053, 2054, 2055].flatMap(y => empty(y).map(r => Number(r.rating))));
 ok(genTop === 95, `no generated player is rated above 95, even in the strongest classes (${genTop})`);
 ok(G.projectionFor(99) === 'Generational talent' && /All-NBA/.test(G.projectionFor(97)) && /All-Star/.test(G.projectionFor(96)), 'ratings read as projections');
-// Prep schools and academies at the top of the class.
-let top5 = 0, top5Prep = 0, back = 0, backPrep = 0;
-for (let y = 2050; y < 2080; y++) {
-  G.augment([], { classes: [String(y)] }).filter(r => r.rank).forEach(r => {
-    if (+r.rank <= 5) { top5++; if (G.ACADEMIES.includes(r.hs)) top5Prep++; }
-    if (+r.rank > 150) { back++; if (G.ACADEMIES.includes(r.hs)) backPrep++; }
-  });
-}
-ok(top5Prep / top5 >= 0.88 && backPrep / back < 0.45, `top-5 prospects are almost all at prep schools or academies (${Math.round(100 * top5Prep / top5)}%), the back of the class mostly isn't (${Math.round(100 * backPrep / back)}%)`);
+// About half the top 100 is at a prep school, 50-65% of the top 25.
+const classes = G.augment([], { classes: ['2030', '2031', '2032', '2033', '2034', '2035'] });
+['2030', '2031', '2032', '2033', '2034', '2035'].forEach(y => {
+  const top = classes.filter(r => r.classYear === y && r.rank && +r.rank <= 100);
+  const share = list => Math.round(100 * list.filter(r => G.isPrep(r.hs)).length / list.length);
+  const counts = {};
+  top.filter(r => G.isPrep(r.hs)).forEach(r => { counts[r.hs] = (counts[r.hs] || 0) + 1; });
+  const t25 = share(top.filter(r => +r.rank <= 25)), t100 = share(top), most = Math.max(...Object.values(counts));
+  ok(t100 >= 45 && t100 <= 55 && t25 >= 50 && t25 <= 65 && most <= 5, `${y}: ${t100}% of the top 100 and ${t25}% of the top 25 at prep schools, at most ${most} from one`);
+});
+const away = classes.filter(r => G.isPrep(r.hs) && !r.country && r.state !== 'INT').filter(r => !G.findSchool(r.hs, r.state).towns.includes(r.hometown));
+ok(away.length === 0, 'a prep player\'s hometown is his school\'s city or one nearby');
+
+// A sheet player's hometown follows his school.
+const placed = build(sheet(4).map((r, i) => Object.assign(r, [
+  { hs: 'Duncanville', hometown: 'Seattle, WA' },
+  { hs: 'Simeon', hometown: 'Chicago, IL' },
+  { hs: 'Montverde Academy', hometown: 'Dakar, Senegal' },
+  { hs: '', hometown: '' }
+][i]))).filter(r => !r.generated);
+const by = n => placed.find(r => r.name === `Sheet Player ${n}`);
+ok(G.findSchool('Duncanville').towns.includes(by(1).hometown) && by(1).state === 'TX', `a Duncanville player is from there or nearby (${by(1).hometown})`);
+ok(by(2).hometown === 'Chicago, IL', 'a hometown already near the school stays');
+ok(by(3).hometown === 'Dakar, Senegal', 'a player from abroad keeps his hometown');
+ok(!!by(4).hs, `a ranked sheet player with no school is given one (${by(4).hs})`);
 // Internationals: a few in American high schools, ranked; others overseas.
 ok(overseasRows.length >= 8 && overseasRows.every(r => r.rank === '' && r.country && r.intl_team && r.hs), 'overseas prospects are on the radar, unranked, with their club');
 ok(overseasRows.some(r => r.committedSchool) && overseasRows.some(r => !r.committedSchool && r.proClub), 'some overseas prospects commit to college, others stay pro');

@@ -100,19 +100,311 @@
   // 4-star, 70+ a 3-star. Below 70 a player is unranked.
   const starsFor = rating => { const r = Math.round(Number(rating)); return r >= 90 ? 5 : r >= 80 ? 4 : r >= 70 ? 3 : 0; };
 
-  // Where he plays his senior year. The best prospects are at national
-  // prep schools and academies; public high schools only become common
-  // further down the list.
-  const ACADEMIES = ['IMG Academy', 'Montverde Academy', 'Oak Hill Academy', 'Sierra Canyon', 'Prolific Prep', 'La Lumiere',
+  // ---------- schools ----------
+  // Every real school the sheet or the generator uses, with its city first
+  // and then the towns around it. A US player's hometown is always his
+  // school's city or one nearby.
+  // [name, circuit, towns, other spellings]
+  // Circuits: E = EYBL Scholastic, O = Overtime Elite, G = Grind Session,
+  // N = NEPSAC, X = another national prep programme, '' = a local school.
+  const SCHOOL_ROWS = [
+    // EYBL Scholastic (2026-27)
+    ['AZ Compass', 'E', 'Chandler, AZ;Phoenix, AZ;Mesa, AZ;Gilbert, AZ', 'AZ Compass Prep|Arizona Compass Prep|Compass Prep'],
+    ['CIA Bella Vista', 'E', 'Phoenix, AZ;Scottsdale, AZ;Glendale, AZ', 'Bella Vista Prep|Bella Vista'],
+    ['Dream City Christian', 'E', 'Glendale, AZ;Phoenix, AZ;Peoria, AZ', 'Dream City'],
+    ['Faith Family Academy', 'E', 'Dallas, TX;Oak Cliff, TX;DeSoto, TX', 'Faith Family'],
+    ['Iowa United Prep', 'E', 'Des Moines, IA;West Des Moines, IA;Ankeny, IA', 'Iowa United'],
+    ['La Lumiere', 'E', 'La Porte, IN;Michigan City, IN;South Bend, IN', ''],
+    ['Long Island Lutheran', 'E', 'Brookville, NY;Long Island, NY;Hempstead, NY;Queens, NY', 'LUHI|LuHi (Long Island Lutheran)'],
+    ["Master's Academy", 'E', 'Stow, MA;Hudson, MA;Marlborough, MA;Worcester, MA', "Master's Academy International|Masters Academy"],
+    ['Monarch Academy', 'E', 'Wichita, KS;Derby, KS;Andover, KS', ''],
+    ['Montverde Academy', 'E', 'Montverde, FL;Clermont, FL;Winter Garden, FL;Orlando, FL', 'Montverde'],
+    ['Oak Hill Academy', 'E', 'Mouth of Wilson, VA;Galax, VA;Marion, VA;Abingdon, VA', 'Oak Hill'],
+    ['Tennessee Collegiate Academy', 'E', 'Memphis, TN;Germantown, TN;Collierville, TN', ''],
+    ['The St. James', 'E', 'Springfield, VA;Alexandria, VA;Fairfax, VA;Burke, VA', 'The St. James Academy|St. James'],
+    ['Veritas Academy', 'E', 'Santa Fe Springs, CA;Whittier, CA;Norwalk, CA', 'Veritas'],
+    ['Wasatch Academy', 'E', 'Mt. Pleasant, UT;Ephraim, UT;Spanish Fork, UT', 'Wasatch'],
+    // Overtime Elite (2026-27)
+    ['Dynamic Prep', 'O', 'Irving, TX;Dallas, TX;Grand Prairie, TX', ''],
+    ['Calvary Christian', 'O', 'Fort Lauderdale, FL;Pompano Beach, FL;Plantation, FL', ''],
+    ['Southeastern Prep', 'O', 'Altamonte Springs, FL;Orlando, FL;Sanford, FL', ''],
+    ['Columbus', 'O', 'Miami, FL;Hialeah, FL;Kendall, FL;Homestead, FL', 'Christopher Columbus'],
+    ['Woodstock Academy', 'O', 'Woodstock, CT;Putnam, CT;Pomfret, CT', ''],
+    ['Coronado', 'O', 'Henderson, NV;Las Vegas, NV;Boulder City, NV', ''],
+    ['Moravian Prep', 'O', 'Hudson, NC;Hickory, NC;Lenoir, NC', ''],
+    ['Overtime Elite', 'O', 'Atlanta, GA;Marietta, GA;Decatur, GA', 'OTE'],
+    // The Grind Session
+    ['Prolific Prep', 'G', 'Fort Lauderdale, FL;Davie, FL;Plantation, FL;Hollywood, FL', ''],
+    ['Utah Prep', 'G', 'Hurricane, UT;St. George, UT;Washington, UT', ''],
+    ['DME Academy', 'G', 'Daytona Beach, FL;Port Orange, FL;Ormond Beach, FL', ''],
+    ['Link Academy', 'G', 'Branson, MO;Springfield, MO;Nixa, MO', 'Link'],
+    ['Combine Academy', 'G', 'Lincolnton, NC;Charlotte, NC;Gastonia, NC', ''],
+    ['Mt. Zion Prep', 'G', 'Baltimore, MD;Lanham, MD;Bowie, MD', 'Mt Zion Prep'],
+    ['Western Reserve Academy', 'G', 'Hudson, OH;Akron, OH;Stow, OH', ''],
+    ['Winston-Salem Christian', 'G', 'Winston-Salem, NC;Greensboro, NC;Kernersville, NC', 'Winston Salem Christian'],
+    ['Hamilton Heights', 'G', 'Chattanooga, TN;Hixson, TN;Cleveland, TN', ''],
+    ['Clinton Grace Christian', 'G', 'Upper Marlboro, MD;Clinton, MD;Waldorf, MD', 'Grace Christian'],
+    ['Huntington Prep', 'G', 'Huntington, WV;Charleston, WV;Ashland, KY', ''],
+    ['Southern California Academy', 'G', 'Castaic, CA;Santa Clarita, CA;Los Angeles, CA', 'SoCal Academy'],
+    // NEPSAC
+    ['Brewster Academy', 'N', 'Wolfeboro, NH;Rochester, NH;Laconia, NH', 'Brewster'],
+    ['Vermont Academy', 'N', 'Saxtons River, VT;Bellows Falls, VT;Brattleboro, VT', ''],
+    ['St. Thomas More', 'N', 'Oakdale, CT;Norwich, CT;New London, CT', ''],
+    ['New Hampton School', 'N', 'New Hampton, NH;Plymouth, NH;Meredith, NH', 'New Hampton'],
+    ['Newman School', 'N', 'Boston, MA;Cambridge, MA;Brookline, MA', 'Newman'],
+    ['Cushing Academy', 'N', 'Ashburnham, MA;Fitchburg, MA;Gardner, MA', 'Cushing'],
+    ['South Kent School', 'N', 'South Kent, CT;New Milford, CT;Danbury, CT', 'South Kent'],
+    ['Bridgton Academy', 'N', 'North Bridgton, ME;Bridgton, ME;Portland, ME', ''],
+    ['Worcester Academy', 'N', 'Worcester, MA;Shrewsbury, MA;Auburn, MA', ''],
+    // Other national programmes
+    ['IMG Academy', 'X', 'Bradenton, FL;Sarasota, FL;Palmetto, FL', 'IMG'],
+    ['Sierra Canyon', 'X', 'Chatsworth, CA;Northridge, CA;Calabasas, CA;Los Angeles, CA', ''],
+    ['Sunrise Christian', 'X', 'Bel Aire, KS;Wichita, KS;Andover, KS', 'Sunrise Christian Academy'],
+    ['Spire Academy', 'X', 'Geneva, OH;Ashtabula, OH;Mentor, OH', 'Spire'],
+    ['Hillcrest Prep', 'X', 'Phoenix, AZ;Tempe, AZ;Scottsdale, AZ', ''],
+    ['DeMatha Catholic', '', 'Hyattsville, MD;Washington, DC;Silver Spring, MD;Bowie, MD', 'DeMatha'],
+    ['Paul VI', '', 'Chantilly, VA;Fairfax, VA;Centreville, VA;Manassas, VA', ''],
+    // Local schools
+    ["St. John's College High School", '', 'Washington, DC;Silver Spring, MD;Chevy Chase, MD', ''],
+    ['Gonzaga College HS', '', 'Washington, DC;Bethesda, MD;Silver Spring, MD', 'Gonzaga Prep'],
+    ['St. Frances Academy', '', 'Baltimore, MD;Towson, MD', ''],
+    ['Dunbar', '', 'Baltimore, MD', ''],
+    ['Parkville', '', 'Parkville, MD;Baltimore, MD', ''],
+    ['Duncanville', '', 'Duncanville, TX;Dallas, TX;DeSoto, TX;Cedar Hill, TX', ''],
+    ['DeSoto', '', 'DeSoto, TX;Dallas, TX;Lancaster, TX', ''],
+    ['Kimball', '', 'Dallas, TX', ''],
+    ['Highland Park', '', 'Dallas, TX;University Park, TX', ''],
+    ['Plano', '', 'Plano, TX;Richardson, TX', ''],
+    ['Allen', '', 'Allen, TX;Plano, TX;McKinney, TX', 'Allen High School'],
+    ['Lubbock', '', 'Lubbock, TX', ''],
+    ['Waco', '', 'Waco, TX', ''],
+    ['Katy', '', 'Katy, TX;Houston, TX', ''],
+    ['North Shore', '', 'Houston, TX;Galena Park, TX', ''],
+    ['Houston Christian', '', 'Houston, TX;Spring, TX', ''],
+    ['St. Thomas', '', 'Houston, TX;Bellaire, TX', 'St Thomas'],
+    ['San Antonio Christian', '', 'San Antonio, TX', ''],
+    ['Westlake', '', 'Austin, TX;West Lake Hills, TX', ''],
+    ['Simeon', '', 'Chicago, IL', ''],
+    ['Whitney Young', '', 'Chicago, IL', ''],
+    ['Kenwood', '', 'Chicago, IL', ''],
+    ['Joliet', '', 'Joliet, IL;Plainfield, IL', ''],
+    ['Centralia', '', 'Centralia, IL;Mt. Vernon, IL', ''],
+    ['McEachern', '', 'Powder Springs, GA;Marietta, GA;Mableton, GA;Austell, GA', ''],
+    ['Wheeler', '', 'Marietta, GA;Atlanta, GA;Smyrna, GA', ''],
+    ['Grayson', '', 'Loganville, GA;Lawrenceville, GA;Snellville, GA', ''],
+    ['Pebblebrook', '', 'Mableton, GA;Atlanta, GA;Austell, GA', ''],
+    ['Newton', '', 'Covington, GA;Conyers, GA', ''],
+    ['Pace Academy', '', 'Atlanta, GA;Sandy Springs, GA', ''],
+    ['Campbell', '', 'Fairburn, GA;Union City, GA;Atlanta, GA', ''],
+    ['Westside', '', 'Augusta, GA', ''],
+    ['Carver', '', 'Columbus, GA', ''],
+    ['Howard', '', 'Macon, GA', ''],
+    ['Savannah Early College', '', 'Savannah, GA;Pooler, GA', ''],
+    ['Greenforest', '', 'Decatur, GA;Atlanta, GA', ''],
+    ['Milton', '', 'Milton, GA;Alpharetta, GA;Roswell, GA', ''],
+    ['Milton Academy', '', 'Milton, MA;Boston, MA;Quincy, MA', ''],
+    ['Mater Dei', '', 'Santa Ana, CA;Orange, CA;Irvine, CA;Anaheim, CA', ''],
+    ['St. John Bosco', '', 'Bellflower, CA;Lakewood, CA;Long Beach, CA', ''],
+    ['Harvard-Westlake', '', 'Studio City, CA;Los Angeles, CA;Sherman Oaks, CA', ''],
+    ['Notre Dame', '', 'Sherman Oaks, CA;Los Angeles, CA;Van Nuys, CA', ''],
+    ['Birmingham', '', 'Van Nuys, CA;Los Angeles, CA', ''],
+    ['Centennial', '', 'Corona, CA;Riverside, CA;Eastvale, CA', ''],
+    ['Compton', '', 'Compton, CA;Los Angeles, CA', ''],
+    ['Long Beach Poly', '', 'Long Beach, CA', ''],
+    ["Bishop O'Dowd", '', 'Oakland, CA;Berkeley, CA', ''],
+    ['Archbishop Mitty', '', 'San Jose, CA;Santa Clara, CA', ''],
+    ['Oak Grove', '', 'San Jose, CA', ''],
+    ['Torrey Pines', '', 'San Diego, CA;Del Mar, CA;Encinitas, CA', 'Torret Pines'],
+    ['San Marcos', '', 'San Marcos, CA;Vista, CA;Escondido, CA', ''],
+    ["St. Joseph's", '', 'San Marcos, CA;San Diego, CA', ''],
+    ['El Camino', '', 'Oceanside, CA;Vista, CA', ''],
+    ['Bishop Gorman', '', 'Las Vegas, NV;Henderson, NV;North Las Vegas, NV', ''],
+    ['Findlay Prep', '', 'Henderson, NV;Las Vegas, NV', ''],
+    ['Canyon International', '', 'Las Vegas, NV', ''],
+    ['Rainier Beach', '', 'Seattle, WA;Renton, WA', ''],
+    ['Garfield', '', 'Seattle, WA', ''],
+    ["O'Dea", '', 'Seattle, WA', ''],
+    ['Ballard', '', 'Seattle, WA', ''],
+    ['West Seattle', '', 'Seattle, WA', ''],
+    ['Central Valley', '', 'Spokane Valley, WA;Spokane, WA;Liberty Lake, WA', ''],
+    ['Spokane', '', 'Spokane, WA', ''],
+    ['Oak Ridge', '', 'Orlando, FL;Kissimmee, FL', ''],
+    ['West Oaks Academy', 'G', 'Orlando, FL;Ocoee, FL;Winter Garden, FL', ''],
+    ['The Rock', 'X', 'Gainesville, FL;Ocala, FL', ''],
+    ['The Bolles School', '', 'Jacksonville, FL;Orange Park, FL', 'The Bolles'],
+    ['St. Thomas Aquinas', '', 'Fort Lauderdale, FL;Sunrise, FL;Plantation, FL', 'St Thomas Aquinas'],
+    ['Pro Prep Florida', 'X', 'Orlando, FL;Kissimmee, FL', ''],
+    ['Roman Catholic', '', 'Philadelphia, PA', ''],
+    ['Archbishop Ryan', '', 'Philadelphia, PA;Bensalem, PA', ''],
+    ['Imhotep Charter', '', 'Philadelphia, PA', ''],
+    ['St. Joseph', '', 'Philadelphia, PA;Conshohocken, PA', ''],
+    ['Westtown School', '', 'West Chester, PA;Philadelphia, PA;Chester, PA', 'Westtown'],
+    ['Camden', '', 'Camden, NJ;Pennsauken, NJ;Cherry Hill, NJ', ''],
+    ['Roselle Catholic', '', 'Roselle, NJ;Elizabeth, NJ;Newark, NJ;Linden, NJ', ''],
+    ['Don Bosco', '', 'Ramsey, NJ;Paterson, NJ', ''],
+    ['Archbishop Stepinac', '', 'White Plains, NY;Yonkers, NY;Mount Vernon, NY', ''],
+    ['Lincoln', '', 'Brooklyn, NY', ''],
+    ['Christ the King', '', 'Queens, NY;Brooklyn, NY', ''],
+    ['Cardinal Hayes', '', 'Bronx, NY;Harlem, NY', ''],
+    ['St. Raymond', '', 'Bronx, NY', ''],
+    ['Albany', '', 'Albany, NY;Troy, NY;Schenectady, NY', ''],
+    ['La Salle Academy', '', 'Providence, RI;Cranston, RI', ''],
+    ['Providence Day', '', 'Charlotte, NC;Matthews, NC', ''],
+    ['North Mecklenburg', '', 'Huntersville, NC;Charlotte, NC;Cornelius, NC', ''],
+    ['Independence', '', 'Charlotte, NC;Mint Hill, NC', ''],
+    ['Hickory Ridge', '', 'Harrisburg, NC;Concord, NC;Charlotte, NC', ''],
+    ['Lake Norman Christian', '', 'Huntersville, NC;Mooresville, NC;Cornelius, NC', ''],
+    ['Cardinal Gibbons', '', 'Raleigh, NC;Cary, NC', ''],
+    ['Word of God', '', 'Raleigh, NC;Durham, NC;Garner, NC', 'Word of God Christian'],
+    ['Greensboro Day', '', 'Greensboro, NC;High Point, NC', ''],
+    ['Legacy Early College', 'X', 'Greenville, SC;Mauldin, SC;Spartanburg, SC', 'Legacy Early'],
+    ['Lexington', '', 'Lexington, SC;Columbia, SC', ''],
+    ['Dorman', '', 'Spartanburg, SC;Roebuck, SC', ''],
+    ['Mountain Brook', '', 'Mountain Brook, AL;Birmingham, AL;Vestavia Hills, AL', ''],
+    ['Baton Rouge High', '', 'Baton Rouge, LA', ''],
+    ['Jackson Prep', '', 'Flowood, MS;Jackson, MS;Brandon, MS', ''],
+    ['Richland', '', 'Richland, MS;Jackson, MS;Pearl, MS', ''],
+    ['Memphis East', '', 'Memphis, TN', ''],
+    ['Briarcrest Christian', 'G', 'Eads, TN;Memphis, TN;Collierville, TN', ''],
+    ['Brentwood Academy', '', 'Brentwood, TN;Nashville, TN;Franklin, TN', ''],
+    ['Trinity', '', 'Louisville, KY;St. Matthews, KY', ''],
+    ["St. Christopher's", '', 'Richmond, VA;Henrico, VA', ''],
+    ['North Little Rock', '', 'North Little Rock, AR;Little Rock, AR', ''],
+    ['Bryant', '', 'Bryant, AR;Benton, AR;Little Rock, AR', ''],
+    ['Millard North', '', 'Omaha, NE', ''],
+    ['Omaha Central', '', 'Omaha, NE', ''],
+    ['Omaha North', '', 'Omaha, NE', ''],
+    ['Omaha', '', 'Omaha, NE;Bellevue, NE', ''],
+    ['Concordia', '', 'Omaha, NE', ''],
+    ['Bellevue West', '', 'Bellevue, NE;Omaha, NE;Papillion, NE', ''],
+    ['Des Moines', '', 'Des Moines, IA;West Des Moines, IA', ''],
+    ['Ames', '', 'Ames, IA;Ankeny, IA', ''],
+    ['Cedar Falls', '', 'Cedar Falls, IA;Waterloo, IA', ''],
+    ['Eastland', '', 'Groveport, OH;Columbus, OH;Reynoldsburg, OH', ''],
+    ['St. Vincent-St. Mary', '', 'Akron, OH;Canton, OH;Barberton, OH', ''],
+    ['St. Edward', '', 'Lakewood, OH;Cleveland, OH', ''],
+    ['St. Ignatius', '', 'Cleveland, OH;Lakewood, OH', ''],
+    ['Shaker Heights', '', 'Shaker Heights, OH;Cleveland, OH', ''],
+    ['Archbishop Moeller', '', 'Cincinnati, OH;Loveland, OH;Mason, OH', 'Moeller'],
+    ['St. Xavier', '', 'Cincinnati, OH', ''],
+    ['Sycamore', '', 'Cincinnati, OH;Blue Ash, OH', ''],
+    ['Centerville', '', 'Centerville, OH;Dayton, OH;Kettering, OH', ''],
+    ['Cathedral', '', 'Indianapolis, IN;Lawrence, IN', ''],
+    ['Lawrence North', '', 'Indianapolis, IN;Lawrence, IN;Fishers, IN', ''],
+    ['Siam Prep', '', 'Indianapolis, IN', ''],
+    ['Carmel', '', 'Carmel, IN;Indianapolis, IN;Westfield, IN', ''],
+    ['Kokomo', '', 'Kokomo, IN', ''],
+    ['South Bend', '', 'South Bend, IN;Mishawaka, IN', ''],
+    ['New Albany', '', 'New Albany, IN;Jeffersonville, IN', ''],
+    ['Detroit Renaissance', '', 'Detroit, MI', ''],
+    ["St. Mary's Prep", '', 'Orchard Lake, MI;Detroit, MI;Pontiac, MI', ''],
+    ['Ypsilanti', '', 'Ypsilanti, MI;Ann Arbor, MI', ''],
+    ['Wayne Memorial', '', 'Wayne, MI;Westland, MI;Detroit, MI', ''],
+    ['Grand Rapids Christian', '', 'Grand Rapids, MI;Kentwood, MI', ''],
+    ['Wisconsin Lutheran', '', 'Milwaukee, WI;Wauwatosa, WI', ''],
+    ['Nicolet', '', 'Glendale, WI;Milwaukee, WI', ''],
+    ['Hopkins', '', 'Minnetonka, MN;Minneapolis, MN;Hopkins, MN', ''],
+    ['Minnehaha Academy', '', 'Minneapolis, MN;St. Paul, MN', ''],
+    ['Apple Valley', '', 'Apple Valley, MN;Burnsville, MN;Eagan, MN', ''],
+    ['Sioux Falls Christian', '', 'Sioux Falls, SD', ''],
+    ['Chaminade', '', 'St. Louis, MO;Creve Coeur, MO', ''],
+    ['Vashon', '', 'St. Louis, MO', ''],
+    ['Marionville', '', 'Marionville, MO;Springfield, MO', ''],
+    ['Norman North', '', 'Norman, OK;Oklahoma City, OK', ''],
+    ['Oklahoma Christian', '', 'Edmond, OK;Oklahoma City, OK', ''],
+    ['Tuttle', '', 'Tuttle, OK;Oklahoma City, OK', ''],
+    ['Bozeman', '', 'Bozeman, MT;Belgrade, MT', ''],
+    ['Billings', '', 'Billings, MT', ''],
+    ['Central', '', 'Phoenix, AZ', ''],
+    ['Central', '', 'Salt Lake City, UT', ''],
+    ['Perry', '', 'Gilbert, AZ;Chandler, AZ', ''],
+    ['Cactus Canyon', '', 'Phoenix, AZ;Mesa, AZ', ''],
+    ['Orem', '', 'Orem, UT;Provo, UT', ''],
+    ['Smoky Hill', '', 'Aurora, CO;Centennial, CO', ''],
+    ['Aurora', '', 'Aurora, CO;Denver, CO', ''],
+    ['Meridian', '', 'Meridian, ID;Boise, ID;Nampa, ID', ''],
+    ['Meridian', '', 'Meridian, MS', ''],
+    ['Jefferson', '', 'Portland, OR', ''],
+    ['Jefferson', '', 'Daly City, CA;San Francisco, CA', ''],
+    ['Grant', '', 'Portland, OR', ''],
+    ['West Linn', '', 'West Linn, OR;Portland, OR;Lake Oswego, OR', ''],
+    ['Tualatin', '', 'Tualatin, OR;Tigard, OR;Portland, OR', 'Tualitin'],
+    ['Crescent Valley', '', 'Corvallis, OR;Albany, OR', ''],
+    ['Palmer', '', 'Palmer, AK;Wasilla, AK', ''],
+    ['NW Prep', '', 'Anchorage, AK;Eagle River, AK', '']
+  ];
+  const schoolKey = n => String(n || '').toLowerCase().replace(/[.'’]/g, '').replace(/\s+(high school|hs)$/, '').replace(/\s+/g, ' ').trim();
+  const HS_BY_NAME = new Map();
+  const PREPS = SCHOOL_ROWS.map(([name, circuit, towns, other]) => {
+    const school = { name, circuit, towns: towns.split(';'), names: [name, ...(other ? other.split('|') : [])] };
+    school.names.forEach(n => { const k = schoolKey(n); if (!HS_BY_NAME.has(k)) HS_BY_NAME.set(k, []); HS_BY_NAME.get(k).push(school); });
+    return school;
+  }).filter(s => s.circuit);
+  const stateIn = town => (String(town || '').match(/,\s*([A-Za-z]{2})$/) || [])[1]?.toUpperCase() || '';
+  // Two schools can share a name; the state given picks between them.
+  function findSchool(name, state, hometown) {
+    const list = HS_BY_NAME.get(schoolKey(name));
+    if (!list) return null;
+    const st = [String(state || '').trim().toUpperCase(), stateIn(hometown)];
+    return list.find(s => stateIn(s.towns[0]) === st[0]) || list.find(s => stateIn(s.towns[0]) === st[1]) || list[0];
+  }
+  const isPrep = name => { const s = findSchool(name); return !!(s && s.circuit); };
+  const ACADEMIES = PREPS.flatMap(s => s.names);
+
+  // Where a US player at this school is from: the hometown he already has
+  // when it's in the school's area, otherwise the school's city or a town
+  // nearby (the same one every time for the same player). Returns null for
+  // a school that isn't listed and for players from abroad.
+  function hometownFor(schoolName, hometown, name, state) {
+    const school = findSchool(schoolName, state, hometown);
+    if (!school) return null;
+    const current = String(hometown || '').trim();
+    const city = t => String(t).split(',')[0].toLowerCase().replace(/[.']/g, '').trim();
+    const st = stateIn(current);
+    const local = school.towns.find(t => city(t) === city(current) && (!st || stateIn(t) === st));
+    if (local) return local;
+    // A hometown with no US state on it is somewhere abroad.
+    if (current && !/^n\/a$/i.test(current) && !US.has(st)) return null;
+    const rng = rngFor(`home|${String(name || '').toLowerCase()}|${school.name}`);
+    return rng() < 0.6 ? school.towns[0] : school.towns[1 + Math.floor(rng() * (school.towns.length - 1))] || school.towns[0];
+  }
+
+  // ---------- who goes to prep school ----------
+  const CIRCUIT_WEIGHT = { E: 3, O: 2.4, G: 1.6, N: 1, X: 0.7 };
+  const SCHOOL_CAP = 5;                     // top-100 players at one school
+  // A prep school for a generated prospect, skipping any that's full.
+  function prepFor(rng, counts, top100) {
+    const open = PREPS.filter(s => !top100 || (counts.get(s.name) || 0) < SCHOOL_CAP);
+    let r = rng() * open.reduce((n, s) => n + CIRCUIT_WEIGHT[s.circuit], 0);
+    for (const s of open) { r -= CIRCUIT_WEIGHT[s.circuit]; if (r <= 0) return s; }
+    return open[open.length - 1];
+  }
+  // Which of the open places in a class go to prep players, so that with
+  // the sheet's own players about half the top 100 (and 50-65% of the top
+  // 25) are at prep schools.
+  function prepPlaces(year, open, sheetAtPrep) {
+    const rng = rngFor(`${genOf(year)}|preps|${year}`);
+    const want25 = 13 + Math.floor(rng() * 4);        // 13-16 of 25
+    const want100 = 48 + Math.floor(rng() * 6);       // 48-53 of 100
+    const order = new Map(open.map(s => [s, rng()]));
+    const places = new Set();
+    const give = (slots, n) => slots.sort((a, b) => order.get(a) - order.get(b)).slice(0, Math.max(0, n)).forEach(s => places.add(s));
+    give(open.filter(s => s <= 25), want25 - sheetAtPrep.filter(s => s <= 25).length);
+    const already = sheetAtPrep.filter(s => s <= 100).length + places.size;
+    give(open.filter(s => s > 25 && s <= 100), want100 - already);
+    open.filter(s => s > 100).forEach(s => { if (order.get(s) < (s <= 175 ? 0.3 : 0.2)) places.add(s); });
+    return places;
+  }
+  // Everyone else is at a local school. A made-up name that lands on a
+  // national programme is swapped for a plain one, and "Prep"/"Academy"
+  // are dropped so it doesn't read as a prep school.
+  const NAMED_ACADEMIES = ['IMG Academy', 'Montverde Academy', 'Oak Hill Academy', 'Sierra Canyon', 'Prolific Prep', 'La Lumiere',
     'Link Academy', 'Brewster Academy', 'Sunrise Christian Academy', 'AZ Compass Prep', 'Wasatch Academy', 'Dream City Christian',
     'Southern California Academy', 'Perkiomen School', 'The Patrick School', 'Paul VI', 'DeMatha Catholic', 'Bishop Gorman',
     'Huntington Prep', 'Combine Academy', 'Hillcrest Prep', 'Putnam Science Academy', 'Notre Dame Prep', 'Wasatch Academy',
     'Legacy Early College', 'Grace Christian', 'Arizona Compass Prep', 'Overtime Elite', 'Word of God Christian', 'Napa Christian',
     'Bella Vista Prep', "St. Benedict's Prep", 'Gonzaga College HS', 'Findlay Prep', 'Brookwood Prep', 'Greensboro Day'];
-  function schoolFor(rng, slot, publicHs) {
-    const prep = slot <= 5 ? 0.95 : slot <= 25 ? 0.85 : slot <= 100 ? 0.68 : slot <= 175 ? 0.42 : 0.28;
-    return rng() < prep ? pick(ACADEMIES, rng) : publicHs;
-  }
+  const localSchoolName = hs => (NAMED_ACADEMIES.includes(hs) || isPrep(hs) ? 'Central High School' : hs).replace(/ (Prep|Academy)$/, ' High School');
 
   // ---------- international prospects ----------
   const COUNTRY = {
@@ -399,7 +691,7 @@
     // A public or local high school; national academies are handed out by
     // rank (schoolFor) once his place in the class is known.
     let hs = 'Central High';
-    for (let i = 0; i < 6; i++) { hs = root.RosterGen ? root.RosterGen.generateHighSchool(rng) : 'Central High'; if (!ACADEMIES.includes(hs)) break; }
+    for (let i = 0; i < 6; i++) { hs = root.RosterGen ? root.RosterGen.generateHighSchool(rng) : 'Central High'; if (!NAMED_ACADEMIES.includes(hs)) break; }
     return {
       rng, name: who.name, hometown: who.hometown, state: st, pos, hs, country,
       height: `${Math.floor(build.heightInches / 12)}'${build.heightInches % 12}"`, weight,
@@ -480,6 +772,38 @@
     ordered.forEach(r => { sheetAt[r.__slot] = num(get(r, 'rating')); });
     let j = 0, above = null;
     const aauCounts = {};
+    // Prep places: the open slots this class will fill, and how full each
+    // prep already is with the sheet's players.
+    const openSlots = [];
+    for (let slot = 1; slot <= SLOTS && openSlots.length < POOL; slot++) if (!taken.has(slot)) openSlots.push(slot);
+    const schoolCounts = new Map(), sheetAtPrep = [];
+    // Ranked sheet players with no school yet are given one here too.
+    const noSchool = ordered.filter(r => {
+      const st = String(get(r, 'state') || '').trim().toUpperCase();
+      return !String(get(r, 'hs') || '').trim() && String(get(r, 'name') || '').trim() && (!st || US.has(st));
+    });
+    ordered.forEach(r => {
+      const s = findSchool(get(r, 'hs'), get(r, 'state'), get(r, 'hometown'));
+      if (!s || !s.circuit) return;
+      sheetAtPrep.push(r.__slot);
+      if (r.__slot <= 100) schoolCounts.set(s.name, (schoolCounts.get(s.name) || 0) + 1);
+    });
+    const atPrep = prepPlaces(year, openSlots.concat(noSchool.map(r => r.__slot)), sheetAtPrep);
+    noSchool.forEach(r => {
+      const name = String(get(r, 'name')).trim();
+      const rng = rngFor(`${genOf(year)}|sheetschool|${year}|${name.toLowerCase()}`);
+      const current = String(get(r, 'hometown') || '').trim();
+      if (atPrep.has(r.__slot)) {
+        const prep = prepFor(rng, schoolCounts, r.__slot <= 100);
+        if (r.__slot <= 100) schoolCounts.set(prep.name, (schoolCounts.get(prep.name) || 0) + 1);
+        set(r, 'hs', prep.name);
+      } else if (root.RosterGen) {
+        set(r, 'hs', localSchoolName(root.RosterGen.generateHighSchool(rng)));
+        r.__madeUpSchool = true;
+        const who = current ? null : root.RosterGen.americanIdentity(null, rng);
+        if (who && US.has(stateIn(who.hometown))) { set(r, 'hometown', who.hometown); set(r, 'state', stateIn(who.hometown)); }
+      }
+    });
     for (let slot = 1; slot <= SLOTS && j < POOL; slot++) {
       if (taken.has(slot)) { if (sheetAt[slot] != null) above = sheetAt[slot]; continue; }
       // About one in forty is from overseas, playing his high-school ball
@@ -487,7 +811,18 @@
       const intl = rngFor(`${genOf(year)}|intl|${year}|${j}`)() < 0.02;
       const id = identity(`${year}|${j}`, year, allNames, intl);
       const rng = id.rng;
-      id.hs = schoolFor(rng, slot, id.hs);
+      // (These two draws keep the rest of his profile as it was.)
+      if (rng() < (slot <= 5 ? 0.95 : slot <= 25 ? 0.85 : slot <= 100 ? 0.68 : slot <= 175 ? 0.42 : 0.28)) rng();
+      let prep = null;
+      if (atPrep.has(slot)) {
+        prep = prepFor(rngFor(`${genOf(year)}|school|${year}|${j}`), schoolCounts, slot <= 100);
+        if (slot <= 100) schoolCounts.set(prep.name, (schoolCounts.get(prep.name) || 0) + 1);
+        id.hs = prep.name;
+      } else id.hs = localSchoolName(id.hs);
+      if (prep && !id.country) {
+        id.hometown = hometownFor(prep.name, '', id.name, stateIn(prep.towns[0])) || id.hometown;
+        id.state = stateIn(id.hometown);
+      }
       // An international here plays his high-school ball in the States: he
       // is from abroad (hometown, country) but listed where his school is.
       if (id.country) id.state = pick(['FL', 'TX', 'CA', 'GA', 'NC', 'VA', 'MD', 'AZ', 'UT', 'NV', 'KS', 'MO', 'NH', 'CT', 'PA', 'IN', 'NJ'], rng);
@@ -644,6 +979,14 @@
     r.__filled = true;
   }
 
+  // A sheet player's hometown follows his school.
+  function settleHometown(r, K) {
+    const home = hometownFor(r[K('hs')], r[K('hometown')], r[K('name')], r[K('state')]);
+    if (!home) return;
+    r[K('hometown')] = home;
+    r[K('state')] = stateIn(home);
+  }
+
   // rows: every row the sheet loader read. opts.keys: 'lower' when the
   // caller's parser lower-cases and strips column names (the NCAA RP).
   // opts.classes: class years that have a tab. Returns rows + generated.
@@ -670,6 +1013,7 @@
       const sheet = byClass[y] || [];
       const gen = buildClass(Number(y), sheet, K, allNames);
       sheet.forEach(r => fillBlanks(r, Number(y), K));
+      sheet.forEach(r => { if (!r.__madeUpSchool) settleHometown(r, K); });
       out = out.concat(gen);
     });
     // The sheet's overseas players: stars from their rating, and any
@@ -683,7 +1027,7 @@
     return out;
   }
 
-  const api = { SLOTS, POOL, GEN_MAX, CIRCUITS, AAU_PROGRAMS, aauKey, aauCircuit, REGIONS, regionOf, aauProgramFor, setResets, getResets, genOf, quotaFor, curve, curveFor, classTop, starsFor, projectionFor, statLine, buildClass, augment, hash, rngFor, ACADEMIES };
+  const api = { SLOTS, POOL, GEN_MAX, CIRCUITS, AAU_PROGRAMS, aauKey, aauCircuit, REGIONS, regionOf, aauProgramFor, setResets, getResets, genOf, quotaFor, curve, curveFor, classTop, starsFor, projectionFor, statLine, buildClass, augment, hash, rngFor, ACADEMIES, PREPS, isPrep, findSchool, hometownFor };
   root.RecruitGen = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
