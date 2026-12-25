@@ -28,7 +28,7 @@
     return `<img class="flag${opts.cls ? ' ' + opts.cls : ''}" src="${BASE}${c}.svg" alt="${esc(opts.alt || '')}" width="20" height="15" loading="lazy" decoding="async">`;
   }
   // A team name with its country's flag in front, when it's a country.
-  function team(name, opts) { const f = img(name, opts); return f ? `<span class="flag-team">${f}${esc(name)}</span>` : esc(name); }
+  function team(name, opts) { const f = img(name, opts); return f ? `<span class="flag-team">${f}${esc(name)}</span>` : root.Circuits ? root.Circuits.team(name) : esc(name); }
   const api = { code, img, team, BASE };
   root.Flags = api;
   if (typeof document !== 'undefined' && !document.getElementById('flagStyles')) {

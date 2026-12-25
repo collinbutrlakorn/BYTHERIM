@@ -408,6 +408,11 @@ function summerSource() {
   if (Portal.local && (Portal.summerSource === 'local' || !official)) return 'local';
   return official ? 'official' : null;
 }
+// Tells the logos which circuit each program in the summer played on.
+function registerCircuits(sm) {
+  if (sm && window.Circuits) (sm.circuits || []).forEach(c => Circuits.register((c.programs || []).map(p => ({ name: p.name, circuit: c.key }))));
+  return sm;
+}
 function summerSnap() {
   const src = summerSource();
   if (src === 'local') {
@@ -416,9 +421,9 @@ function summerSnap() {
       L._snap = SummerCore.snapshot(L.P, { recruits: L.recruits, history: L.history, hidden: g => /Final$/.test(g.rd || '') && !(L.P.seen && L.P.seen[g.id]) });
       L._snapRev = L.P.rev;
     }
-    return L._snap;
+    return registerCircuits(L._snap);
   }
-  return src === 'official' ? Portal.universe.summer : null;
+  return src === 'official' ? registerCircuits(Portal.universe.summer) : null;
 }
 function setSummerSource(k) {
   Portal.summerSource = k;
@@ -512,13 +517,13 @@ function renderSummer() {
   const c = (sm.circuits || []).find(x => x.key === tab);
   if (c) {
     const awards = [
-      c.champion ? `<dt>Champion</dt><dd>🏆 ${esc(c.champion)} <small>over ${esc(c.runnerUp)}</small></dd>` : (c.finalists ? `<dt>Final</dt><dd>${esc(c.finalists[0])} vs ${esc(c.finalists[1])}</dd>` : ''),
+      c.champion ? `<dt>Champion</dt><dd>🏆 ${tm(c.champion)} <small>over ${tm(c.runnerUp)}</small></dd>` : (c.finalists ? `<dt>Final</dt><dd>${tm(c.finalists[0])} vs ${tm(c.finalists[1])}</dd>` : ''),
       c.eventMvp ? `<dt>${esc(c.event)} MVP</dt><dd>${who(c.eventMvp)} <small>${esc(c.eventMvp.line)}</small></dd>` : '',
-      c.mvp ? `<dt>Circuit MVP</dt><dd>${who(c.mvp)} <small>${esc(c.mvp.team)} · ${esc(c.mvp.line)}</small></dd>` : '',
+      c.mvp ? `<dt>Circuit MVP</dt><dd>${who(c.mvp)} <small>${tm(c.mvp.team)} · ${esc(c.mvp.line)}</small></dd>` : '',
       c.scoringLeader ? `<dt>Scoring leader</dt><dd>${who(c.scoringLeader)} <small>${esc(c.scoringLeader.line)}</small></dd>` : '',
       (c.firstTeam || []).length ? `<dt>First Team</dt><dd>${c.firstTeam.map(x => who(x)).join(', ')}</dd>` : ''
     ].join('');
-    const progs = (c.programs || []).map(p => `<details><summary>${esc(p.name)}</summary><p class="summer-roster">${p.roster.map(id => { const r = byId.get(id); return r ? `<a class="summer-player" onclick="openRecruitProfile(recruits.find(q => q.id === '${escAttr(r.id)}'))">${esc(r.name)}</a> <small>${r.classYear} ${esc(r.pos || '')}</small>` : esc((sm.names || {})[id] || ''); }).join(' · ')}</p></details>`).join('');
+    const progs = (c.programs || []).map(p => `<details><summary>${tm(p.name)}</summary><p class="summer-roster">${p.roster.map(id => { const r = byId.get(id); return r ? `<a class="summer-player" onclick="openRecruitProfile(recruits.find(q => q.id === '${escAttr(r.id)}'))">${esc(r.name)}</a> <small>${r.classYear} ${esc(r.pos || '')}</small>` : esc((sm.names || {})[id] || ''); }).join(' · ')}</p></details>`).join('');
     body = `<div class="summer-grid">
         <section class="summer-card"><div class="summer-head"><span class="summer-kicker">${esc(c.name)} · league</span><h3>Standings</h3></div>
           ${tableHTML(c.standings || [], 8)}<p class="summer-note">The top eight go to the ${esc(c.event)}.</p></section>
@@ -623,7 +628,7 @@ function summerGameLogHTML(p) {
   return `<div class="profile-section summer-log"><h3 class="section-title-sm">Summer ${sm.season} game log</h3>
     <div class="profile-stats-table-wrapper"><table class="profile-stats-table">
       <tr><th style="text-align:left">Game</th><th style="text-align:left">Opp</th><th>Result</th><th>MIN</th><th>PTS</th><th>REB</th><th>AST</th><th>STL</th><th>BLK</th><th>FG</th><th>3P</th><th>FT</th></tr>
-      ${games.map(g => `<tr onclick="openSummerBox('${escAttr(g.id)}')" class="summer-log-row"><td style="text-align:left">${esc(g.ev === 'FIBA' ? (sm.fiba ? sm.fiba.short : 'FIBA') : g.ev)} · ${esc(g.rd)}</td><td style="text-align:left">${g.ev === 'FIBA' && window.Flags ? Flags.team(g.opp) : esc(g.opp)}</td><td>${esc(g.res)}</td><td>${g.l.min}</td><td>${g.l.pts}</td><td>${g.l.reb}</td><td>${g.l.ast}</td><td>${g.l.stl}</td><td>${g.l.blk}</td><td>${g.l.fgm}-${g.l.fga}</td><td>${g.l.threePm}-${g.l.threePa}</td><td>${g.l.ftm}-${g.l.fta}</td></tr>`).join('')}
+      ${games.map(g => `<tr onclick="openSummerBox('${escAttr(g.id)}')" class="summer-log-row"><td style="text-align:left">${esc(g.ev === 'FIBA' ? (sm.fiba ? sm.fiba.short : 'FIBA') : g.ev)} · ${esc(g.rd)}</td><td style="text-align:left">${window.Flags ? Flags.team(g.opp) : esc(g.opp)}</td><td>${esc(g.res)}</td><td>${g.l.min}</td><td>${g.l.pts}</td><td>${g.l.reb}</td><td>${g.l.ast}</td><td>${g.l.stl}</td><td>${g.l.blk}</td><td>${g.l.fgm}-${g.l.fga}</td><td>${g.l.threePm}-${g.l.threePa}</td><td>${g.l.ftm}-${g.l.fta}</td></tr>`).join('')}
     </table></div></div>`;
 }
 
@@ -638,14 +643,14 @@ function renderSummerSummary(el, sm) {
   const score = f => f ? `<div class="summer-score"><span class="${f.hs > f.as ? 'won' : ''}">${tmS(f.home)} <b>${f.hs}</b></span><span class="${f.as > f.hs ? 'won' : ''}">${tmS(f.away)} <b>${f.as}</b></span></div>` : '';
   const circuits = (sm.circuits || []).map(c => `<section class="summer-card">
       <div class="summer-head"><span class="summer-kicker">${portalEsc(c.name)}</span><h3>${portalEsc(c.event)}</h3></div>
-      <div class="summer-champ">🏆 <b>${portalEsc(c.champion)}</b> <small>over ${portalEsc(c.runnerUp)}</small></div>
+      <div class="summer-champ">🏆 <b>${tmS(c.champion)}</b> <small>over ${tmS(c.runnerUp)}</small></div>
       ${score(c.final)}
       <dl class="summer-awards">
         ${c.eventMvp ? `<dt>${portalEsc(c.event)} MVP</dt><dd>${who(c.eventMvp)}</dd>` : ''}
         ${c.mvp ? `<dt>Circuit MVP</dt><dd>${who(c.mvp)}</dd>` : ''}
         ${(c.firstTeam || []).length ? `<dt>All-${portalEsc(c.short || c.key)} First Team</dt><dd>${c.firstTeam.map(who).join(', ')}</dd>` : ''}
       </dl>
-      <details><summary>League standings</summary><ol class="summer-standings">${(c.standings || []).map(([t, w, l]) => `<li><span>${portalEsc(t)}</span><small>${w}-${l}</small></li>`).join('')}</ol></details>
+      <details><summary>League standings</summary><ol class="summer-standings">${(c.standings || []).map(([t, w, l]) => `<li><span>${tmS(t)}</span><small>${w}-${l}</small></li>`).join('')}</ol></details>
     </section>`).join('');
   const f = sm.fiba;
   const fiba = f ? `<section class="summer-card">
@@ -662,7 +667,7 @@ function renderSummerSummary(el, sm) {
   const leaders = top.length ? `<section class="summer-card summer-wide">
       <div class="summer-head"><span class="summer-kicker">AAU</span><h3>Scoring leaders</h3></div>
       <div class="table-container"><table class="portal-table summer-table"><thead><tr><th style="text-align:left">Player</th><th>Class</th><th style="text-align:left">Program</th><th>GP</th><th>PPG</th><th>RPG</th><th>APG</th><th>TS%</th></tr></thead><tbody>
-      ${top.map(x => `<tr class="portal-row has-profile" onclick="openPortalPlayer('${escAttr(x.n)}')"><td style="text-align:left"><b>${portalEsc(x.n)}</b>${x.b >= 2 ? ' <span class="summer-hot" title="Breakout summer">▲</span>' : ''}</td><td>${x.c}</td><td style="text-align:left">${portalEsc(x.t || '')} <small>${portalEsc(x.ci || '')}</small></td><td>${x.aau.gp}</td><td><b>${x.aau.ppg}</b></td><td>${x.aau.rpg}</td><td>${x.aau.apg}</td><td>${portalEsc(x.aau.ts)}</td></tr>`).join('')}
+      ${top.map(x => `<tr class="portal-row has-profile" onclick="openPortalPlayer('${escAttr(x.n)}')"><td style="text-align:left"><b>${portalEsc(x.n)}</b>${x.b >= 2 ? ' <span class="summer-hot" title="Breakout summer">▲</span>' : ''}</td><td>${x.c}</td><td style="text-align:left">${tmS(x.t || '')} <small>${portalEsc(x.ci || '')}</small></td><td>${x.aau.gp}</td><td><b>${x.aau.ppg}</b></td><td>${x.aau.rpg}</td><td>${x.aau.apg}</td><td>${portalEsc(x.aau.ts)}</td></tr>`).join('')}
       </tbody></table></div></section>` : '';
   const past = (sm.history || []).filter(h => h.season !== sm.season).slice().reverse();
   const history = past.length ? `<section class="summer-card summer-wide"><div class="summer-head"><span class="summer-kicker">Past summers</span><h3>Champions</h3></div>

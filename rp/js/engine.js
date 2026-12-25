@@ -635,6 +635,10 @@ window.SimEngine = {
       if (fc) return (this._logoCache[schoolName] = `${Flags.BASE}${fc}.svg`);
     }
 
+    // An AAU program wears its circuit's logo. Not cached: it follows the theme.
+    const circuit = typeof Circuits !== 'undefined' && !isSchool ? Circuits.logo(schoolName) : '';
+    if (circuit) return circuit;
+
     const normalized = String(schoolName).toLowerCase().replace(/[^a-z0-9]/g, '');
     const fileBase = this.LOGO_ALIASES[normalized] || normalized;
 
@@ -1977,6 +1981,7 @@ window.SimEngine = {
     const P = this.state.summer;
     if (!P) return null;
     if (P.v !== 2 || typeof SummerCore === 'undefined') return P.v === 2 ? null : P;
+    if (typeof Circuits !== 'undefined') Circuits.register(P.programs);
     return SummerCore.view(P);
   },
 
@@ -2157,7 +2162,7 @@ window.SimEngine = {
     const cur = this.currentSummer();
     const fe = sm && sm.fiba && cur && cur.season === sm.season && cur.fiba ? cur.fiba.short : 'FIBA';
     return `<div class="card rc-block"><h3 class="section-title">Summer circuit</h3>
-      ${sm ? `<p class="sub-text-sm">${sm.season}${sm.live ? ' (in progress)' : ''}${sm.team ? ` · ${this.esc(sm.team)} (${this.esc(sm.circuit)})` : ''}${sm.nation && sm.fiba ? ` · ${this.teamTag(sm.nation)} at the ${this.esc(fe)}` : ''}${sm.buzz >= 2 ? ' · <b class="summer-up">Breakout summer</b>' : sm.buzz <= -1 ? ' · <span class="summer-down">Quiet summer</span>' : ''}</p>
+      ${sm ? `<p class="sub-text-sm">${sm.season}${sm.live ? ' (in progress)' : ''}${sm.team ? ` · ${this.teamTag(sm.team)} (${this.esc(sm.circuit)})` : ''}${sm.nation && sm.fiba ? ` · ${this.teamTag(sm.nation)} at the ${this.esc(fe)}` : ''}${sm.buzz >= 2 ? ' · <b class="summer-up">Breakout summer</b>' : sm.buzz <= -1 ? ' · <span class="summer-down">Quiet summer</span>' : ''}</p>
       ${sm.aau || sm.fiba ? `<div class="table-scroll"><table class="data-table compact"><thead><tr><th></th><th>GP</th><th>PPG</th><th>RPG</th><th>APG</th><th>FG%</th><th>3P%</th><th>BPM</th></tr></thead><tbody>${ln(sm.circuit || 'AAU', sm.aau)}${ln(fe, sm.fiba)}</tbody></table></div>${typeof LeadersCore !== 'undefined' ? LeadersCore.legend('summer') : ''}` : ''}` : ''}
       ${hon.length ? `<ul class="summer-honors">${hon.map(h => `<li><span class="hs-when">${h.season}</span>${this.esc(h.text)}</li>`).join('')}</ul>` : ''}
     </div>`;
@@ -2192,7 +2197,7 @@ window.SimEngine = {
       return `<p class="empty-table-msg">The summer circuit tips off after the transfer portal: four AAU sessions and the championships for the rising seniors and juniors, then the ${typeof SummerCore !== 'undefined' ? SummerCore.fibaEvent(season).name : 'FIBA youth World Cup'}.</p>`;
     }
     const sm = this.currentSummer();
-    if (P.v !== 2) return `<p class="sub-text">The summer of ${P.season} was played in one go: ${(sm.aau.circuits || []).map(c => `${this.esc(c.event)}: ${this.esc(c.champion)}`).join(' · ')}.</p>`;
+    if (P.v !== 2) return `<p class="sub-text">The summer of ${P.season} was played in one go: ${(sm.aau.circuits || []).map(c => `${this.esc(c.event)}: ${this.teamTag(c.champion)}`).join(' · ')}.</p>`;
     const esc = v => this.esc(v);
     const pid = id => String(id).replace(/'/g, "\\'");
     const who = x => (x ? (x.depth || /^fiba\|/.test(x.id) ? esc(x.name) : `<a class="text-link" onclick="SimEngine.openPlayerModal('${pid(x.id)}')">${esc(x.name)}</a>`) : '');
@@ -2227,8 +2232,8 @@ window.SimEngine = {
       const finalSeen = c.final && !this.summerHidden({ id: c.final.id, rd: 'Final' });
       const played = c.sessions.map((g, i) => ({ label: `Session ${i + 1}`, games: g })).filter(r => r.games.length).reverse();
       const awards = sm.done ? `<div class="summer-awards-row">
-          ${finalSeen ? `<span>🏆 <b>${esc(c.champion)}</b> win the ${esc(c.event)}${c.eventMvp ? `; MVP ${who(c.eventMvp)} (${esc(c.eventMvp.line)})` : ''}</span>` : ''}
-          ${c.mvp ? `<span>Circuit MVP: ${who(c.mvp)} (${esc(c.mvp.team)}, ${esc(c.mvp.line)})</span>` : ''}
+          ${finalSeen ? `<span>🏆 <b>${this.teamTag(c.champion)}</b> win the ${esc(c.event)}${c.eventMvp ? `; MVP ${who(c.eventMvp)} (${esc(c.eventMvp.line)})` : ''}</span>` : ''}
+          ${c.mvp ? `<span>Circuit MVP: ${who(c.mvp)} (${this.teamTag(c.mvp.team)}, ${esc(c.mvp.line)})</span>` : ''}
           ${c.scoringLeader ? `<span>Scoring leader: ${who(c.scoringLeader)} (${c.scoringLeader.ppg} ppg)</span>` : ''}
           ${(c.firstTeam || []).length ? `<span>All-${esc(c.short || c.key)} First Team: ${c.firstTeam.map(who).join(', ')}</span>` : ''}
         </div>` : '';
@@ -11367,7 +11372,7 @@ window.SimEngine = {
     // Last summer's champions, above both classes.
     const smv = s.summer && (s.summer.season === s.year || s.summer.season === s.year + 1) ? this.currentSummer() : null;
     const sm = smv && smv.done !== false ? smv : null;
-    const strip = sm ? `<div class="card summer-strip"><b>Summer ${sm.season}</b>${sm.aau.circuits.map(c => `<span>${this.esc(c.event)}: <b>${this.esc(c.champion)}</b></span>`).join('')}${sm.fiba && sm.fiba.medals ? `<span>${this.esc(sm.fiba.short)}: <b>${this.teamTag(sm.fiba.medals.gold)}</b></span>` : ''}</div>` : '';
+    const strip = sm ? `<div class="card summer-strip"><b>Summer ${sm.season}</b>${sm.aau.circuits.map(c => `<span>${this.esc(c.event)}: <b>${this.teamTag(c.champion)}</b></span>`).join('')}${sm.fiba && sm.fiba.medals ? `<span>${this.esc(sm.fiba.short)}: <b>${this.teamTag(sm.fiba.medals.gold)}</b></span>` : ''}</div>` : '';
     if (!this.hsReady() || !cal || classYear !== s.year + 1) { el.innerHTML = strip; return; }
     const byId = new Map((s.allRecruits || []).map(r => [r.id, r]));
     const card = key => {
