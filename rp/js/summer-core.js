@@ -43,7 +43,7 @@
   const shuffle = (arr, rng) => { const a = arr.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
   const RG = () => root.RecruitGen || {};
 
-  const ROSTER_MIN = 8, ROSTER_MAX = 12, PER_PROGRAM = 10;
+  const ROSTER_MIN = 8, ROSTER_MAX = 12;
   const circuits = () => RG().CIRCUITS || [
     { key: 'EYBL', name: 'Nike EYBL', event: 'Peach Jam' },
     { key: '3SSB', name: 'Adidas 3SSB', event: '3SSB Championship' },
@@ -55,77 +55,80 @@
   // ---------- AAU programs ----------
   //
   // players: [{ id, name, aauTeam, state, rank, rating, sheet }]
-  // Each player plays for the program he's listed with. A sheet player
-  // listed with a program the circuit doesn't have brings it in. Rosters
-  // are evened out (8 to 12), moving the lowest-ranked generated players
-  // to a thin roster near home; a sheet player is never moved off his team.
+  // Each player plays for the program he's listed with (a program the
+  // circuits don't have is brought in for him). Rosters fill out with the
+  // program's own players who aren't national prospects, and a circuit
+  // with only a few prospects' programs still has a league to play in.
+  const AAU_LEAGUE_MIN = 8;
+  const isDepth = id => /^aau\|/.test(id);
+  // A program's player who isn't on anyone's board.
+  function localPlayer(program, season, i) {
+    const rng = rngFor(`summer|${season}|depth|${program}|${i}`);
+    const RGn = root.RosterGen;
+    const who = RGn && RGn.americanIdentity ? RGn.americanIdentity(null, rng) : { name: `${program} ${i + 1}` };
+    const pos = POS_CYCLE[(i + (hash(program) % POS_CYCLE.length)) % POS_CYCLE.length];
+    const b = RGn && RGn.generateBuild ? RGn.generateBuild(pos, rng) : { ht: "6'4", wt: '185' };
+    return { id: `aau|${season}|${program}|${i}`, name: who.name, pos, ht: b.ht, wt: b.wt, rating: Math.round(66 + rng() * 7), depth: true };
+  }
   function assignPrograms(players, season) {
     const programs = new Map();
     // "Team Takeover EYBL" and "Team Takeover" are one program.
     const key = v => (RG().aauKey ? RG().aauKey(v) : norm(v));
-    (RG().AAU_PROGRAMS || []).forEach(p => programs.set(key(p.name), { name: p.name, circuit: p.circuit, region: p.region, members: [] }));
+    const listed = (RG().AAU_PROGRAMS || []).map(p => ({ name: p.name, circuit: p.circuit, region: p.region, members: [] }));
+    listed.forEach(p => programs.set(key(p.name), p));
+    const shoe = circuits().filter(c => c.key !== 'IND');
     const pool = [];
     players.slice().sort(byRank).forEach(pl => {
       const k = key(pl.aauTeam);
+      if (/^(dnp)$/.test(k)) return;              // took the summer off
       if (k && programs.has(k)) { programs.get(k).members.push(pl); return; }
-      if (k && pl.sheet && !/^(n a|na|none|tbd|unknown|dnp)$/.test(k)) {
-        const cs = circuits();
+      if (k && !/^(n a|na|none|tbd|unknown)$/.test(k)) {
         const known = RG().aauCircuit ? RG().aauCircuit(pl.aauTeam) : '';
         const name = String(pl.aauTeam).trim().replace(/\s+(EYBL|3SSB|UAA|PRO16)$/i, '');
-        programs.set(k, { name, circuit: known || cs[hash(k) % cs.length].key, region: regionOf(pl.state), guest: true, members: [pl] });
+        programs.set(k, { name, circuit: known || shoe[hash(k) % shoe.length].key, region: regionOf(pl.state), guest: true, members: [pl] });
         return;
       }
       pool.push(pl);
     });
-    let list = [...programs.values()];
     const size = p => p.members.length;
-    const movable = p => p.members.filter(m => !m.sheet).sort(byRank);
-
-    // As many programs as there are players to fill them: guests (the
-    // sheet's own teams) first, then the fullest.
-    const n = Math.max(2, Math.floor(players.length / PER_PROGRAM));
-    list.sort((a, b) => (!!b.guest - !!a.guest) || size(b) - size(a) || a.name.localeCompare(b.name));
-    list.slice(n).forEach(p => { pool.push(...p.members); p.members = []; });
-    list = list.slice(0, n);
+    let list = [...programs.values()].filter(size);
     // Too many on one roster: the lowest-ranked generated players go.
     list.forEach(p => {
       const extra = size(p) - ROSTER_MAX;
-      if (extra > 0) { const out = movable(p).slice(-extra); p.members = p.members.filter(m => !out.includes(m)); pool.push(...out); }
+      if (extra > 0) { const out = p.members.filter(m => !m.sheet).sort(byRank).slice(-extra); p.members = p.members.filter(m => !out.includes(m)); pool.push(...out); }
     });
-    // The rest join the thinnest roster near home.
+    // Anyone without a program joins the thinnest roster near home.
     pool.sort(byRank).forEach(pl => {
-      const open = list.filter(p => size(p) < ROSTER_MAX);
+      let open = list.filter(p => size(p) < ROSTER_MAX);
+      if (!open.length) open = listed.filter(p => size(p) < ROSTER_MAX);
       if (!open.length) return;
       const home = open.filter(p => p.region === regionOf(pl.state));
       const pick = (home.length ? home : open).sort((a, b) => size(a) - size(b) || a.name.localeCompare(b.name))[0];
       pick.members.push(pl);
       pl.moved = true;
+      if (!list.includes(pick)) list.push(pick);
     });
-    // Thin rosters borrow from the deepest, the same region first.
-    for (let guard = 0; guard < 600; guard++) {
-      const thin = list.filter(p => size(p) < ROSTER_MIN).sort((a, b) => size(a) - size(b))[0];
-      if (!thin) break;
-      const donor = list.filter(p => p !== thin && size(p) > ROSTER_MIN && movable(p).length)
-        .sort((a, b) => ((b.region === thin.region) - (a.region === thin.region)) || size(b) - size(a))[0];
-      if (!donor) break;
-      const m = movable(donor).slice(-1)[0];
-      donor.members = donor.members.filter(x => x !== m);
-      thin.members.push(m);
-      m.moved = true;
-    }
-    list = list.filter(p => size(p) >= 5);
-    // Every circuit needs enough programs for a league.
+    // Every circuit in play needs a league's worth of programs, and an even
+    // number of them so nobody sits out a round.
     circuits().forEach(c => {
-      const mine = list.filter(p => p.circuit === c.key);
-      if (mine.length && mine.length < 4) {
-        const other = circuits().filter(x => x.key !== c.key)
-          .sort((a, b) => list.filter(p => p.circuit === a.key).length - list.filter(p => p.circuit === b.key).length)[0];
-        mine.forEach(p => { p.circuit = other.key; });
-      }
+      const mine = list.filter(p => p.circuit === c.key).length;
+      if (!mine) return;
+      const want = Math.max(AAU_LEAGUE_MIN, mine + (mine % 2));
+      const more = listed.filter(p => p.circuit === c.key && !list.includes(p)).sort((a, b) => hash(`${season}|${a.name}`) - hash(`${season}|${b.name}`));
+      list.push(...more.slice(0, want - mine));
     });
+    const depth = [];
     const teamOf = new Map();
-    list.forEach(p => { p.members.sort(byRank); p.members.forEach(m => teamOf.set(m.id, p.name)); });
-    return { programs: list.map(p => ({ name: p.name, circuit: p.circuit, region: p.region, guest: !!p.guest, roster: p.members.map(m => m.id), moved: p.members.filter(m => m.moved).map(m => m.id) })), teamOf };
+    list.sort((a, b) => a.name.localeCompare(b.name));
+    const out = list.map(p => {
+      p.members.sort(byRank);
+      p.members.forEach(m => teamOf.set(m.id, p.name));
+      const fill = [];
+      for (let i = 0; size(p) + i < ROSTER_MIN; i++) fill.push(localPlayer(p.name, season, i));
+      depth.push(...fill);
+      return { name: p.name, circuit: p.circuit, region: p.region, guest: !!p.guest, roster: p.members.concat(fill).map(m => m.id), moved: p.members.filter(m => m.moved).map(m => m.id) };
+    });
+    return { programs: out, teamOf, depth };
   }
 
   // ---------- stats ----------
@@ -387,9 +390,9 @@
   // opts: { aauPlayers, fibaEligible, ratingOf(id) }
   function plan(season, opts) {
     const rng = rngFor(`summer|${season}|aau`);
-    const { programs } = assignPrograms(opts.aauPlayers || [], season);
+    const { programs, depth } = assignPrograms(opts.aauPlayers || [], season);
     const names = {};
-    (opts.aauPlayers || []).forEach(p => { names[p.id] = p.name; });
+    (opts.aauPlayers || []).concat(depth).forEach(p => { names[p.id] = p.name; });
     const circuitList = circuits().map(c => {
       const progs = programs.filter(p => p.circuit === c.key);
       if (progs.length < 2) return null;
@@ -398,7 +401,7 @@
       const sessions = [];
       for (let s = 0; s < 4; s++) {
         const games = [];
-        for (let gi = 0; gi < 3; gi++) {
+        for (let gi = 0; gi < 2; gi++) {
           const left = shuffle(progs.map(p => p.name), rng);
           while (left.length >= 2) {
             const a = left.shift();
@@ -411,7 +414,7 @@
         }
         sessions.push(games);
       }
-      return { key: c.key, name: c.name, event: c.event, programs: progs.map(p => p.name), sessions };
+      return { key: c.key, short: c.short || c.key, name: c.name, event: c.event, programs: progs.map(p => p.name), sessions };
     }).filter(Boolean);
 
     const ev = fibaEvent(season);
@@ -443,7 +446,7 @@
     // Each player's summer, modeled on his written lines (see profileTeam):
     // what the games are played from, here or on the Recruiting page.
     const info = new Map();
-    (opts.aauPlayers || []).concat(opts.fibaEligible || []).forEach(p => { if (!info.has(p.id)) info.set(p.id, p); });
+    (opts.aauPlayers || []).concat(opts.fibaEligible || [], depth).forEach(p => { if (!info.has(p.id)) info.set(p.id, p); });
     const prof = {}, tal = {}, pos = {}, cls = {};
     const talentOf = p => (p.depth ? p.rating : p.talent != null ? p.talent : (opts.ratingOf ? opts.ratingOf(p.id) : null) || p.rating || 70);
     const r3 = v => Math.round(v * 1000) / 1000;
@@ -604,7 +607,7 @@
     const withLines = g => (g ? { home: g.h, away: g.a, hs: g.hs, as: g.as, id: g.id, lines: (() => { const [h, a] = linesOf(g, P.names); return { home: h, away: a }; })() } : null);
     const rounds = (ev, labels) => labels.map(label => ({ label, games: gamesIn(P, ev, label).map(strip) })).filter(r => r.games.length);
     const circuitsV = P.circuits.map(c => ({
-      key: c.key, name: c.name, event: c.event, programs: c.programs.length,
+      key: c.key, short: c.short || c.key, name: c.name, event: c.event, programs: c.programs.length,
       standings: standingsOf(P, c),
       sessions: [1, 2, 3, 4].map(n => gamesIn(P, c.key, `Session ${n}`).map(strip)),
       bracket: rounds(c.key, ['Quarterfinals', 'Semifinals', 'Final']),
@@ -676,9 +679,11 @@
     const aauBpm = torvik(aau, false, id => { const p = teamOf.get(id); return p ? p.name : ''; });
     const aauAll = [], fibaAll = [];
     aau.by.forEach((a, id) => {
+      const ln = withBpm(line(a, isDepth(id) ? '' : posOf(id), aauBase), aauBpm.get(id));
+      aauAll.push({ a, line: ln });
+      if (isDepth(id)) return;               // not a prospect
       const e = entry(id);
-      e.aau = withBpm(line(a, posOf(id), aauBase), aauBpm.get(id));
-      aauAll.push({ a, line: e.aau });
+      e.aau = ln;
       const p = teamOf.get(id);
       e.team = p ? p.name : '';
       e.circuit = p ? p.circuit : a.tag;
@@ -713,12 +718,12 @@
     const teamName = id => { const p = P.programs.find(x => x.roster.includes(id)); return p ? p.name : ''; };
     P.awards = {};
     P.circuits.forEach(c => {
-      const ids = new Set(P.programs.filter(p => p.circuit === c.key).flatMap(p => p.roster));
-      const top = leaders(aau, ids, 5, 8);
-      const scorer = [...aau.by.entries()].filter(([id, a]) => ids.has(id) && a.gp >= 8).sort((x, y) => y[1].pts / y[1].gp - x[1].pts / x[1].gp)[0];
+      const ids = new Set(P.programs.filter(p => p.circuit === c.key).flatMap(p => p.roster).filter(id => !isDepth(id)));
+      const top = leaders(aau, ids, 5, 6);
+      const scorer = [...aau.by.entries()].filter(([id, a]) => ids.has(id) && a.gp >= 6).sort((x, y) => y[1].pts / y[1].gp - x[1].pts / x[1].gp)[0];
       const fg = P.games.find(g => g.id === c.finalId);
       const fl = fg ? linesOf(fg, P.names)[fg.h === c.champion ? 0 : 1] : [];
-      const fmvp = fl.slice().sort((x, y) => (y.pts + y.reb * 0.5 + y.ast * 0.7) - (x.pts + x.reb * 0.5 + x.ast * 0.7))[0];
+      const fmvp = fl.filter(x => !isDepth(x.id)).sort((x, y) => (y.pts + y.reb * 0.5 + y.ast * 0.7) - (x.pts + x.reb * 0.5 + x.ast * 0.7))[0];
       const aw = {
         mvp: top[0] ? { id: top[0].id, name: top[0].a.name, team: teamName(top[0].id), line: statline(top[0].a) } : null,
         firstTeam: top.map(t => ({ id: t.id, name: t.a.name, team: teamName(t.id), line: statline(t.a) })),
@@ -727,10 +732,10 @@
       };
       P.awards[c.key] = aw;
       const champs = (P.programs.find(p => p.name === c.champion) || { roster: [] }).roster;
-      champs.forEach(id => entry(id).honors.push(`${c.event} champion`));
+      champs.filter(id => !isDepth(id)).forEach(id => entry(id).honors.push(`${c.event} champion`));
       if (aw.mvp) entry(aw.mvp.id).honors.push(`${c.name} MVP`);
-      aw.firstTeam.forEach(t => entry(t.id).honors.push(`All-${c.key} First Team`));
-      if (aw.scoringLeader) entry(aw.scoringLeader.id).honors.push(`${c.key} scoring leader`);
+      aw.firstTeam.forEach(t => entry(t.id).honors.push(`All-${c.short || c.key} First Team`));
+      if (aw.scoringLeader) entry(aw.scoringLeader.id).honors.push(`${c.short || c.key} scoring leader`);
       if (aw.eventMvp) entry(aw.eventMvp.id).honors.push(`${c.event} MVP`);
     });
     if (P.fiba && P.fiba.medals) {
@@ -752,7 +757,7 @@
       five.forEach(t => { if (real(t.id)) entry(t.id).honors.push(`${f.name} All-Star Five`); });
       if (P.awards.FIBA.mvp && real(P.awards.FIBA.mvp.id)) entry(P.awards.FIBA.mvp.id).honors.push(`${f.name} MVP`);
     }
-    const z = standouts(aau, id => opts.ratingOf(id));
+    const z = standouts(aau, id => (isDepth(id) ? null : opts.ratingOf(id)));
     players.forEach((e, id) => {
       let v = buzzFor(z.get(id) || 0);
       if ((e.honors || []).some(h => /MVP|All-Star Five|First Team/.test(h))) v += 1;
@@ -806,7 +811,7 @@
     const out = {
       v: 2, season: sm.season, step: sm.step, done: sm.done, steps: (sm.steps || []).map(s => ({ key: s.key, label: s.label, short: s.short })),
       circuits: sm.aau.circuits.map(c => ({
-        key: c.key, name: c.name, event: c.event,
+        key: c.key, short: c.short, name: c.name, event: c.event,
         programs: (sm.aau.programs || []).filter(p => p.circuit === c.key).map(p => ({ name: p.name, region: p.region, roster: p.roster })),
         standings: c.standings.map(t => [t.team, t.w, t.l, t.pf, t.pa]),
         champion: c.champion && !(c.final && hide({ id: c.final.id, rd: 'Final' })) ? c.champion : null,

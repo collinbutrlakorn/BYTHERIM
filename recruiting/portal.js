@@ -643,7 +643,7 @@ function renderSummerSummary(el, sm) {
       <dl class="summer-awards">
         ${c.eventMvp ? `<dt>${portalEsc(c.event)} MVP</dt><dd>${who(c.eventMvp)}</dd>` : ''}
         ${c.mvp ? `<dt>Circuit MVP</dt><dd>${who(c.mvp)}</dd>` : ''}
-        ${(c.firstTeam || []).length ? `<dt>All-${portalEsc(c.key)} First Team</dt><dd>${c.firstTeam.map(who).join(', ')}</dd>` : ''}
+        ${(c.firstTeam || []).length ? `<dt>All-${portalEsc(c.short || c.key)} First Team</dt><dd>${c.firstTeam.map(who).join(', ')}</dd>` : ''}
       </dl>
       <details><summary>League standings</summary><ol class="summer-standings">${(c.standings || []).map(([t, w, l]) => `<li><span>${portalEsc(t)}</span><small>${w}-${l}</small></li>`).join('')}</ol></details>
     </section>`).join('');

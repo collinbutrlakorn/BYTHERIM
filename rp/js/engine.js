@@ -2230,7 +2230,7 @@ window.SimEngine = {
           ${finalSeen ? `<span>🏆 <b>${esc(c.champion)}</b> win the ${esc(c.event)}${c.eventMvp ? `; MVP ${who(c.eventMvp)} (${esc(c.eventMvp.line)})` : ''}</span>` : ''}
           ${c.mvp ? `<span>Circuit MVP: ${who(c.mvp)} (${esc(c.mvp.team)}, ${esc(c.mvp.line)})</span>` : ''}
           ${c.scoringLeader ? `<span>Scoring leader: ${who(c.scoringLeader)} (${c.scoringLeader.ppg} ppg)</span>` : ''}
-          ${(c.firstTeam || []).length ? `<span>All-${esc(c.key)} First Team: ${c.firstTeam.map(who).join(', ')}</span>` : ''}
+          ${(c.firstTeam || []).length ? `<span>All-${esc(c.short || c.key)} First Team: ${c.firstTeam.map(who).join(', ')}</span>` : ''}
         </div>` : '';
       body = `<div class="summer-split">
           <div class="card summer-card"><div class="section-head"><h3 class="section-title">${esc(c.name)}</h3><span class="sub-text-sm">${c.programs} programs · top 8 to the ${esc(c.event)}</span></div>${table(c.standings, 8)}</div>
@@ -2374,6 +2374,10 @@ window.SimEngine = {
       if (Number(p.recClassYear) > s.year && !p.enrolled && fresh.rsci) {
         p.rsci = fresh.rsci;
         if (p.genRecruit && fresh.recRating) { p.recRating = fresh.recRating; p.rating = fresh.rating; p.stars = fresh.stars; }
+      }
+      // Where a high-school prospect is from and who he plays for.
+      if (Number(p.recClassYear) > s.year && !p.enrolled) {
+        ['hometown', 'state', 'hs', 'aauTeam'].forEach(k => { if (fresh[k] && fresh[k] !== 'N/A') p[k] = fresh[k]; });
       }
       if (fresh.scout && (fresh.scout.scouting || fresh.scout.strengths || fresh.scout.weaknesses)) p.scout = fresh.scout;
       if (fresh.written) p.written = fresh.written;
@@ -11270,7 +11274,7 @@ window.SimEngine = {
     const all = (this.state.allRecruits || []).filter(r => !r.fromOthers);
     const members = all.filter(r => Number(r.recClassYear) === Number(classYear));
     if (members.length < 12) return null;
-    const nextIntl = all.filter(r => Number(r.recClassYear) === Number(classYear) + 1 && HSCore.isInternational(r));
+    const nextIntl = all.filter(r => Number(r.recClassYear) === Number(classYear) + 1 && (HSCore.isInternational(r) || HSCore.isForeignBorn(r)));
     const sel = HSCore.selectRosters(members, classYear, nextIntl);
     const ids = list => list.map(r => r.id);
     if (key === 'mcd') { const t = HSCore.splitEastWest(sel.mcd); return { East: ids(t.East), West: ids(t.West) }; }

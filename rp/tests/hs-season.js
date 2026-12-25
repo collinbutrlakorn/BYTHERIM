@@ -146,7 +146,8 @@ const FIX = path.join(__dirname, 'fixtures');
   });
   const nhs = cal.events.nhs.rosters;
   const byId = new Map(Sim.state.allRecruits.map(r => [r.id, r]));
-  ok(nhs.World.every(id => HS.isInternational(byId.get(id))) && nhs.USA.every(id => !HS.isInternational(byId.get(id))), 'Hoop Summit: USA against the World');
+  const abroad = id => HS.isInternational(byId.get(id)) || HS.isForeignBorn(byId.get(id));
+  ok(nhs.World.every(abroad) && !nhs.USA.some(abroad), 'Hoop Summit: USA against the World');
 
   const viewF = Sim.hsClassView(incoming);
   ok(viewF.filter(e => e.rank).every(e => e.rank === Number(e.r.rsci)), 'after the title game the class ranking is exactly the sheet\'s');

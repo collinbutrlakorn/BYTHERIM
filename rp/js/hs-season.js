@@ -49,6 +49,16 @@
     return m ? !US_STATES.has(m[1]) : false;
   }
 
+  // Born abroad, wherever he plays now: what the Hoop Summit goes by.
+  function isForeignBorn(r) {
+    const country = String(r.country || '').trim();
+    if (country) return !/^(usa?|united states)$/i.test(country);
+    const t = String(r.hometown || '').trim();
+    const tail = t.split(',').pop().trim();
+    if (!t || tail === t || tail.length < 2) return false;
+    return !US_STATES.has(tail.toUpperCase()) && !/^(usa?|united states|n\/a)$/i.test(tail);
+  }
+
   const committedTo = r => {
     const s = String(r.school || '').trim();
     return s && !/^(uncommitted|free agent|n\/a|none|-)$/i.test(s) ? s : '';
@@ -246,14 +256,15 @@
     const hsPool = members.filter(r => Number(r.rsci) > 0).sort(byRank);
     const mcd = pick('mcd', hsPool, 24);
     const jbc = pick('jbc', hsPool, 24);
-    const usa = pick('nhs', us, 12);
+    const usa = pick('nhs', us.filter(r => !isForeignBorn(r)), 12);
     // World: the class's internationals flagged in the sheet first, then
     // the best of the rest, including top-100 recruits from outside the
-    // US and the following class's internationals.
-    const intl = members.filter(isInternational);
+    // US (those at American high schools too) and the following class's.
+    const abroad = r => isInternational(r) || isForeignBorn(r);
+    const intl = members.filter(abroad);
     const worldFlagged = intl.filter(r => flagged(r, 'nhs')).sort(byRank);
     const worldRest = intl.filter(r => !worldFlagged.includes(r))
-      .concat(nextIntl.filter(isInternational))
+      .concat(nextIntl.filter(abroad))
       .sort((a, b) => (Number(b.rating) || 0) - (Number(a.rating) || 0));
     const world = worldFlagged.concat(worldRest).slice(0, 12);
     return { mcd, jbc, nhs: { usa, world } };
@@ -441,7 +452,7 @@
   }
 
   root.HSCore = {
-    hash, rngFor, isInternational, committedTo, classProgress, rankOffset, rankClass, starQuota, starsByRank,
+    hash, rngFor, isInternational, isForeignBorn, committedTo, classProgress, rankOffset, rankClass, starQuota, starsByRank,
     commitAt, commitVisible, RECLASS_NAMED, parseDob, reclassFrom, reclassAt, currentClass,
     EVENTS, TEAM_STYLE, EVENT_LOGO, selectRosters, splitEastWest, splitSnake, clubFor, isAcademy, proLean, staysPro, turnsPro, proTalent, proBreakout, proPedigreeRank, proLine, proStats, US_STATES
   };

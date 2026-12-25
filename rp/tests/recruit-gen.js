@@ -60,8 +60,45 @@ const classes = G.augment([], { classes: ['2030', '2031', '2032', '2033', '2034'
   const t25 = share(top.filter(r => +r.rank <= 25)), t100 = share(top), most = Math.max(...Object.values(counts));
   ok(t100 >= 45 && t100 <= 55 && t25 >= 50 && t25 <= 65 && most <= 5, `${y}: ${t100}% of the top 100 and ${t25}% of the top 25 at prep schools, at most ${most} from one`);
 });
-const away = classes.filter(r => G.isPrep(r.hs) && !r.country && r.state !== 'INT').filter(r => !G.findSchool(r.hs, r.state).towns.includes(r.hometown));
-ok(away.length === 0, 'a prep player\'s hometown is his school\'s city or one nearby');
+const preps = classes.filter(r => r.generated && G.isPrep(r.hs) && !r.country);
+const regional = preps.filter(r => G.regionOf(r.hometown.slice(-2)) === G.regionOf(r.state)).length / preps.length;
+ok(preps.length > 200 && regional > 0.75 && regional < 0.97, `prep players are mostly from their school's part of the country (${Math.round(100 * regional)}%)`);
+ok(preps.filter(r => !G.findSchool(r.hs, r.state).towns.includes(r.hometown)).length > preps.length / 2, 'and not just from the school\'s own city');
+ok(classes.filter(r => G.schoolState(r.hs, r.state, r.hometown)).every(r => r.state === G.schoolState(r.hs, r.state, r.hometown)), 'a player is listed in his school\'s state');
+
+// AAU: a real program near home, mostly on the shoe circuits.
+const aau = classes.filter(r => r.generated && r.state !== 'INT');
+const prog = r => G.AAU_PROGRAMS.find(p => p.name === r.aau_team);
+ok(aau.every(prog), 'every generated prospect plays for a real program');
+const far = aau.filter(r => G.miles(G.aauHome(r.hometown, r.state), prog(r).state) > 600);
+ok(far.length < aau.length * 0.05, `near where he's from (${(100 * far.length / aau.length).toFixed(1)}% over 600 miles)`);
+const share = (list, k) => list.filter(r => prog(r).circuit === k).length / list.length;
+const stars = aau.filter(r => +r.rank <= 25);
+ok(share(stars, 'EYBL') > 0.5 && share(stars, '3SSB') > 0.15 && share(aau, 'EYBL') > share(aau, '3SSB') * 0.9 && share(aau, '3SSB') > share(aau, 'UAA') * 0.9 && share(aau, 'PUMA') < 0.1 && share(aau, 'IND') < 0.025,
+  `EYBL ${Math.round(100 * share(aau, 'EYBL'))}% (top 25: ${Math.round(100 * share(stars, 'EYBL'))}%), 3SSB ${Math.round(100 * share(aau, '3SSB'))}%, UAA ${Math.round(100 * share(aau, 'UAA'))}%, PRO16 ${Math.round(100 * share(aau, 'PUMA'))}%, independent ${(100 * share(aau, 'IND')).toFixed(1)}%`);
+
+// Stats follow the scouting report.
+const avg = (list, k) => list.reduce((n, r) => n + parseFloat(r[k]), 0) / list.length;
+const says = (col, re) => r => re.test(r[col]);
+const split = (col, re, list = aau) => [list.filter(says(col, re)), list.filter(r => !re.test(r[col]))];
+[['strengths', /Shooter/, 'hs_fg3', 1], ['weaknesses', /Streaky|Shooting Range/, 'hs_fg3', -1], ['strengths', /Rim Protector/, 'hs_bpg', 1],
+ ['strengths', /Playmaking|Court Vision/, 'hs_apg', 1], ['strengths', /Rebounder/, 'hs_rpg', 1], ['weaknesses', /Free Throw/, 'hs_ft', -1],
+ ['strengths', /Lockdown|On-ball/, 'hs_spg', 1]].forEach(([col, re, stat, way]) => {
+  const [a, b] = split(col, re);
+  ok((avg(a, stat) - avg(b, stat)) * way > 0, `${col} ${re.source}: ${stat} ${avg(a, stat).toFixed(1)} against ${avg(b, stat).toFixed(1)} for everyone else`);
+});
+ok(aau.filter(says('weaknesses', /Free Throw/)).every(r => parseFloat(r.hs_ft) <= 66), 'nobody listed as a poor free-throw shooter makes them');
+
+// A written line stays unless the report contradicts it.
+const written = { pos: 'C', hs_gp: '30', hs_ppg: '14', hs_mpg: '28', hs_apg: '1.2', hs_rpg: '10.4', hs_bpg: '0.6', hs_ft: '81%', hs_fg2: '58%', hs_fg3: '20%', hs_p3ar: '0.050', hs_ftr: '0.400', hs_ts: '60.0%', hs_blk: '2.0%' };
+G.fitLine(k => written[k], (k, v) => { written[k] = v; }, 'hs', 'C', { strengths: 'Rim protector, Rebounder', weaknesses: 'Free throw shooting' }, 'x');
+ok(written.hs_rpg === '10.4' && written.hs_apg === '1.2' && written.hs_fg2 === '58%' && written.hs_ppg === '14', 'what already fits is left as written');
+ok(parseFloat(written.hs_bpg) >= 1.3 && parseFloat(written.hs_blk) > 2 && parseFloat(written.hs_ft) <= 70 && parseFloat(written.hs_ts) < 60, `what contradicts it moves (${written.hs_bpg} bpg, ${written.hs_ft} FT, ${written.hs_ts} TS)`);
+
+// A foreign-born player at an American high school is ranked, in its state.
+const abroad = build(sheet(4).map((r, i) => Object.assign(r, i === 2 ? { hs: 'Montverde Academy', hometown: 'Dakar, Senegal', state: 'INT', rank: '' } : {})));
+const exile = abroad.find(r => r.hometown === 'Dakar, Senegal');
+ok(exile && exile.state === 'FL' && +exile.rank > 0 && G.AAU_PROGRAMS.some(p => p.name === exile.aau_team), `a foreign-born player at a US school ranks in its state (#${exile && exile.rank} ${exile && exile.state}, ${exile && exile.aau_team})`);
 
 // A sheet player's hometown follows his school.
 const placed = build(sheet(4).map((r, i) => Object.assign(r, [

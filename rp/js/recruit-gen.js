@@ -369,6 +369,41 @@
     return rng() < 0.6 ? school.towns[0] : school.towns[1 + Math.floor(rng() * (school.towns.length - 1))] || school.towns[0];
   }
 
+  // Prep schools draw from their part of the country, not just their town:
+  // most of a prep's players are from its region, some from anywhere.
+  function prepHometown(school, rng) {
+    const region = regionOf(stateIn(school.towns[0]));
+    const all = ((root.RosterGen && root.RosterGen.HOMETOWNS) || []).filter(t => US.has(stateIn(t)));
+    const near = all.filter(t => regionOf(stateIn(t)) === region).concat(school.towns);
+    const share = school.circuit === 'O' ? 0.55 : 0.82;       // Overtime Elite recruits nationally
+    const pool = rng() < share || !all.length ? near : all;
+    return pool[Math.floor(rng() * pool.length) % pool.length];
+  }
+  const fromAbroad = hometown => {
+    const t = String(hometown || '').trim();
+    if (!t || /^n\/a$/i.test(t)) return false;
+    const tail = t.split(',').pop().trim();
+    // "Duncanville" or "Omaha" with no state isn't abroad; "Kyoto, Japan" is.
+    if (tail === t || US.has(tail.toUpperCase()) || /^(usa|united states)$/i.test(tail) || tail.length < 2) return false;
+    return true;
+  };
+  // The listed school he means. There are many Central and Trinity Highs:
+  // a local school counts only where the state given agrees (a player from
+  // abroad has no state to disagree with).
+  function listedSchool(name, state, hometown) {
+    const school = findSchool(name, state, hometown);
+    if (!school || school.circuit) return school;
+    const st = stateIn(school.towns[0]);
+    const here = [String(state || '').trim().toUpperCase(), stateIn(hometown)];
+    return here.includes(st) || !here.some(x => US.has(x)) ? school : null;
+  }
+  // The state a listed US high school is in, or ''.
+  function schoolState(name, state, hometown) {
+    const school = listedSchool(name, state, hometown);
+    const st = school ? stateIn(school.towns[0]) : '';
+    return US.has(st) ? st : '';
+  }
+
   // ---------- who goes to prep school ----------
   const CIRCUIT_WEIGHT = { E: 3, O: 2.4, G: 1.6, N: 1, X: 0.7 };
   const SCHOOL_CAP = 5;                     // top-100 players at one school
@@ -429,7 +464,7 @@
     Australia: ['Perth Wildcats', 'Melbourne United', 'Sydney Kings', 'Brisbane Bullets', 'Adelaide 36ers', 'Tasmania JackJumpers', 'Illawarra Hawks', 'Cairns Taipans'],
     Finland: ['Helsinki Seagulls'], Sweden: ['Sodertalje Kings'], Israel: ['Maccabi Tel Aviv', 'Hapoel Jerusalem'],
     Argentina: ['San Lorenzo'], Brazil: ['Flamengo', 'Franca'], Belgium: ['Filou Oostende'], Netherlands: ['ZZ Leiden'], England: ['London Lions'],
-    Canada: ['Overtime Elite'],
+    Canada: ['Scarborough Shooting Stars', 'Montreal Alliance'],
     // Africa's prospects go to Europe, now and then to the BAL.
     Nigeria: ['ASVEL', 'Real Madrid', 'FC Barcelona', 'Gran Canaria', 'Paris Basketball', 'Cholet Basket', 'Joventut Badalona', 'Rivers Hoopers (BAL)'],
     Senegal: ['ASVEL', 'Cholet Basket', 'AS Monaco', 'Real Madrid', 'Paris Basketball', 'Gran Canaria', 'Bayern Munich', 'AS Douanes (BAL)'],
@@ -437,7 +472,7 @@
     Cameroon: ['ASVEL', 'Real Madrid', 'Paris Basketball', 'Cholet Basket', 'Gran Canaria', 'Joventut Badalona', 'FAP (BAL)'],
     'South Sudan': ['Real Madrid', 'FC Barcelona', 'ASVEL', 'Paris Basketball', 'Joventut Badalona', 'Cobra Sport (BAL)'],
     'DR Congo': ['ASVEL', 'Real Madrid', 'Paris Basketball', 'Cholet Basket', 'Joventut Badalona', 'Petro de Luanda (BAL)'],
-    'Dominican Republic': ['Overtime Elite'], 'Puerto Rico': ['Cangrejeros de Santurce', 'Leones de Ponce']
+    'Dominican Republic': ['Leones de Santo Domingo'], 'Puerto Rico': ['Cangrejeros de Santurce', 'Leones de Ponce']
   };
   // Where a prospect plays before he's a pro: an academy or a club's youth
   // team (high school, in effect). Countries without one play for the club.
@@ -445,7 +480,7 @@
     Lithuania: 'Zalgiris Academy', Turkey: 'Fenerbahce Youth', Italy: 'Stella Azzurra', Greece: 'Panathinaikos Youth', Israel: 'Maccabi Youth',
     Nigeria: 'NBA Academy Africa', Senegal: 'SEED Academy', Mali: 'NBA Academy Africa', Cameroon: 'NBA Academy Africa',
     'South Sudan': 'NBA Academy Africa', 'DR Congo': 'NBA Academy Africa', Canada: 'Orangeville Prep' };
-  const clubFor = (country, rng) => pick(CLUBS[country] || ['Overtime Elite', 'Real Madrid', 'ASVEL'], rng);
+  const clubFor = (country, rng) => pick(CLUBS[country] || ['Real Madrid', 'ASVEL'], rng);
   function internationalWho(rng, taken) {
     for (let tries = 0; tries < 12; tries++) {
       const w = root.RosterGen && root.RosterGen.internationalIdentity ? root.RosterGen.internationalIdentity(rng) : null;
@@ -462,75 +497,114 @@
   }
 
   // ---------- the AAU circuits ----------
-  // Every prospect plays his spring and summer ball for a program on one of
-  // three shoe-company circuits, near home. The summer circuit (see
-  // rp/js/summer-core.js) is played between these programs.
+  // Every prospect plays his spring and summer ball for a real program near
+  // where he's from: mostly on the shoe-company circuits (Nike EYBL, Adidas
+  // 3SSB, Under Armour), now and then Puma's PRO16, very rarely a program
+  // outside them. The summer circuit (rp/js/summer-core.js) is played
+  // between these programs.
   const CIRCUITS = [
     { key: 'EYBL', name: 'Nike EYBL', event: 'Peach Jam' },
     { key: '3SSB', name: 'Adidas 3SSB', event: '3SSB Championship' },
-    { key: 'UAA', name: 'Under Armour Association', event: 'UAA Finals' }
+    { key: 'UAA', name: 'Under Armour Association', event: 'UAA Finals' },
+    { key: 'PUMA', name: 'Puma PRO16', short: 'PRO16', event: 'PRO16 Finals' },
+    { key: 'IND', name: 'Independent circuit', short: 'Independent', event: 'Independent Finals' }
   ];
   const REGIONS = {
     NE: 'ME NH VT MA RI CT NY NJ PA', MA: 'DE MD DC VA WV NC', SE: 'SC GA FL AL TN KY MS',
     MW: 'OH MI IN IL WI MN IA MO', SW: 'TX LA AR OK KS NE', W: 'CA NV AZ UT CO NM OR WA ID MT WY AK HI ND SD'
   };
   const regionOf = st => Object.keys(REGIONS).find(k => REGIONS[k].split(' ').includes(String(st || '').toUpperCase())) || 'SE';
-  const AAU_PROGRAMS = [
-    ['Team Takeover', 'EYBL', 'MA'], ['Expressions Elite', 'EYBL', 'NE'], ['Nightrydas Elite', 'EYBL', 'SE'], ['MoKan Elite', 'EYBL', 'MW'],
-    ['Team Thad', 'EYBL', 'SE'], ['Oakland Soldiers', 'EYBL', 'W'], ['Houston Hoops', 'EYBL', 'SW'], ['Indy Heat', 'EYBL', 'MW'],
-    ['Garden State Warriors', 'EYBL', 'NE'], ['Philly Pride', 'EYBL', 'NE'], ['Motor City Rise', 'EYBL', 'MW'], ['SoCal Legacy', 'EYBL', 'W'],
-    ['Lone Star Legends', 'EYBL', 'SW'], ['Peach State Fire', 'EYBL', 'SE'], ['Keystone Stars', 'EYBL', 'NE'], ['Emerald City Legends', 'EYBL', 'W'],
-    ['Team Loaded', '3SSB', 'MA'], ['Florida Rebels', '3SSB', 'SE'], ['Wildcats Select', '3SSB', 'MW'], ['Atlanta Xpress', '3SSB', 'SE'],
-    ['Empire State Kings', '3SSB', 'NE'], ['Chi-Town Select', '3SSB', 'MW'], ['Buckeye Express', '3SSB', 'MW'], ['Queen City Stars', '3SSB', 'MA'],
-    ['Bayou Elite', '3SSB', 'SW'], ['Gulf Coast Heat', '3SSB', 'SE'], ['Desert Hoopers', '3SSB', 'W'], ['Golden State Rise', '3SSB', 'W'],
-    ['Show-Me Select', '3SSB', 'MW'], ['Capital City Kings', '3SSB', 'W'], ['Bluegrass Ballers', '3SSB', 'SE'], ['Sierra Elite', '3SSB', 'W'],
-    ['Twin Cities Elite', 'UAA', 'MW'], ['Rocky Mountain Select', 'UAA', 'W'], ['Magnolia Elite', 'UAA', 'SE'], ['Heartland Hoopers', 'UAA', 'SW'],
-    ['Sun Coast Rise', 'UAA', 'SE'], ['Valley Legends', 'UAA', 'W'], ['New England Stars', 'UAA', 'NE'], ['Steel City Select', 'UAA', 'NE'],
-    ['Carolina Heat', 'UAA', 'SE'], ['Old Dominion Elite', 'UAA', 'MA'], ['Big Apple Ballers', 'UAA', 'NE'], ['Metroplex Hoopers', 'UAA', 'SW'],
-    ['Hill Country Elite', 'UAA', 'SW'], ['Pacific Northwest Legends', 'UAA', 'W'], ['Great Lakes Select', 'UAA', 'MW'], ['Palmetto Stars', 'UAA', 'SE']
-  ].map(([name, circuit, region]) => ({ name, circuit, region }));
-  // Programs the recruiting sheet lists, by circuit, and the other ways a
-  // program gets written ("Team Takeover EYBL", "Nightrydas", "WhyNot").
-  // aauKey() is what makes two spellings the same program.
-  const SHEET_CIRCUITS = {
-    EYBL: 'Team Takeover|Drive Nation|Indy Heat|PSA Cardinals|Meanstreets|MoKan Elite|Vegas Elite|Team Final|Expressions Elite|Houston Hoops|Seattle Rotary|NJ Scholars|Oakland Soldiers|Team Melo|Team CP3|Brad Beal Elite|Nightrydas Elite|All Ohio Red|City Rocks|Team Thad|Mac Irvin Fire|Boo Williams|Team Durant|E1T1|Howard Pulley|Georgia Stars|Team Griffin|LivOn|Team WhyNot',
-    '3SSB': 'Game Elite|West Coast Elite|AZ Unity|D1 Minnesota|Utah Prospects|Compton Magic|Team Loaded|Florida Rebels|Atlanta Xpress|Nebraska Supreme',
-    UAA: 'Upward Stars|Pro Skills|Team United'
+  // "Program|home state" for each circuit.
+  const PROGRAM_ROWS = {
+    EYBL: 'AB Elite|TX,AZ Unity|AZ,Brad Beal Elite|MO,City Rocks|NY,Drive Nation|TX,Expressions Elite|MA,Florida Rebels|FL,Indy Heat|IN,Jet Academy|FL,JL3 Elite|TX,LivOn|LA,Meanstreets|IL,MoKan Elite|MO,Nightrydas Elite|FL,NY Lightning|NY,NY Rens|NY,Oakland Soldiers|CA,Paul George Elite|CA,Pro Skills|TX,PSA Cardinals|NY,Team CP3|NC,Team Durant|MD,Team Final|PA,Team Herro|WI,Team Melo|MD,Team Takeover|DC,Team Thad|TN,Team United|NC,UPLAY Canada|ON,Utah Prospects|UT,Vegas Elite|NV,Team WhyNot|CA',
+    '3SSB': 'AE5|GA,Arkansas Hawks|AR,ASAK Elite|TX,Atlanta Celtics|GA,Austin Rivers SE Elite|FL,BABC|MA,Breakaway|IL,Brookwood Elite|ON,Cali Gold|CA,Compton Magic|CA,D1 Minnesota|MN,Game Elite|GA,Garner Road|NC,Indiana Elite|IN,Mass Rivals|MA,Midwest Basketball Club|OH,New Heights|NY,Open Gym Premier|CA,Slow Grind Elite|WA,Southern Assault|TX,Team Lillard|CA,Team Loaded|VA,Team Trae Young|OK,Tennessee Impact|TN,TJ Ford Elite|TX,Upward Stars|SC,Washington Warriors|WA,Wildcat Select|KY',
+    UAA: '1 Nation|TX,AC Georgia|GA,Arizona Select|AZ,Atlanta Xpress|GA,B. Maze Elite|TN,C2K Elite|OH,Canada Elite|ON,Charlotte Aces|NC,DC Premier|DC,Fundamental U|IL,G3 Grind|IN,Grassroots Sizzle|MN,Illinois Wolves|IL,KC Run GMC|MO,Martin Brothers|IA,Middlesex Magic|MA,NJ Shoreshots|NJ,Philly Pride|PA,Riverside Hawks|NY,Seattle Select|WA,Team Thrill|MD,Team TMP|SC,Texas Hard Work|TX,Texas Impact|TX,Virginia Elite|VA,Wisconsin Playground Warriors|WI',
+    PUMA: '3D Empire|TX,As Promised|MD,BTI United|CA,Colorado Collective|CO,CPSA|CA,Grand Park Premier|IN,High Major|AZ,Louisiana Elite|LA,LV Knicks|NV,PAC|KS,Team Miami|FL,Team New England|MA,Team Scoot|GA,WV Gold|WV',
+    IND: 'BCRI|RI,Duval Elite|FL,Mac Irvin Fire|IL,Michigan Mystics|MI,NW Select|WA,Sanford Sports|SD'
   };
+  const AAU_PROGRAMS = Object.entries(PROGRAM_ROWS).flatMap(([circuit, list]) => list.split(',').map(x => {
+    const [name, state] = x.split('|');
+    return { name, circuit, state, region: regionOf(state) };
+  }));
+  // The other ways a program gets written ("Team Takeover EYBL",
+  // "Nightrydas", "WhyNot"). aauKey() makes two spellings one program.
   const AAU_ALIASES = {
-    'expressions': 'expressions elite', 'nightrydas': 'nightrydas elite', 'mokan basketball': 'mokan elite',
-    'cp3': 'team cp3', 'bradley beal elite': 'brad beal elite', 'each 1 teach 1': 'e1t1', 'ae5 basketball': 'ae5',
-    'team why': 'team whynot', 'team why not': 'team whynot', 'why not': 'team whynot', 'whynot': 'team whynot',
-    'nw rotary': 'seattle rotary', 'team loaded va': 'team loaded', 'livon basketball': 'livon', 'insep academy': 'insep'
+    'expressions': 'expressions elite', 'nightrydas': 'nightrydas elite', 'mokan basketball': 'mokan elite', 'mokan': 'mokan elite',
+    'cp3': 'team cp3', 'bradley beal elite': 'brad beal elite', 'ae5 basketball': 'ae5', 'arizona unity': 'az unity',
+    'team why': 'team whynot', 'team why not': 'team whynot', 'why not': 'team whynot', 'whynot': 'team whynot', 'whynot favorites': 'team whynot',
+    'team loaded va': 'team loaded', 'livon basketball': 'livon', 'new york lightning': 'ny lightning', 'new york renaissance': 'ny rens',
+    'jl3': 'jl3 elite', 'martin bros': 'martin brothers', 'uplay': 'uplay canada', 'ar hawks': 'arkansas hawks', 'az select': 'arizona select',
+    'insep academy': 'insep'
   };
   function aauKey(name) {
     const k = String(name || '').toLowerCase().replace(/\s+(eybl|3ssb|uaa|pro16)\s*$/, '').replace(/[^a-z0-9]+/g, ' ').trim();
     return AAU_ALIASES[k] || k;
   }
-  const circuitByKey = {};
-  Object.entries(SHEET_CIRCUITS).forEach(([c, names]) => names.split('|').forEach(n => { circuitByKey[aauKey(n)] = c; }));
+  const PROGRAM_BY_KEY = new Map(AAU_PROGRAMS.map(p => [aauKey(p.name), p]));
   // The circuit a program plays on: written after its name, else known, else ''.
   function aauCircuit(name) {
     const m = /\s(EYBL|3SSB|UAA)\s*$/i.exec(String(name || ''));
     if (m) return m[1].toUpperCase();
-    const k = aauKey(name);
-    const own = AAU_PROGRAMS.find(p => aauKey(p.name) === k);
-    return own ? own.circuit : (circuitByKey[k] || '');
+    const own = PROGRAM_BY_KEY.get(aauKey(name));
+    return own ? own.circuit : '';
   }
 
-  // His program: one near home; the best prospects lean toward the EYBL,
-  // and a few travel to play for a program elsewhere. a, b: two draws.
-  // counts: players each program already has in the class, so rosters
-  // come out even.
-  function aauProgramFor(state, slot, a, b, counts = {}) {
-    const home = AAU_PROGRAMS.filter(p => p.region === regionOf(state));
-    let pool = a < 0.08 ? AAU_PROGRAMS : home;
-    const eybl = home.filter(p => p.circuit === 'EYBL');
-    if (slot && slot <= 60 && a >= 0.08 && a < 0.4 && eybl.length) pool = eybl;
-    const open = pool.slice().sort((x, y) => (counts[x.name] || 0) - (counts[y.name] || 0)).slice(0, 3);
-    const name = open[Math.floor(b * open.length) % open.length].name;
-    counts[name] = (counts[name] || 0) + 1;
-    return name;
+  // Roughly where each state is, for how far a program is from home.
+  const GEO = {};
+  ('AL,32.8,-86.8 AK,61.4,-150 AZ,33.7,-111.9 AR,34.9,-92.4 CA,36.1,-119.7 CO,39.5,-105 CT,41.6,-72.8 DE,39.3,-75.5 DC,38.9,-77 FL,28,-81.7 ' +
+   'GA,33.5,-84.2 HI,21.1,-157.5 ID,43.9,-115.5 IL,41.3,-88.4 IN,39.8,-86.3 IA,42,-93.2 KS,38.5,-96.7 KY,37.9,-85 LA,30.7,-91.5 ME,44,-70 ' +
+   'MD,39.1,-76.8 MA,42.3,-71.4 MI,42.7,-84 MN,45,-93.4 MS,32.5,-89.8 MO,38.7,-92 MT,46.6,-111 NE,41.2,-96.5 NV,36.8,-115.5 NH,43,-71.5 ' +
+   'NJ,40.4,-74.5 NM,35,-106.4 NY,41,-74 NC,35.6,-79.5 ND,47,-99 OH,40.2,-82.8 OK,35.6,-97 OR,45.2,-122.7 PA,40.3,-76 RI,41.7,-71.5 ' +
+   'SC,34,-81.2 SD,44,-97.5 TN,35.7,-87 TX,31.5,-96.8 UT,40.5,-111.9 VT,44.2,-72.7 VA,37.7,-77.6 WA,47.4,-122 WV,38.5,-81 WI,43.4,-88.5 ' +
+   'WY,42.8,-106 ON,43.7,-79.4 QC,45.5,-73.6 BC,49.3,-123 AB,51,-114 MB,49.9,-97 NS,44.6,-63.6 SK,50.4,-104.6')
+    .split(' ').forEach(x => { const [k, lat, lon] = x.split(','); GEO[k] = [Number(lat), Number(lon)]; });
+  function miles(a, b) {
+    const p = GEO[a], q = GEO[b];
+    if (!p || !q) return 3000;
+    const dy = (p[0] - q[0]) * 69, dx = (p[1] - q[1]) * 69 * Math.cos((p[0] + q[0]) * Math.PI / 360);
+    return Math.hypot(dx, dy);
+  }
+
+  // How often each circuit takes a prospect, by where he's ranked: the
+  // EYBL has the most of the best, 3SSB plenty of them too.
+  const CIRCUIT_SHARE = [
+    [25, { EYBL: 66, '3SSB': 25, UAA: 8, PUMA: 0.8, IND: 0.2 }],
+    [100, { EYBL: 52, '3SSB': 30, UAA: 15, PUMA: 2.5, IND: 0.5 }],
+    [Infinity, { EYBL: 36, '3SSB': 31, UAA: 25, PUMA: 6.5, IND: 1.5 }]
+  ];
+  const AAU_CAP = 6;          // one class's players on one program
+
+  // His program: one near where he's from (a US state or a Canadian
+  // province). a picks the circuit, b the program. counts: players each
+  // program already has in the class, so rosters don't pile up.
+  function aauProgramFor(from, rank, a, b, counts = {}) {
+    const home = GEO[from] ? from : 'GA';
+    const share = CIRCUIT_SHARE.find(([top]) => (Number(rank) || 999) <= top)[1];
+    const open = AAU_PROGRAMS.map(p => ({ p, d: miles(home, p.state) })).filter(x => (counts[x.p.name] || 0) < AAU_CAP);
+    const nearest = {};
+    open.forEach(x => { nearest[x.p.circuit] = Math.min(nearest[x.p.circuit] == null ? Infinity : nearest[x.p.circuit], x.d); });
+    const best = Math.min(...Object.values(nearest));
+    // A circuit with nothing near him is much less likely.
+    const odds = CIRCUITS.filter(c => nearest[c.key] != null).map(c => [c.key, share[c.key] * Math.exp(-(nearest[c.key] - best) / 160)]);
+    let x = a * odds.reduce((n, [, w]) => n + w, 0), circuit = odds[0][0];
+    for (const [k, w] of odds) { x -= w; circuit = k; if (x <= 0) break; }
+    const pool = open.filter(o => o.p.circuit === circuit && o.d <= nearest[circuit] + 250)
+      .map(o => ({ p: o.p, w: Math.exp(-(o.d - nearest[circuit]) / 90) / (1 + 0.5 * (counts[o.p.name] || 0)) }));
+    let y = b * pool.reduce((n, o) => n + o.w, 0), pickd = pool[0].p;
+    for (const o of pool) { y -= o.w; pickd = o.p; if (y <= 0) break; }
+    counts[pickd.name] = (counts[pickd.name] || 0) + 1;
+    return pickd.name;
+  }
+  // Where he's from, for AAU: his hometown's state or province, else the
+  // state he's listed in (players from abroad play near their school).
+  const PROVINCE_TAIL = /,\s*(ON|QC|BC|AB|MB|SK|NS)$/i;
+  function aauHome(hometown, state) {
+    const t = String(hometown || '').trim();
+    const prov = PROVINCE_TAIL.exec(t);
+    if (prov) return prov[1].toUpperCase();
+    if (/,\s*(canada|can)$/i.test(t)) return 'ON';
+    const st = stateIn(t);
+    return US.has(st) ? st : String(state || '').trim().toUpperCase();
   }
 
   // ---------- scouting text ----------
@@ -569,10 +643,91 @@
     'Brings toughness and winning habits.', 'Still scratching the surface of his potential.'
   ];
 
+  // ---------- what the scouting report says ----------
+  // Each trait is +1 when the report lists it among the strengths, -1 among
+  // the weaknesses (0 when it says nothing, or both).
+  const TRAIT_WORDS = {
+    shoot: [/shoot|shooter|marksman|sniper|\brange\b|3.?pt|three.?(point|ball)|from (three|deep)|jumper|jump shot|pick.?(and|n|&).?pop|spot.?up|catch.?and.?shoot|pull.?up|soft touch|stroke|spacing/i,
+      /shoot|jumper|jump shot|\brange\b|3.?pt|three|from deep|outside shot|perimeter shot|spacing|streaky/i],
+    play: [/playmak|passing|passer|vision|facilitat|distribut|floor general|assist|table.?setter|pick.?(and|n|&).?roll|point.?forward|creat\w* for/i,
+      /playmak|passing|passer|vision|facilitat|distribut|assist|creat\w* for|court awareness/i],
+    handle: [/ball.?handl|handle|ball security/i, /turnover|ball.?handl|handle|ball security|decision|careless|loose with/i],
+    reb: [/rebound|glass|boards|motor/i, /rebound|glass|boards|box.?(ing)?.?out/i],
+    rim: [/rim protect|shot.?block|blocking|interior def|paint protect|\banchor|rim deterr/i, /rim protect|shot.?block|interior def|paint protect/i],
+    perim: [/on.?ball|lockdown|perimeter def|point.?of.?attack|steal|disrupt|\bpest\b|defender|defense|defensive|active hands/i,
+      /(?<!interior )(defense|defensive)|defender|lateral|on.?ball|mobility|foot speed/i],
+    score: [/scor|bucket|shot creat|self.?creat|isolation|three.?level|shot.?mak|offensive (game|skill|arsenal)/i,
+      /scor|self.?creat|shot creat|creation|offensive (game|skill)|post (game|move)/i],
+    finish: [/finish|slash|rim pressure|attack|driving|downhill|athletic|explos|vertical|bounce|\blob|rim.?run|dunk/i,
+      /finish|contact|strength|frame|skinny|thin|explos|athletic/i],
+    select: [/(?!)/, /shot selection|efficien|forces|ball.?stop|tunnel/i],
+    motor: [/(?!)/, /condition|stamina|motor|effort|foul (trouble|prone)|fouling/i]
+  };
+  function traitsOf(report) {
+    const t = { ft: 0 };
+    Object.keys(TRAIT_WORDS).forEach(k => { t[k] = 0; });
+    if (!report) return t;
+    const read = (text, sign, seen) => String(text || '').split(/[,;\n\u2022|]+/).forEach(phrase => {
+      const x = phrase.trim();
+      if (!x) return;
+      // Free throws are their own thing, not jump shooting.
+      if (/free.?throw|\bft\b|foul shoot|at the line|charity/i.test(x)) { seen.ft = sign; return; }
+      Object.entries(TRAIT_WORDS).forEach(([k, words]) => {
+        if (!words[sign > 0 ? 0 : 1].test(x)) return;
+        if (k === 'perim' && /rebound|rim|shot.?block|interior|paint/i.test(x)) return;
+        if (k === 'score' && /rebound|pass|playmak/i.test(x)) return;
+        seen[k] = sign;
+      });
+    });
+    const up = {}, down = {};
+    read(report.strengths, 1, up);
+    read(report.weaknesses, -1, down);
+    Object.keys(t).forEach(k => { t[k] = (up[k] || 0) + (down[k] || 0); });
+    return t;
+  }
+
+  // The ranges a report puts on a line, as [stat, lowest, highest].
+  // Counting stats are for a 32-minute game at 28 minutes; shooting and
+  // rates are fractions.
+  function reportBounds(pos, level, t, mpg) {
+    const p = String(pos || 'SF').toUpperCase().split('/')[0];
+    const g = ['PG', 'CG', 'SG', 'G'].includes(p) ? 0 : ['PF', 'C'].includes(p) || /^F\/C/i.test(String(pos)) ? 2 : 1;
+    const by = (guard, wing, big) => [guard, wing, big][g];
+    const lvl = level === 'hs' ? 1 : level === 'aau' ? 0.9 : 0.72;
+    const k = lvl * clamp(mpg / 28, 0.45, 1.3);
+    const out = [];
+    const add = (stat, lo, hi) => out.push([stat, lo == null ? -Infinity : lo, hi == null ? Infinity : hi]);
+    if (t.play > 0) add('apg', (p === 'PG' ? 4.8 : p === 'CG' ? 3.8 : by(2.8, 2.6, 1.8)) * k, null);
+    if (t.play < 0) add('apg', null, (p === 'PG' ? 4.2 : p === 'CG' ? 3.2 : by(2.4, 2.0, 1.4)) * k);
+    if (t.handle < 0) add('topg', by(2.5, 2.1, 1.9) * clamp(mpg / 28, 0.6, 1.2), null);
+    if (t.reb > 0) add('rpg', (p === 'C' ? 8.8 : by(3.8, 5.8, 7.8)) * k, null);
+    if (t.reb < 0) add('rpg', null, by(3.2, 4.6, 6.6) * k);
+    if (t.rim > 0) add('bpg', by(0.5, 1.0, 1.9) * k, null);
+    if (t.rim < 0) add('bpg', null, by(0.3, 0.5, 1.0) * k);
+    if (t.perim > 0) add('spg', by(1.6, 1.4, 0.9) * k, null);
+    if (t.perim < 0) add('spg', null, by(1.3, 1.0, 0.7) * k);
+    if (t.shoot > 0) { add('fg3', 0.355, null); add('p3ar', by(0.34, 0.32, 0.18), null); add('ft', by(0.74, 0.72, 0.66), null); }
+    if (t.shoot < 0) { add('fg3', null, 0.315); add('p3ar', null, by(0.45, 0.36, 0.2)); }
+    if (t.ft > 0) add('ft', 0.8, null);
+    if (t.ft < 0) add('ft', null, 0.65);
+    if (t.finish > 0) { add('fg2', by(0.49, 0.52, 0.56), null); add('ftr', 0.3, null); }
+    if (t.finish < 0) add('fg2', null, by(0.47, 0.5, 0.55));
+    if (t.select < 0) { add('fg2', null, by(0.49, 0.52, 0.58)); add('fg3', null, 0.34); }
+    return out;
+  }
+  // A value outside its range moves just inside it (not onto the edge, so
+  // everybody with the same report doesn't get the same number).
+  function within(v, lo, hi, u) {
+    if (v < lo) return Math.min(hi, lo + u * Math.max(lo * 0.1, 0.012));
+    if (v > hi) return Math.max(lo, hi - u * Math.max(hi * 0.1, 0.012));
+    return v;
+  }
+
   // ---------- statistics ----------
   // A season line built from position and talent: minutes, a box score,
   // shooting splits, and the advanced numbers the Statistics page shows.
-  function statLine(rng, pos, rating, level) {
+  function statLine(rng, pos, rating, level, report) {
+    const t = traitsOf(report);
     const gameMin = level === 'fiba' ? 40 : 32;
     const q = clamp((rating - 74) / 24, 0, 1);
     const big = pos === 'C' ? 1 : pos === 'PF' ? 0.7 : pos === 'SF' ? 0.35 : 0;
@@ -580,18 +735,24 @@
     const lvl = level === 'hs' ? 1 : level === 'aau' ? 0.9 : 0.72;
     const n = () => gauss(rng) * 0.35;
     const gp = level === 'hs' ? Math.round(24 + rng() * 9) : level === 'aau' ? Math.round(14 + rng() * 12) : Math.round(5 + rng() * 3);
-    const mpg = clamp((level === 'fiba' ? 18 + q * 10 : 24 + q * 7) + n() * 4, 12, gameMin - 2);
-    const ppg = Math.max(3, (9 + q * 16) * lvl * (mpg / 28) + n() * 3);
-    const rpg = Math.max(1, (3 + big * 5.5 + q * 2.5) * lvl * (mpg / 28) + n() * 1.2);
-    const apg = Math.max(0.3, (1.1 + guard * 2.7 + q * 1.1) * lvl * (mpg / 28) + n() * 0.8);
-    const spg = Math.max(0.2, (0.7 + guard * 0.7 + q * 0.6) * (mpg / 28) + n() * 0.3);
-    const bpg = Math.max(0.1, (0.2 + big * 1.8 + q * 0.6) * (mpg / 28) + n() * 0.3);
-    const topg = Math.max(0.5, 1.2 + apg * 0.28 + n() * 0.4);
-    const fg2 = clamp(0.47 + big * 0.1 + q * 0.06 + n() * 0.04 - (level === 'fiba' ? 0.03 : 0), 0.38, 0.72);
-    const fg3 = clamp(0.32 + (1 - big) * 0.04 + q * 0.04 + n() * 0.04, 0.2, 0.46);
-    const ft = clamp(0.7 + (1 - big) * 0.08 + q * 0.03 + n() * 0.05 - big * 0.06, 0.5, 0.92);
-    const p3ar = clamp((pos === 'C' ? 0.08 : pos === 'PF' ? 0.26 : pos === 'SF' ? 0.4 : 0.46) + n() * 0.08, 0.02, 0.65);
-    const ftr = clamp(0.32 + big * 0.12 + n() * 0.07, 0.15, 0.7);
+    // The scouting report pushes each number its way, then holds it there.
+    const lean = (sign, up, down) => (sign > 0 ? up : sign < 0 ? down : 1);
+    let mpg = clamp((level === 'fiba' ? 18 + q * 10 : 24 + q * 7) + n() * 4 - (t.motor < 0 ? 2.5 : 0), 12, gameMin - 2);
+    let ppg = Math.max(3, ((9 + q * 16) * lvl * (mpg / 28) + n() * 3) * lean(t.score, 1.1, 0.83));
+    let rpg = Math.max(1, ((3 + big * 5.5 + q * 2.5) * lvl * (mpg / 28) + n() * 1.2) * lean(t.reb, 1.22, 0.78));
+    let apg = Math.max(0.3, ((1.1 + guard * 2.7 + q * 1.1) * lvl * (mpg / 28) + n() * 0.8) * lean(t.play, 1.35, 0.72));
+    let spg = Math.max(0.2, ((0.7 + guard * 0.7 + q * 0.6) * (mpg / 28) + n() * 0.3) * lean(t.perim, 1.25, 0.75));
+    let bpg = Math.max(0.1, ((0.2 + big * 1.8 + q * 0.6) * (mpg / 28) + n() * 0.3) * lean(t.rim, 1.45, 0.55));
+    let topg = Math.max(0.5, (1.2 + apg * 0.28 + n() * 0.4) * lean(t.handle, 0.85, 1.3));
+    let fg2 = clamp(0.47 + big * 0.1 + q * 0.06 + n() * 0.04 - (level === 'fiba' ? 0.03 : 0) + 0.028 * t.finish + 0.02 * t.select, 0.38, 0.72);
+    let fg3 = clamp(0.32 + (1 - big) * 0.04 + q * 0.04 + n() * 0.04 + (t.shoot > 0 ? 0.03 : t.shoot < 0 ? -0.045 : 0) + 0.018 * t.select, 0.2, 0.46);
+    let ft = clamp(0.7 + (1 - big) * 0.08 + q * 0.03 + n() * 0.05 - big * 0.06 + 0.025 * t.shoot + (t.ft > 0 ? 0.07 : t.ft < 0 ? -0.12 : 0), 0.45, 0.92);
+    let p3ar = clamp((pos === 'C' ? 0.08 : pos === 'PF' ? 0.26 : pos === 'SF' ? 0.4 : 0.46) + n() * 0.08 + (big >= 0.7 ? 0.05 : 0.06) * t.shoot, 0.02, guard >= 0.8 ? 0.49 : 0.62);
+    let ftr = clamp(0.32 + big * 0.12 + n() * 0.07 + 0.05 * t.finish, 0.15, 0.7);
+    const held = { apg, topg, rpg, bpg, spg, fg2, fg3, ft, p3ar, ftr };
+    const jitter = rngFor(`fit|${ppg}|${rpg}|${apg}|${fg3}`);
+    reportBounds(pos, level, t, mpg).forEach(([k, lo, hi]) => { held[k] = within(held[k], lo, hi, jitter()); });
+    ({ apg, topg, rpg, bpg, spg, fg2, fg3, ft, p3ar, ftr } = held);
     const perShot = (1 - p3ar) * fg2 * 2 + p3ar * fg3 * 3 + ftr * ft;
     const fga = ppg / perShot, fga3 = fga * p3ar, fga2 = fga - fga3, fta = fga * ftr;
     const fgm = fga2 * fg2 + fga3 * fg3;
@@ -611,12 +772,76 @@
       ast: pct(100 * apg / Math.max(1, share * 0.42 * P - fgm)), tov: pct(100 * topg / (fga + 0.44 * fta + topg)),
       stl: pct(100 * spg / (share * P)), blk: pct(100 * bpg / (share * 0.54 * P)), usg: pct(usg),
       ftr: ftr.toFixed(3), p3ar: p3ar.toFixed(3),
-      ortg: r1(100 + q * 18 + n() * 6), drtg: r1(104 - q * 8 + n() * 5),
+      ortg: r1(100 + q * 18 + n() * 6 + 2.5 * t.select), drtg: r1(104 - q * 8 + n() * 5 - 2.5 * t.perim - 1.5 * t.rim),
       fga2: r1(fga2), rimFga: r1(rim), rimPct: pct(clamp(fg2 + 0.1, 0.45, 0.8) * 100),
       shortMidFga: r1(mids * 0.55), shortMidPct: pct(clamp(fg2 - 0.08, 0.3, 0.6) * 100),
       longMidFga: r1(mids * 0.45), longMidPct: pct(clamp(fg2 - 0.12, 0.25, 0.55) * 100),
       rimMidRatio: (rim / Math.max(0.1, mids)).toFixed(2), fga3: r1(fga3), fta: r1(fta)
     };
+  }
+
+  // A written line that says otherwise is brought into line with the
+  // report: only the numbers that contradict it move, and the rates that
+  // go with them move too. get/set read one player's row; prefix is the
+  // level ('hs', 'aau', ...).
+  function fitLine(get, set, prefix, pos, report, seed) {
+    const t = traitsOf(report);
+    const col = k => `${prefix}_${k}`;
+    const text = k => String(get(col(k)) == null ? '' : get(col(k))).trim();
+    const num = k => { const v = parseFloat(text(k)); return isNaN(v) ? null : v; };
+    if (num('ppg') == null && num('gp') == null) return false;
+    // Shooting reads as a fraction however it was written.
+    const PCT = ['fg2', 'fg3', 'ft', 'p3ar', 'ftr'];
+    const read = k => { const v = num(k); return v == null ? null : PCT.includes(k) && v > 1.5 ? v / 100 : v; };
+    const write = (k, v) => {
+      const s = text(k);
+      if (!s) return;
+      if (/%$/.test(s)) set(col(k), pct(PCT.includes(k) ? v * 100 : v));
+      else if (PCT.includes(k)) set(col(k), parseFloat(s) > 1.5 ? String(r1(v * 100)) : v.toFixed(3));
+      else set(col(k), String(r1(v)));
+    };
+    const scale = (keys, f) => keys.forEach(k => { const v = num(k); if (v != null) write(k, v * f); });
+    const add = (keys, d) => keys.forEach(k => { const v = num(k); if (v != null) write(k, v + d); });
+    const RATES = { apg: ['ast'], topg: ['tov'], rpg: ['oreb', 'dreb', 'trb'], bpg: ['blk'], spg: ['stl'] };
+    const jitter = rngFor(`fit|${seed}|${prefix}`);
+    const before = {};
+    PCT.forEach(k => { before[k] = read(k); });
+    let changed = false;
+    // Written numbers get more room than generated ones: only a clear
+    // contradiction (a "streaky shooter" making 37% of his threes) counts.
+    reportBounds(pos, prefix === 'intl' ? 'fiba' : prefix, t, num('mpg') || 28).forEach(([k, tight, tightTop]) => {
+      const rate = PCT.includes(k);
+      const lo = rate ? tight - 0.025 : tight * 0.72;
+      const hi = rate ? tightTop + (k === 'fg3' ? 0.03 : 0.045) : tightTop * 1.45;
+      const old = read(k), u = jitter();
+      if (old == null) return;
+      const v = within(old, lo, hi, u);
+      // Close enough is left as written.
+      if (v === old || Math.abs(v - old) < (PCT.includes(k) ? 0.006 : 0.25)) return;
+      write(k, v);
+      changed = true;
+      if (RATES[k] && old > 0) scale(RATES[k], v / old);
+    });
+    if (!changed) return false;
+    // Efficiency follows the shooting that moved.
+    const now = {};
+    PCT.forEach(k => { now[k] = read(k); });
+    if (PCT.every(k => now[k] != null)) {
+      const efg = x => (1 - x.p3ar) * x.fg2 + 1.5 * x.p3ar * x.fg3;
+      const fg = x => (1 - x.p3ar) * x.fg2 + x.p3ar * x.fg3;
+      const ts = x => ((1 - x.p3ar) * x.fg2 * 2 + x.p3ar * x.fg3 * 3 + x.ftr * x.ft) / (2 * (1 + 0.44 * x.ftr));
+      add(['efg'], 100 * (efg(now) - efg(before)));
+      add(['fg'], 100 * (fg(now) - fg(before)));
+      add(['ts', 'rts'], 100 * (ts(now) - ts(before)));
+    }
+    if (now.fg2 != null && before.fg2 != null && now.fg2 !== before.fg2) add(['rimPct', 'shortMidPct', 'longMidPct'], 100 * (now.fg2 - before.fg2));
+    const a2 = num('fga2'), a3 = num('fga3');
+    if (a2 != null && a3 != null && now.p3ar != null && now.p3ar !== before.p3ar) {
+      const all = a2 + a3, three = all * now.p3ar;
+      write('fga3', three); write('fga2', all - three);
+      if (a2 > 0) scale(['rimFga', 'shortMidFga', 'longMidFga'], (all - three) / a2);
+    }
+    return true;
   }
 
   // ---------- schools ----------
@@ -765,17 +990,21 @@
     const commitOf = r => { const c = String(get(r, 'committedSchool') || '').trim(); return c && !NO.test(c) ? c : ''; };
     const committedShare = sheetRows.length >= 10 ? sheetRows.filter(commitOf).length / sheetRows.length : 0;
     const commits = committedShare >= 0.5;
+    const aauCounts = {};
     const counts = {};
     sheetRows.forEach(r => { const c = commitOf(r); if (c) counts[c] = (counts[c] || 0) + 1; });
     const out = [];
     const sheetAt = {};
     ordered.forEach(r => { sheetAt[r.__slot] = num(get(r, 'rating')); });
     let j = 0, above = null;
-    const aauCounts = {};
     // Prep places: the open slots this class will fill, and how full each
     // prep already is with the sheet's players.
     const openSlots = [];
     for (let slot = 1; slot <= SLOTS && openSlots.length < POOL; slot++) if (!taken.has(slot)) openSlots.push(slot);
+    // About one generated prospect in fifty is from abroad and finishing
+    // high school in the States, which means at a prep.
+    const intlAt = j => rngFor(`${genOf(year)}|intl|${year}|${j}`)() < 0.02;
+    const intlSlots = openSlots.filter((slot, i) => intlAt(i));
     const schoolCounts = new Map(), sheetAtPrep = [];
     // Ranked sheet players with no school yet are given one here too.
     const noSchool = ordered.filter(r => {
@@ -788,7 +1017,8 @@
       sheetAtPrep.push(r.__slot);
       if (r.__slot <= 100) schoolCounts.set(s.name, (schoolCounts.get(s.name) || 0) + 1);
     });
-    const atPrep = prepPlaces(year, openSlots.concat(noSchool.map(r => r.__slot)), sheetAtPrep);
+    const atPrep = prepPlaces(year, openSlots.filter(s => !intlSlots.includes(s)).concat(noSchool.map(r => r.__slot)), sheetAtPrep.concat(intlSlots));
+    intlSlots.forEach(s => atPrep.add(s));
     noSchool.forEach(r => {
       const name = String(get(r, 'name')).trim();
       const rng = rngFor(`${genOf(year)}|sheetschool|${year}|${name.toLowerCase()}`);
@@ -804,11 +1034,19 @@
         if (who && US.has(stateIn(who.hometown))) { set(r, 'hometown', who.hometown); set(r, 'state', stateIn(who.hometown)); }
       }
     });
+    // The sheet's players: blanks filled, hometown and state to match the
+    // school, an AAU program near home, stats that match the report.
+    sheetRows.slice().sort((a, b) => (a.__slot || 999) - (b.__slot || 999)).forEach(r => {
+      fillBlanks(r, year, K);
+      if (!r.__madeUpSchool) settleHometown(r, K);
+      settleAau(r, K, aauCounts);
+      settleStats(r, K, ['hs', 'aau', 'fiba']);
+    });
     for (let slot = 1; slot <= SLOTS && j < POOL; slot++) {
       if (taken.has(slot)) { if (sheetAt[slot] != null) above = sheetAt[slot]; continue; }
       // About one in forty is from overseas, playing his high-school ball
       // in the States: ranked with everyone else.
-      const intl = rngFor(`${genOf(year)}|intl|${year}|${j}`)() < 0.02;
+      const intl = intlAt(j);
       const id = identity(`${year}|${j}`, year, allNames, intl);
       const rng = id.rng;
       // (These two draws keep the rest of his profile as it was.)
@@ -819,13 +1057,12 @@
         if (slot <= 100) schoolCounts.set(prep.name, (schoolCounts.get(prep.name) || 0) + 1);
         id.hs = prep.name;
       } else id.hs = localSchoolName(id.hs);
-      if (prep && !id.country) {
-        id.hometown = hometownFor(prep.name, '', id.name, stateIn(prep.towns[0])) || id.hometown;
-        id.state = stateIn(id.hometown);
+      // The state is the school's (the sheet's convention, and what ranks
+      // him by state). An international is from abroad but listed there.
+      if (prep) {
+        if (!id.country) id.hometown = prepHometown(prep, rngFor(`${genOf(year)}|home|${year}|${j}`));
+        id.state = stateIn(prep.towns[0]);
       }
-      // An international here plays his high-school ball in the States: he
-      // is from abroad (hometown, country) but listed where his school is.
-      if (id.country) id.state = pick(['FL', 'TX', 'CA', 'GA', 'NC', 'VA', 'MD', 'AZ', 'UT', 'NV', 'KS', 'MO', 'NH', 'CT', 'PA', 'IN', 'NJ'], rng);
       // Never rated above a sheet player ranked ahead of him.
       let rating = Math.round(clamp(T(slot) + id.jitter, 60, GEN_MAX));
       // At the very top of the curve, where he'd be past the generated
@@ -864,11 +1101,11 @@
       put('accolades', '');
       put('scouting', text.scouting); put('strengths', text.strengths); put('weaknesses', text.weaknesses);
       const aauA = rng(), aauB = rng();
-      const levels = [['hs', id.hs], ['aau', aauProgramFor(id.state, slot, aauA, aauB, aauCounts)]];
+      const levels = [['hs', id.hs], ['aau', aauProgramFor(aauHome(id.hometown, id.state), slot, aauA, aauB, aauCounts)]];
       if (id.country) levels.push(['fiba', `${id.country} ${rng() < 0.5 ? 'U17' : 'U18'}`]);
       else if (rating >= 91 && rng() < 0.6) levels.push(['fiba', rng() < 0.5 ? 'USA U17' : 'USA U18']);
       levels.forEach(([lvl, team]) => {
-        const line = statLine(rng, id.pos, rating, lvl);
+        const line = statLine(rng, id.pos, rating, lvl, text);
         put(`${lvl}_team`, team);
         Object.entries(line).forEach(([k, v]) => put(`${lvl}_${k}`, String(v)));
       });
@@ -943,7 +1180,7 @@
       put('accolades', '');
       put('scouting', text.scouting); put('strengths', text.strengths); put('weaknesses', text.weaknesses);
       [['intl', YOUTH[id.country] || club], ['fiba', `${id.country} ${rng() < 0.5 ? 'U17' : 'U18'}`]].forEach(([lvl, team]) => {
-        const line = statLine(rng, id.pos, rating - 3, lvl === 'intl' ? 'fiba' : 'fiba');
+        const line = statLine(rng, id.pos, rating - 3, 'fiba', text);
         put(`${lvl}_team`, team);
         Object.entries(line).forEach(([kk, v]) => put(`${lvl}_${kk}`, String(v)));
       });
@@ -979,12 +1216,72 @@
     r.__filled = true;
   }
 
-  // A sheet player's hometown follows his school.
+  // A sheet player's state is his school's, and his hometown fits it: at a
+  // local school, the school's area; at a prep, the same part of the country
+  // (a few come from further off). A player from abroad keeps his hometown.
   function settleHometown(r, K) {
-    const home = hometownFor(r[K('hs')], r[K('hometown')], r[K('name')], r[K('state')]);
-    if (!home) return;
-    r[K('hometown')] = home;
-    r[K('state')] = stateIn(home);
+    const hs = r[K('hs')], current = String(r[K('hometown')] || '').trim();
+    const school = listedSchool(hs, r[K('state')], current);
+    if (!school) return;
+    const st = stateIn(school.towns[0]);
+    if (!US.has(st)) return;
+    const name = String(r[K('name')] || '').toLowerCase();
+    if (!fromAbroad(current)) {
+      if (!school.circuit) {
+        const home = hometownFor(hs, current, name, r[K('state')]);
+        if (home) r[K('hometown')] = home;
+      } else {
+        const rng = rngFor(`home|${name}|${school.name}`);
+        const home = stateIn(current);
+        const travels = rng() < 0.15;
+        const near = school.towns.find(t => t.split(',')[0].toLowerCase() === current.split(',')[0].toLowerCase());
+        if (US.has(home) && (regionOf(home) === regionOf(st) || travels)) r[K('hometown')] = current.replace(/,\s*[a-z]{2}$/i, `, ${home}`);
+        else if (near && (!home || !US.has(home))) r[K('hometown')] = near;
+        else r[K('hometown')] = prepHometown(school, rng);
+      }
+    }
+    r[K('state')] = st;
+  }
+
+  // His AAU program: the sheet's, when it's a shoe-circuit program near
+  // where he's from; otherwise one that is. "DNP" stays a summer off.
+  function settleAau(r, K, counts) {
+    const name = String(r[K('name')] || '').trim();
+    const listed = String(r[K('aau_team')] || '').trim();
+    if (!name || /^dnp$/i.test(listed)) return;
+    const from = aauHome(r[K('hometown')], r[K('state')]);
+    if (!GEO[from]) return;
+    const own = PROGRAM_BY_KEY.get(aauKey(listed));
+    if (own && own.circuit !== 'IND' && miles(from, own.state) <= 350 && (counts[own.name] || 0) < AAU_CAP + 2) {
+      counts[own.name] = (counts[own.name] || 0) + 1;
+      r[K('aau_team')] = own.name;
+      return;
+    }
+    const rng = rngFor(`aau|${name.toLowerCase()}|${r[K('classYear')] || r.__tab}`);
+    r[K('aau_team')] = aauProgramFor(from, r.__slot, rng(), rng(), counts);
+  }
+
+  // His stat lines: the written ones kept where they agree with the scouting
+  // report; a level with no line at all gets one built from the report.
+  function settleStats(r, K, levels) {
+    const report = { strengths: r[K('strengths')], weaknesses: r[K('weaknesses')] };
+    if (!String(report.strengths || '').trim() && !String(report.weaknesses || '').trim()) return;
+    const name = String(r[K('name')] || '').toLowerCase();
+    const get = k => r[K(k)];
+    const set = (k, v) => { r[K(k)] = v; };
+    const pos = String(r[K('pos')] || 'SF').toUpperCase();
+    const rating = parseFloat(r[K('rating')]);
+    levels.forEach(lvl => {
+      if (fitLine(get, set, lvl, pos, report, name)) return;
+      const blank = !String(get(`${lvl}_ppg`) || '').trim() && !String(get(`${lvl}_gp`) || '').trim();
+      // High school and AAU are lines every prospect has.
+      if (!blank || (lvl !== 'hs' && lvl !== 'aau') || isNaN(rating)) return;
+      if (lvl === 'aau' && !String(get('aau_team') || '').trim()) return;
+      if (lvl === 'aau' && /^dnp$/i.test(String(get('aau_team')).trim())) return;
+      const line = statLine(rngFor(`line|${name}|${lvl}`), pos.split('/')[0], rating, lvl, report);
+      Object.entries(line).forEach(([k, v]) => set(`${lvl}_${k}`, String(v)));
+      if (lvl === 'hs' && !String(get('hs_team') || '').trim()) set('hs_team', String(get('hs') || ''));
+    });
   }
 
   // rows: every row the sheet loader read. opts.keys: 'lower' when the
@@ -1001,7 +1298,8 @@
       // their own pool; an international ranked in the class is ranked here.
       const st = String(r[K('state')] || '').trim().toUpperCase();
       const ranked = /^\d+$/.test(String(r[K('rank')] || '').trim());
-      if (st && !US.has(st) && !ranked) { abroad.push(r); return; }
+      // At a US high school he's ranked here, wherever he's from.
+      if (st && !US.has(st) && !ranked && !schoolState(r[K('hs')], '', r[K('hometown')])) { abroad.push(r); return; }
       // The class column decides the class; the tab is the fallback.
       const cy = String(r[K('classYear')] || '').trim();
       const y = /^\d{4}$/.test(cy) ? cy : r.__tab;
@@ -1012,8 +1310,6 @@
     years.forEach(y => {
       const sheet = byClass[y] || [];
       const gen = buildClass(Number(y), sheet, K, allNames);
-      sheet.forEach(r => fillBlanks(r, Number(y), K));
-      sheet.forEach(r => { if (!r.__madeUpSchool) settleHometown(r, K); });
       out = out.concat(gen);
     });
     // The sheet's overseas players: stars from their rating, and any
@@ -1023,11 +1319,12 @@
       fillBlanks(r, y, K);
       const rt = parseFloat(r[K('rating')]);
       if (!isNaN(rt)) r[K('stars')] = starsFor(rt) ? String(starsFor(rt)) : '';
+      settleStats(r, K, ['intl', 'fiba']);
     });
     return out;
   }
 
-  const api = { SLOTS, POOL, GEN_MAX, CIRCUITS, AAU_PROGRAMS, aauKey, aauCircuit, REGIONS, regionOf, aauProgramFor, setResets, getResets, genOf, quotaFor, curve, curveFor, classTop, starsFor, projectionFor, statLine, buildClass, augment, hash, rngFor, ACADEMIES, PREPS, isPrep, findSchool, hometownFor };
+  const api = { SLOTS, POOL, GEN_MAX, CIRCUITS, AAU_PROGRAMS, aauKey, aauCircuit, REGIONS, regionOf, aauProgramFor, setResets, getResets, genOf, quotaFor, curve, curveFor, classTop, starsFor, projectionFor, statLine, buildClass, augment, hash, rngFor, ACADEMIES, PREPS, isPrep, findSchool, hometownFor, schoolState, aauHome, miles, traitsOf, reportBounds, fitLine };
   root.RecruitGen = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
