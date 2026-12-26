@@ -24,7 +24,10 @@ const HS_LOGOS = {
   'Combine Academy': 'combine', 'West Oaks Academy': 'west-oaks', 'Mt. Zion Prep': 'mt-zion-on-*', 'Clinton Grace Christian': 'clinton-grace-on-*',
   'Briarcrest Christian': 'briarcrest',
   'St. Thomas More': 'st-thomas-more', 'Cushing Academy': 'cushing', 'Bridgton Academy': 'bridgton-on-*', 'Vermont Academy': 'vermont',
-  'Worcester Academy': 'worcester', 'South Kent School': 'south-kent-on-*', 'Newman School': 'newman', 'New Hampton School': 'new-hampton'
+  'Worcester Academy': 'worcester', 'South Kent School': 'south-kent-on-*', 'Newman School': 'newman', 'New Hampton School': 'new-hampton',
+  'DeMatha Catholic': 'dematha', 'Roselle Catholic': 'roselle-catholic', 'Paul VI': 'paul-vi-on-*',
+  'Gonzaga College HS': 'gonzaga-on-*', 'Archbishop Stepinac': 'stepinac-on-*', 'Imhotep Charter': 'imhotep',
+  'St. Frances Academy': 'st-frances', 'Westtown School': 'westtown', 'Milton Academy': 'milton'
 };
 const prepTheme = () => (document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark');
 const PREP_CIRCUIT = { E: 'EYBLS', O: 'OTE', G: 'GRIND', N: 'NEPSAC' };

@@ -395,7 +395,10 @@
     if (!school || school.circuit) return school;
     const st = stateIn(school.towns[0]);
     const here = [String(state || '').trim().toUpperCase(), stateIn(hometown)];
-    return here.includes(st) || !here.some(x => US.has(x)) ? school : null;
+    // DC, Maryland and Virginia are one metro: a DeMatha kid listed in DC is
+    // at the same DeMatha.
+    const metro = x => ['DC', 'MD', 'VA'].includes(x);
+    return here.includes(st) || (metro(st) && here.some(metro)) || !here.some(x => US.has(x)) ? school : null;
   }
   // For the high-school season (prep-core.js): the prep programs, and the
   // one a player's listed school is.
