@@ -13,7 +13,7 @@ const PrepUI = { tab: 'home', div: 'East', lead: 'ALL', cache: null };
 const HS_LOGOS = {
   'AZ Compass': 'az-compass', 'Montverde Academy': 'montverde', 'Link Academy': 'link-on-*', 'Spire Academy': 'spire',
   'La Lumiere': 'la-lumiere-on-*', 'CIA Bella Vista': 'bella-vista', 'Wasatch Academy': 'wasatch', 'Brewster Academy': 'brewster',
-  'Long Island Lutheran': 'long-island-lutheran', 'Faith Family Academy': 'faith-family', 'Dream City Christian': 'dream-city',
+  'Long Island Lutheran': 'long-island-lutheran-on-*', 'Faith Family Academy': 'faith-family', 'Dream City Christian': 'dream-city',
   'Oak Hill Academy': 'oak-hill', 'Sunrise Christian': 'sunrise-christian-on-*', 'Iowa United Prep': 'iowa-united-on-*',
   'Tennessee Collegiate Academy': 'tennessee-collegiate', 'The St. James': 'st-james-on-*', 'Veritas Academy': 'veritas',
   'Utah Prep': 'utah-prep', 'Monarch Academy': 'monarch', "Master's Academy": 'masters',
@@ -27,7 +27,7 @@ const HS_LOGOS = {
   'Worcester Academy': 'worcester', 'South Kent School': 'south-kent-on-*', 'Newman School': 'newman', 'New Hampton School': 'new-hampton',
   'DeMatha Catholic': 'dematha', 'Roselle Catholic': 'roselle-catholic-on-*', 'Roman Catholic': 'roman-catholic', 'Camden': 'camden',
   'Maple Grove High School': 'maple-grove', 'Maple Grove HS': 'maple-grove', 'Mount Vernon High School': 'mount-vernon', 'Mount Vernon HS': 'mount-vernon', 'Paul VI': 'paul-vi-on-*',
-  'Gonzaga College HS': 'gonzaga-on-*', 'Archbishop Stepinac': 'stepinac-on-*', 'Imhotep Charter': 'imhotep',
+  'Gonzaga College HS': 'gonzaga-on-*', 'Archbishop Stepinac': 'stepinac', 'Imhotep Charter': 'imhotep',
   'St. Frances Academy': 'st-frances', 'Westtown School': 'westtown', 'Milton Academy': 'milton'
 };
 const prepTheme = () => (document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark');
