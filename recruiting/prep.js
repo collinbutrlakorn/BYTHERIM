@@ -25,7 +25,8 @@ const HS_LOGOS = {
   'Briarcrest Christian': 'briarcrest',
   'St. Thomas More': 'st-thomas-more', 'Cushing Academy': 'cushing', 'Bridgton Academy': 'bridgton-on-*', 'Vermont Academy': 'vermont',
   'Worcester Academy': 'worcester', 'South Kent School': 'south-kent-on-*', 'Newman School': 'newman', 'New Hampton School': 'new-hampton',
-  'DeMatha Catholic': 'dematha', 'Roselle Catholic': 'roselle-catholic', 'Paul VI': 'paul-vi-on-*',
+  'DeMatha Catholic': 'dematha', 'Roselle Catholic': 'roselle-catholic-on-*', 'Roman Catholic': 'roman-catholic', 'Camden': 'camden',
+  'Maple Grove High School': 'maple-grove', 'Maple Grove HS': 'maple-grove', 'Mount Vernon High School': 'mount-vernon', 'Mount Vernon HS': 'mount-vernon', 'Paul VI': 'paul-vi-on-*',
   'Gonzaga College HS': 'gonzaga-on-*', 'Archbishop Stepinac': 'stepinac-on-*', 'Imhotep Charter': 'imhotep',
   'St. Frances Academy': 'st-frances', 'Westtown School': 'westtown', 'Milton Academy': 'milton'
 };
