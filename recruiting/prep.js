@@ -18,7 +18,11 @@ const HS_LOGOS = {
   'Tennessee Collegiate Academy': 'tennessee-collegiate', 'The St. James': 'st-james-on-*', 'Veritas Academy': 'veritas',
   'Utah Prep': 'utah-prep', 'Monarch Academy': 'monarch', "Master's Academy": 'masters',
   'Dynamic Prep': 'dynamic-prep-on-*', 'Calvary Christian': 'calvary-christian-on-*', 'Columbus': 'columbus', 'Southeastern Prep': 'southeastern-prep',
-  'Moravian Prep': 'moravian-prep-on-*', 'Woodstock Academy': 'woodstock', 'Coronado': 'coronado-on-*'
+  'Moravian Prep': 'moravian-prep-on-*', 'Woodstock Academy': 'woodstock', 'Coronado': 'coronado-on-*',
+  'Prolific Prep': 'prolific', 'Huntington Prep': 'huntington', 'DME Academy': 'dme-on-*', 'Hamilton Heights': 'hamilton-heights',
+  'Winston-Salem Christian': 'winston-salem', 'Western Reserve Academy': 'western-reserve', 'Southern California Academy': 'socal',
+  'Combine Academy': 'combine', 'West Oaks Academy': 'west-oaks', 'Mt. Zion Prep': 'mt-zion-on-*', 'Clinton Grace Christian': 'clinton-grace-on-*',
+  'Briarcrest Christian': 'briarcrest'
 };
 const prepTheme = () => (document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark');
 const PREP_CIRCUIT = { E: 'EYBLS', O: 'OTE', G: 'GRIND', N: 'NEPSAC' };
