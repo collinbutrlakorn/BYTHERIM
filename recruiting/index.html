@@ -147,6 +147,10 @@
       <button class="nav-btn" onclick="switchTab('summer')">Summer Circuit</button>
       <button class="nav-btn" onclick="switchTab('prep')">High School</button>
     </nav>
+    <div class="simweek" id="simWeekBar" hidden>
+      <span class="simweek-where" id="simWeekWhere" aria-live="polite"></span>
+      <button type="button" class="simweek-btn" id="simWeekGo" onclick="SimWeek.run()">Sim Week</button>
+    </div>
   </div>
   <!-- END OF UPDATED HEADER -->
 
@@ -407,6 +411,7 @@
   <script src="app.js"></script>
   <script src="portal.js"></script>
   <script src="prep.js"></script>
+  <script src="simweek.js"></script>
 
   <!-- The shared BYTHERIM footer is added by site.js. -->
 </body>

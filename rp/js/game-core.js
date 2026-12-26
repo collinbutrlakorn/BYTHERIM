@@ -591,7 +591,7 @@ function buildConsistentBoxes(homeRaw, awayRaw, homeScore, awayScore, opts = {})
   if (acc) [H, A].forEach(b => { acc.pts += sumKey(b, 'pts'); acc.load += loadOf(b); });
   const implied = (score, b) => score / ((opts.ppp || POINTS_PER_POSS) * relEff(b));
   const lenK = (opts.gameMinutes || 40) / 40;
-  const poss = Math.max(Math.round(56 * lenK), Math.min(Math.round(84 * lenK), Math.round((implied(homeScore, H) + implied(awayScore, A)) / 2 + (rnd() - 0.5) * 3)));
+  const poss = Math.max(Math.round(56 * lenK), Math.min(Math.round((opts.possMax || 84) * lenK), Math.round((implied(homeScore, H) + implied(awayScore, A)) / 2 + (rnd() - 0.5) * 3)));
   const orb = (off, def) => {
     const o = sumKey(off, 'oreb'), d = sumKey(def, 'dreb');
     return Math.min(0.42, Math.max(0.2, o + d > 0 ? o / (o + d) : 0.29));
@@ -734,7 +734,7 @@ function simulateSingleGame(homeTeam, awayTeam, opts = {}) {
   // Both teams' lines are built together: possessions, rebounds, steals
   // and fouls all depend on what the other team did.
   const touchOf = list => list.map(x => { const e = x.player.expectedStats || {}; return [parseFloat(e.twoPPct), parseFloat(e.threePPct)]; });
-  const { homeBoxes, awayBoxes } = buildConsistentBoxes(homeRaw.map(x => x.box), awayRaw.map(x => x.box), homeScore, awayScore, { touch: { home: touchOf(homeRaw), away: touchOf(awayRaw) }, effNorm: opts.effNorm, effAcc: opts.effAcc, gameMinutes, shotCap: opts.shotCap, rebCap: opts.rebCap, ppp: opts.ppp });
+  const { homeBoxes, awayBoxes } = buildConsistentBoxes(homeRaw.map(x => x.box), awayRaw.map(x => x.box), homeScore, awayScore, { touch: { home: touchOf(homeRaw), away: touchOf(awayRaw) }, effNorm: opts.effNorm, effAcc: opts.effAcc, gameMinutes, shotCap: opts.shotCap, rebCap: opts.rebCap, ppp: opts.ppp, possMax: opts.possMax });
   [homeBoxes, awayBoxes].forEach(b => fitMinutes(b, 5 * gameMinutes, gameMinutes));
 
   return {

@@ -102,6 +102,7 @@ window.UIController = {
         // One simulation at a time: extra clicks while one is running are
         // ignored rather than queued up behind it.
         if (SimEngine.isSimBusy()) return;
+        if (await SimEngine.catchUp()) return;
         if (SimEngine.state.ncaaDone) { SimEngine.openOffseason(); return; }
         // Spinner first, then yield a frame so it actually paints before
         // the simulation blocks the thread.

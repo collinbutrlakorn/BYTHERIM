@@ -38,7 +38,11 @@ const SC = require('../js/summer-core.js');
   const avg = a => a.reduce((x, y) => x + y, 0) / Math.max(1, a.length);
   const w2 = avg(calib.map(r => r.written.aau[8])), s2 = avg(calib.map(r => parseFloat(r.summer.aau.fg2)));
   const wa = avg(calib.map(r => r.written.aau[4] / r.written.aau[1])), sa = avg(calib.map(r => r.summer.aau.apg / r.summer.aau.mpg));
-  ok(calib.length > 200 && Math.abs(w2 - s2) < 3.5 && Math.abs(wa - sa) / wa < 0.2, `shooting and passing as written (2P% ${w2.toFixed(1)} written, ${s2.toFixed(1)} played; assists per minute ${wa.toFixed(3)} vs ${sa.toFixed(3)})`);
+  // High schoolers shoot below what's written (see summer-core.js), but the
+  // better shooters on paper are still the better shooters played.
+  const byW = calib.slice().sort((a, b) => a.written.aau[8] - b.written.aau[8]), third = Math.floor(byW.length / 3);
+  const made2 = l => avg(l.map(r => parseFloat(r.summer.aau.fg2)));
+  ok(calib.length > 200 && s2 < w2 && w2 - s2 < 10 && made2(byW.slice(-third)) > made2(byW.slice(0, third)) + 1 && Math.abs(wa - sa) / wa < 0.2, `shooting and passing as written, a notch down (2P% ${w2.toFixed(1)} written, ${s2.toFixed(1)} played; assists per minute ${wa.toFixed(3)} vs ${sa.toFixed(3)})`);
   const ag = opening.games.filter(g => g.ev !== 'FIBA').map(g => g.b[0].reduce((n, l) => n + l[1], 0));
   ok(ag.every(m => m >= 155 && m <= 165), `AAU games are 32 minutes (${Math.min(...ag)}-${Math.max(...ag)} team minutes)`);
   await playSeason(Sim);

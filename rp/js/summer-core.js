@@ -62,11 +62,26 @@
   const AAU_LEAGUE_MIN = 8;
   const isDepth = id => /^aau\|/.test(id);
   // A program's player who isn't on anyone's board.
-  function localPlayer(program, season, i) {
+  // Real teams don't collect big men. Filler players are guards and wings;
+  // a team gets a big from the filler only while it's short of them.
+  const isBigPos = pos => /^(C|PF|F\/C)$/.test(String(pos || '').toUpperCase().split(/[\/,]/)[0]) || String(pos).toUpperCase() === 'F/C';
+  const SMALL = ['PG', 'SG', 'SF', 'PG', 'SG', 'SF', 'CG', 'SF'];
+  // members: the positions already on the team; n: how many to add; bigs:
+  // how many bigs a team like this carries.
+  function fillPositions(members, n, bigs, offset = 0) {
+    let need = Math.max(0, bigs - members.filter(isBigPos).length);
+    const hasC = members.some(p => String(p).toUpperCase() === 'C');
+    const out = [];
+    for (let i = 0; i < n; i++) out.push(SMALL[(i + offset) % SMALL.length]);
+    // The bigs sit in the middle of the filler, not at the top of it.
+    for (let k = 0; need > 0 && k < n; k++, need--) out[Math.min(n - 1, 1 + k * 2)] = k === 0 && !hasC && bigs > 1 ? 'C' : 'PF';
+    return out;
+  }
+  function localPlayer(program, season, i, at) {
     const rng = rngFor(`summer|${season}|depth|${program}|${i}`);
     const RGn = root.RosterGen;
     const who = RGn && RGn.americanIdentity ? RGn.americanIdentity(null, rng) : { name: `${program} ${i + 1}` };
-    const pos = POS_CYCLE[(i + (hash(program) % POS_CYCLE.length)) % POS_CYCLE.length];
+    const pos = at || POS_CYCLE[(i + (hash(program) % POS_CYCLE.length)) % POS_CYCLE.length];
     const b = RGn && RGn.generateBuild ? RGn.generateBuild(pos, rng) : { ht: "6'4", wt: '185' };
     return { id: `aau|${season}|${program}|${i}`, name: who.name, pos, ht: b.ht, wt: b.wt, rating: Math.round(66 + rng() * 7), depth: true };
   }
@@ -123,8 +138,8 @@
     const out = list.map(p => {
       p.members.sort(byRank);
       p.members.forEach(m => teamOf.set(m.id, p.name));
-      const fill = [];
-      for (let i = 0; size(p) + i < ROSTER_MIN; i++) fill.push(localPlayer(p.name, season, i));
+      const fill = [], spots = fillPositions(p.members.map(m => m.pos), Math.max(0, ROSTER_MIN - size(p)), 2, hash(p.name) % 3);
+      for (let i = 0; size(p) + i < ROSTER_MIN; i++) fill.push(localPlayer(p.name, season, i, spots[i]));
       depth.push(...fill);
       return { name: p.name, circuit: p.circuit, region: p.region, guest: !!p.guest, roster: p.members.concat(fill).map(m => m.id), moved: p.members.filter(m => m.moved).map(m => m.id) };
     });
@@ -295,10 +310,29 @@
   // Minutes on a deep summer roster, best player first (per 32 or 40).
   const MIN_TEMPLATE = { aau: [25, 23, 21, 19, 17, 15, 13, 10, 7, 5, 3, 2], fiba: [30, 28, 26, 24, 22, 19, 16, 13, 10, 7, 4, 1], hs: [29, 27, 25, 23, 20, 14, 10, 7, 4, 1, 0, 0] };
 
+  // High-school-age players shoot worse and swing more than their written
+  // lines suggest, the younger and the less heralded the more so.
+  const YOUNG = [0, 0.022, 0.048, 0.072];
+  const STEADY = [40, 30, 21, 14];          // PlayerCore consistency, 0-100
+  // Three-point volume a scouting report's shooter takes, at least.
+  const SHOOTER_PAR = { PG: 0.38, CG: 0.4, SG: 0.44, G: 0.42, SF: 0.36, W: 0.38, F: 0.3, PF: 0.24, 'F/C': 0.2, C: 0.17 };
+  function kidShooting(e, p, yrs, local) {
+    const young = YOUNG[yrs], rank = p.rank || 999;
+    const tier = rank <= 25 ? 0 : rank <= 100 ? 0.012 : rank <= 300 ? 0.03 : 0.045;
+    const corner = local && rank > 100 ? 0.015 : 0;
+    e.twoPPct = clamp(0.462 + (e.twoPPct - 0.52) * 0.6 - young - tier - corner, 0.33, 0.6);
+    e.threePPct = clamp(0.312 + (e.threePPct - 0.35) * 0.65 - young * 0.6 - tier * 0.5 - corner + (p.sh > 0 ? 0.015 : 0), 0.22, 0.41);
+    e.ftPct = clamp(e.ftPct - 0.025 - young * 0.8 - tier * 0.5, 0.45, 0.9);
+    e.tov = e.tov * (1.15 + 0.08 * yrs);
+    e.cons = clamp(STEADY[yrs] + (rank <= 25 ? 12 : rank <= 100 ? 6 : 0), 5, 60);
+  }
+
   // A team's players (sorted best first), each with his expected line for
   // this event: his per-minute rates and shooting, minutes by his place in
   // the rotation, and the team's scoring sized to a believable game.
-  function profileTeam(members, kind) {
+  // opts: { season } (the school year starting then, for ages), { local }
+  // (a small local school rather than a program).
+  function profileTeam(members, kind, opts = {}) {
     const G = GAME_MIN[kind], M = 5 * G;
     const list = members.slice().sort((a, b) => (b.talent || 0) - (a.talent || 0));
     const lines = list.map(p => (p.depth ? null : writtenLine(p, kind)));
@@ -307,27 +341,40 @@
     // plays more than a specialist of the same standing).
     const avgM = lines.filter(Boolean).reduce((n, l) => n + l.mpg, 0) / Math.max(1, lines.filter(Boolean).length) || 24;
     let mins = list.map((p, i) => (tmpl[i] || 0) * (lines[i] ? Math.pow(clamp(lines[i].mpg / avgM, 0.6, 1.4), 0.5) : 1));
-    const tot = mins.reduce((n, m) => n + m, 0) || 1;
-    mins = mins.map(m => Math.min(G * 0.9, m * M / tot));
+    // Only so many bigs play at once: past the third, they wait their turn.
+    let bigs = 0;
+    mins = mins.map((m, i) => (isBigPos(list[i].pos) && ++bigs > 3 ? m * 0.55 : m));
+    const left = mins.reduce((n, m) => n + m, 0) || 1;
+    mins = mins.map(m => Math.min(G * 0.9, m * M / left));
     const out = list.map((p, i) => {
       const m = mins[i];
       if (p.depth) {
         // National-team depth: a modest line for his standing.
-        const q = clamp((p.rating - 62) / 16, 0, 1);
-        return { id: p.id, exp: { mpg: m, ppg: m * (0.22 + q * 0.12), rpg: m * 0.16, apg: m * 0.06, stl: m * 0.03, blk: m * 0.02, tov: m * 0.05, pf: m / 11, fta: m * 0.07, ftPct: 0.68, threePar: PAR_DEFAULT[p.pos] || 0.35, threePPct: 0.31 + q * 0.04, twoPPct: 0.46 + q * 0.05 } };
+        const q = clamp((p.rating - 62) / 16, 0, 1), big = isBigPos(p.pos), guard = /^(PG|CG|SG|G)$/.test(p.pos);
+        // A local team's role players are small and miss a lot.
+        const low = opts.local ? 0.015 : 0;
+        return { id: p.id, exp: { mpg: m, ppg: m * (0.22 + q * 0.12), rpg: m * (big ? 0.21 : guard ? 0.11 : 0.15), apg: m * (guard ? 0.08 : 0.04), stl: m * 0.03, blk: m * (big ? 0.035 : guard ? 0.006 : 0.014), tov: m * 0.07, pf: m / 11, fta: m * 0.07, ftPct: 0.6 + q * 0.06 - low, threePar: PAR_DEFAULT[p.pos] || 0.35, threePPct: 0.265 + q * 0.05 - low, twoPPct: (big ? 0.43 : 0.4) + q * 0.05 - low, cons: 12 } };
       }
       const l = lines[i], per = v => (v == null ? 0 : v / l.mpg);
-      const att2 = l.fga2, att3 = l.fga3 != null && l.fga3 <= 15 ? l.fga3 : null;
-      const par = att2 != null && att3 != null && att2 + att3 > 0 ? att3 / (att2 + att3) : (PAR_DEFAULT[p.pos] || 0.35);
+      // A shooter's three-point attempts left at zero are a gap in the
+      // sheet, not a man who never shoots one.
+      const sh = p.sh || 0, att2 = l.fga2;
+      const att3 = l.fga3 != null && l.fga3 <= 15 && !(l.fga3 === 0 && (sh > 0 || l.fg3 > 0)) ? l.fga3 : null;
+      let par = att2 != null && att3 != null && att2 + att3 > 0 ? att3 / (att2 + att3) : (PAR_DEFAULT[p.pos] || 0.35);
+      if (sh > 0) par = Math.max(par, SHOOTER_PAR[p.pos] || 0.3);
+      if (sh < 0) par = Math.min(par, 0.25);
       const pct = (v, lo, hi, d) => (v == null || v > 100 || v <= 0 ? d : clamp(v / 100, lo, hi));
-      return {
+      const o = {
         id: p.id, from: l.from,
         exp: {
           mpg: m, ppg: per(l.ppg) * m, rpg: per(l.rpg) * m, apg: per(l.apg) * m, stl: per(l.spg) * m, blk: per(l.bpg) * m,
           tov: Math.max(0.2, per(l.topg) * m), pf: m / 11, fta: (l.fta != null && l.fta <= 20 ? per(l.fta) : per(l.ppg) * 0.2) * m,
-          ftPct: pct(l.ft, 0.4, 0.95, 0.7), threePar: clamp(par, 0.01, 0.7), threePPct: pct(l.fg3, 0.15, 0.5, 0.32), twoPPct: pct(l.fg2, 0.36, 0.8, 0.5)
+          ftPct: pct(l.ft, 0.4, 0.95, 0.7), threePar: clamp(par, 0.01, 0.7), threePPct: pct(l.fg3 || null, 0.15, 0.5, 0.32), twoPPct: pct(l.fg2, 0.36, 0.8, 0.5)
         }
       };
+      const yrs = opts.season && p.cls ? clamp(p.cls - opts.season - 1, 0, 3) : p.yrs || 0;
+      kidShooting(o.exp, p, yrs, opts.local);
+      return o;
     });
     // A believable team: scoring and rebounding in range for the game's
     // length, by taking from volume (who shoots, who rebounds) rather than
@@ -454,13 +501,13 @@
     programs.forEach(pg => {
       const members = pg.roster.map(id => info.get(id)).filter(Boolean).map(m => ({ ...m, talent: talentOf(m) }));
       members.forEach(note);
-      profileTeam(members, 'aau').forEach(o => { prof[o.id] = prof[o.id] || {}; prof[o.id].a = o.exp; });
+      profileTeam(members, 'aau', { season }).forEach(o => { prof[o.id] = prof[o.id] || {}; prof[o.id].a = o.exp; });
     });
     if (fiba) {
       fiba.teams.forEach(t => {
         const members = t.players.map(p => (p.depth ? { ...p, talent: p.rating } : info.get(p.id) ? { ...info.get(p.id), talent: talentOf(info.get(p.id)) } : null)).filter(Boolean);
         members.forEach(note);
-        profileTeam(members, 'fiba').forEach(o => { prof[o.id] = prof[o.id] || {}; prof[o.id].f = o.exp; });
+        profileTeam(members, 'fiba', { season }).forEach(o => { prof[o.id] = prof[o.id] || {}; prof[o.id].f = o.exp; });
       });
     }
     const P = { v: 2, rev: 1, season, step: 0, steps, done: false, programs, circuits: circuitList, fiba, names, games: [], seen: {}, prof, tal, pos, cls };
@@ -503,7 +550,8 @@
       const H = team(home, kind), A = team(away, kind);
       const res = G.simulateSingleGame(H, A, {
         homeCourtEdge: 0, marginScale: 1.2, marginVarianceStd: 10, paceVarianceStd: 8,
-        expectedTotal: H.pts + A.pts, gameMinutes: GAME_MIN[kind], effNorm: P.norm && P.norm[kind]
+        expectedTotal: H.pts + A.pts, gameMinutes: GAME_MIN[kind], effNorm: P.norm && P.norm[kind],
+        ppp: kind === 'aau' ? 0.94 : 0.98, possMax: 100
       });
       const lines = boxes => boxes.map(({ player, box }, i) => ({ ...box, id: player.id, name: player.name, pos: player.pos, started: i < 5 }));
       return { homeScore: res.homeScore, awayScore: res.awayScore, homeLines: lines(res.homePlayerBoxes), awayLines: lines(res.awayPlayerBoxes) };
@@ -904,7 +952,7 @@
   const gameLine = l => [`${l.pts} pts`, l.reb >= 6 ? `${l.reb} reb` : '', l.ast >= 5 ? `${l.ast} ast` : ''].filter(Boolean).join(', ');
 
 
-  const api = { hash, rngFor, assignPrograms, fibaEvent, buildNations, plan, playStep, simPlay, view, lines, finish, runSummer, snapshot, applyLines, settle, profileTeam, writtenLine, GAME_MIN, LINE_KEYS, unpack, linesOf, line, Ledger, gameScore, offScore, pack, standouts, buzzFor, NATIONS, ROSTER_MIN, ROSTER_MAX, LINE };
+  const api = { hash, rngFor, assignPrograms, fibaEvent, buildNations, plan, playStep, simPlay, view, lines, finish, runSummer, snapshot, applyLines, settle, profileTeam, writtenLine, fillPositions, isBigPos, GAME_MIN, LINE_KEYS, unpack, linesOf, line, Ledger, gameScore, offScore, pack, standouts, buzzFor, NATIONS, ROSTER_MIN, ROSTER_MAX, LINE };
   root.SummerCore = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

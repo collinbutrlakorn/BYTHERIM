@@ -91,6 +91,7 @@ window.SimEngine = {
       if (u && this.state.teams.length) this.offerCloudSave();
     });
     await this.setupHomeScreen();
+    this.watchForOtherPages();
   },
 
 
@@ -275,6 +276,7 @@ window.SimEngine = {
         const savedState = await db.leagueState.get(1);
 
         if (savedState) {
+          this._loadedStamp = savedState.savedAt || 0;
           this.logNews("Loading save state from IndexedDB...");
           this.state.year = savedState.currentYear || 2028;
           this.state.week = savedState.currentWeek || 0;
@@ -506,7 +508,8 @@ window.SimEngine = {
           hsCalendar: this.state.hsCalendar || null,
           proPlayers: this.state.proPlayers || [],
           clubSeason: this.state.clubSeason || null,
-          genResets: this.state.genResets || {}
+          genResets: this.state.genResets || {},
+          savedAt: this.stampSave()
         });
         await db.teams.clear();
         // Teams are stored WITHOUT their rosters: team.roster holds the same
@@ -1341,7 +1344,9 @@ window.SimEngine = {
       };
       const gp = n('gp'), ppg = n('ppg'), mpg = n('mpg');
       if (!gp || ppg == null || !mpg) return;
-      out[t] = KEYS.map(n);
+      const row = KEYS.map(n);
+      if (row[KEYS.indexOf('fga3')] === 0 && row[KEYS.indexOf('fg3')] > 0) row[KEYS.indexOf('fga3')] = null;
+      out[t] = row;
     });
     return Object.keys(out).length ? out : null;
   },
@@ -1370,7 +1375,7 @@ window.SimEngine = {
         orebPct: num(get('oreb')), drebPct: num(get('dreb')), trbPct: num(get('trb')),
         astPct: num(get('ast')), blkPct: num(get('blk')), stlPct: num(get('stl')),
         ftr: num(get('ftr')), p3ar: num(get('p3ar')),
-        fga3: num(get('fga3')), fga2: num(get('fga2')), fta: num(get('fta')),
+        fga3: num(get('fga3')) === 0 && num(get('fg3')) > 0 ? null : num(get('fga3')), fga2: num(get('fga2')), fta: num(get('fta')),
         rimFga: num(get('rimfga')), longMidFga: num(get('longmidfga')),
         fg3: num(get('fg3')), ft: num(get('ft'))
       };
@@ -1412,6 +1417,7 @@ window.SimEngine = {
       gpTotal += gp;
       let fga2 = g('fga2'), fga3 = g('fga3');
       if (fga3 !== null && (fga3 > 25 || (fga2 !== null && fga3 > fga2 * 4 + 6))) fga3 = null;   // a typo, not a volume
+      if (fga3 === 0 && g('fg3') > 0) fga3 = null;                                                // left at zero, not a man who never shoots
       if (fga2 !== null && fga2 > 35) fga2 = null;
       const fg2 = g('fg2'), fg3 = g('fg3'), ft = g('ft'), fta = g('fta');
       if (pctOk(fg2) && fg2 > 20) add('fg2', fg2 / 100 - L.d2, w * Math.max(1, fga2 || 6));
@@ -2045,7 +2051,8 @@ window.SimEngine = {
     const { all } = this.summerPeople();
     const overseas = r => String(r.state || '').toUpperCase() === 'INT';
     const info = r => ({ id: r.id, name: r.name, rank: Number(r.rsci) || null, rating: Number(r.recRating) || 0, recRating: Number(r.recRating) || 0,
-      talent: HSCore.proTalent(r), pos: r.pos || '', cls: Number(r.recClassYear) || null, written: r.written || null });
+      talent: HSCore.proTalent(r), pos: r.pos || '', cls: Number(r.recClassYear) || null, written: r.written || null,
+      sh: r.scout && typeof RecruitGen !== 'undefined' ? RecruitGen.traitsOf(r.scout).shoot : 0 });
     // The rising seniors and juniors play AAU.
     const aauPlayers = all.filter(r => [season + 1, season + 2].includes(Number(r.recClassYear)) && !overseas(r))
       .map(r => ({ ...info(r), aauTeam: r.aauTeam || '', state: r.state, sheet: !r.genRecruit }));
@@ -4417,9 +4424,42 @@ window.SimEngine = {
     if (this._skipping) { this._skipDirty = true; return; }
     try {
       if (typeof db !== 'undefined' && db.leagueState && db.leagueState.update) {
-        await db.leagueState.update(1, { hsCalendar: this.state.hsCalendar || null, prep: this.state.prep || null, prepPrev: this.state.prepPrev || null, prepHistory: this.state.prepHistory || [], classFinals: this.state.classFinals || {}, recruitingLive: this.liveRecruitingSnapshot(), proPlayers: this.state.proPlayers || [], clubSeason: this.state.clubSeason || null });
+        await db.leagueState.update(1, { hsCalendar: this.state.hsCalendar || null, prep: this.state.prep || null, prepPrev: this.state.prepPrev || null, prepHistory: this.state.prepHistory || [], classFinals: this.state.classFinals || {}, recruitingLive: this.liveRecruitingSnapshot(), proPlayers: this.state.proPlayers || [], clubSeason: this.state.clubSeason || null, savedAt: this.stampSave() });
       }
     } catch (e) { console.warn('Saving the high-school calendar:', e); }
+  },
+
+  // ---------- Two pages, one save ----------
+  // The Recruiting page's Sim Week button runs this engine against the same
+  // save. Every write is stamped, so a page that didn't make the latest one
+  // knows to read the save again before it writes over it.
+  stampSave() {
+    const t = Date.now();
+    (this._stamps || (this._stamps = new Set())).add(t);
+    return t;
+  },
+  async savedElsewhere() {
+    if (typeof db === 'undefined' || !db.leagueState) return false;
+    try {
+      const s = await db.leagueState.get(1);
+      return !!(s && s.savedAt && s.savedAt !== this._loadedStamp && !(this._stamps && this._stamps.has(s.savedAt)));
+    } catch (e) { return false; }
+  },
+  // Reloads the page straight back into the save if another page has moved
+  // it on. Returns true when it did.
+  async catchUp() {
+    if (!this.state.teams.length || this.isSimBusy() || !(await this.savedElsewhere())) return false;
+    try { sessionStorage.setItem('btr-rp-resume', '1'); } catch (e) { /* the home screen it is */ }
+    location.reload();
+    return true;
+  },
+  watchForOtherPages() {
+    if (typeof document === 'undefined' || /[?&]embed=1/.test(location.search)) return;
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') this.catchUp(); });
+    window.addEventListener('focus', () => this.catchUp());
+    let resume = false;
+    try { resume = sessionStorage.getItem('btr-rp-resume') === '1'; sessionStorage.removeItem('btr-rp-resume'); } catch (e) { /* no storage */ }
+    if (resume) this.continueGame().then(() => this.toast('Save updated', 'Caught up with what was simulated on the Recruiting page.'));
   },
 
   phaseLabelShort() {

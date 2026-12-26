@@ -65,8 +65,8 @@
   // school: seniors and juniors in the top 100, the best underclassmen.
   const LIMIT = { 1: 100, 2: 100, 3: 50, 4: 25 };
   // Twelve or so to a team, never more than thirteen recruits' worth.
-  const ROSTER = [11, 13], CAP = 13;
-  const VERSION = 3;
+  const ROSTER = [11, 13], CAP = 13, BIGS = 3;
+  const VERSION = 4;
   const POS = ['PG', 'SG', 'SF', 'PF', 'C', 'SG', 'SF', 'PF', 'PG', 'C'];
   const isBig = pos => /C|PF/.test(String(pos || '').toUpperCase()) && !/G/.test(String(pos || '').toUpperCase());
   const isDepth = id => /^hs\|/.test(id);
@@ -78,7 +78,8 @@
     const R = root.RosterGen;
     const name = R && R.americanIdentity ? R.americanIdentity(null, rng).name : `${t.n} ${Number(i) + 1}`;
     const base = t.lg === 'IND' && !t.x ? 61 : 65;
-    return { id, name, pos: POS[(Number(i) + Number(ti)) % POS.length], rating: Math.round(base + rng() * 6), depth: true };
+    const pos = (t.dp && t.dp[Number(i) - t.d0]) || POS[(Number(i) + Number(ti)) % POS.length];
+    return { id, name, pos, rating: Math.round(base + rng() * 6), depth: true };
   }
 
   // ---------- what a player brings to a season ----------
@@ -154,31 +155,56 @@
     const add = (key, t) => { byKey.set(key, t); teams.push(t); return t; };
     (RG().prepSchools ? RG().prepSchools() : []).forEach(s => {
       const lg = LEAGUES.find(l => l.c === s.circuit) || leagueOf('IND');
-      add(s.name, { n: s.name, lg: lg.key, st: s.state, dv: DIV[s.state] || 'East', r: [], x: s.circuit === 'X' ? 1 : undefined });
+      add(s.name, { n: s.name, lg: lg.key, st: s.state, dv: DIV[s.state] || 'East', r: [], x: s.circuit === 'X' ? 1 : undefined, prep: 1 });
     });
     const local = new Map();
     const sat = p => {                       // a full prep: he stays home
       const h = RG().localSchool && RG().localSchool(p.hometown, `${String(p.name).toLowerCase()}|${p.cls}`);
       return h || { name: `${p.state} Christian`, circuit: '', state: p.state };
     };
-    people.filter(p => plays(p, year)).sort((a, b) => (a.rank || 999) + (a.cls - year) * 12 - (b.rank || 999) - (b.cls - year) * 12).forEach(p => {
+    // Seniors take their listed schools first. An underclassman big doesn't
+    // join a school that already has its share; he's still at home.
+    const senior = p => (p.cls === year + 1 ? 0 : 1);
+    const big = p => SC().isBigPos(p.pos);
+    const bigs = new Map();
+    const full = (t, p) => senior(p) && big(p) && (bigs.get(t) || 0) >= (t.lg === 'IND' && !t.prep ? 2 : BIGS);
+    const join = (t, p) => { t.r.push(p.id); if (big(p)) bigs.set(t, (bigs.get(t) || 0) + 1); };
+    people.filter(p => plays(p, year)).sort((a, b) => senior(a) - senior(b) || (a.rank || 999) + (a.cls - year) * 12 - (b.rank || 999) - (b.cls - year) * 12).forEach(p => {
       let sch = schoolIn(p, year);
       if (!sch) return;
       const own = sch.circuit && byKey.get(sch.name);
-      if (own && own.r.length < CAP) { own.r.push(p.id); return; }
+      if (own && own.r.length < CAP && !full(own, p)) { join(own, p); return; }
+      let bumped = own && own.r.length < CAP;
       if (own) sch = sat(p);
+      // Listed at a school that isn't a prep and already has its bigs: he
+      // starts out somewhere else.
+      const there = local.get(`${sch.name}|${sch.state}`);
+      if (there && full(there, p)) {
+        const home = sat(p);
+        sch = home.name !== sch.name ? home : { name: `${String(p.hometown || '').split(',')[0].trim() || p.state} Christian`, circuit: '', state: sch.state };
+        bumped = true;
+      }
       if (!US.has(sch.state)) return;      // plays abroad
       let k = `${sch.name}|${sch.state}`;
       if (local.has(k) && local.get(k).r.length >= CAP) return;
       if (!local.has(k)) local.set(k, { n: sch.name, lg: 'IND', st: sch.state, dv: DIV[sch.state], r: [], in: false });
       const t = local.get(k);
-      t.r.push(p.id);
-      if (p.rank && p.rank <= (LIMIT[p.cls - year] || 0)) t.in = true;
+      join(t, p);
+      // He was good enough for a prep, so his home team gets a season too.
+      if (bumped || (p.rank && p.rank <= (LIMIT[p.cls - year] || 0))) t.in = true;
     });
     const names = {};
     [...local.values()].filter(t => t.in).forEach(t => { names[t.n] = (names[t.n] || 0) + 1; delete t.in; teams.push(t); });
     teams.forEach(t => { if (names[t.n] > 1) t.n = `${t.n} (${t.st})`; });
-    teams.forEach((t, ti) => { const want = ROSTER[0] + Math.floor(rngFor(`size|${year}|${t.n}|${t.st}`)() * (ROSTER[1] - ROSTER[0] + 1)); for (let i = 0; t.r.length < want; i++) t.r.push(`hs|${year}|${ti}|${i}`); });
+    const posOfId = new Map(people.map(p => [p.id, p.pos]));
+    teams.forEach((t, ti) => {
+      const want = ROSTER[0] + Math.floor(rngFor(`size|${year}|${t.n}|${t.st}`)() * (ROSTER[1] - ROSTER[0] + 1));
+      // Filler players: programs carry three bigs, a local school one.
+      const n = Math.max(0, want - t.r.length);
+      t.d0 = 0;
+      t.dp = SC().fillPositions(t.r.map(id => posOfId.get(id)), n, t.lg === 'IND' && !t.prep ? 1 : BIGS, ti % 3);
+      for (let i = 0; i < n; i++) t.r.push(`hs|${year}|${ti}|${i}`);
+    });
 
     const P = { v: VERSION, rev: 1, year, step: 0, done: false, teams, sched: [], steps: [], ev: {}, g: [], b: {}, led: {}, out: {}, aw: null };
     const L = live(P, people);
@@ -296,7 +322,7 @@
   }
   // Puts the goals on the roster and fits everyone else around them: the
   // team still plays 160 minutes, and its totals stay believable.
-  const TEAM = { ppg: [54, 82], rpg: 32, apg: 15 };
+  const TEAM = { ppg: [54, 82], rpg: 36, apg: 15 };
   function shareOut(roster, goals) {
     const starters = roster.filter(p => goals.has(p.id)), rest = roster.filter(p => !goals.has(p.id));
     const sum = (list, f) => list.reduce((n, p) => n + f(p), 0);
@@ -361,9 +387,9 @@
         return { ...p, m: o.m, yrs: o.yrs, form: o.form, talent: (Number(p.talent) || 72) - o.yrs * 1.6 - o.upside * 0.7 };
       }).filter(Boolean);
       const mOf = new Map(members.map(x => [x.id, x]));
-      const roster = SC().profileTeam(members, 'hs').map(o => {
+      const roster = SC().profileTeam(members, 'hs', { local: t.lg === 'IND' && !t.prep }).map(o => {
         const x = mOf.get(o.id), e = { ...o.exp };
-        if (x.m) e.twoPPct = clamp(e.twoPPct * (1 + (x.m - 1) * 0.35), 0.36, 0.8);
+        if (x.form) e.twoPPct = clamp(e.twoPPct * (1 + (x.form - 1) * 0.4), 0.33, 0.62);
         return { id: x.id, name: x.name, pos: x.pos, rating: x.talent, expectedStats: e };
       });
       const recruits = members.filter(x => !x.depth), goals = new Map();
@@ -398,7 +424,7 @@
     };
     const H = side(h), A = side(a);
     const res = GC().simulateSingleGame(H, A, { homeCourtEdge: big ? 0 : 2, marginScale: 1.5, marginVarianceStd: 9, paceVarianceStd: 8,
-      expectedTotal: H.pts + A.pts, gameMinutes: SC().GAME_MIN.hs, effNorm: L.norm, shotCap: 0.52, rebCap: 0.56, ppp: 0.93 });
+      expectedTotal: H.pts + A.pts, gameMinutes: SC().GAME_MIN.hs, effNorm: L.norm, shotCap: 0.52, rebCap: 0.56, ppp: 0.9, possMax: 100 });
     [[h, res.homePlayerBoxes], [a, res.awayPlayerBoxes]].forEach(([i, list]) => {
       const goals = new Map(L.rosters[i].filter(p => p.goal).map(p => [p.id, p.goal]));
       list.forEach(({ player, box }) => {
@@ -409,7 +435,7 @@
         if (g.ppg >= 24) k[3] = r1((k[3] || 0) + g.ppg - box.pts);
         [['ppg', box.pts], ['rpg', box.reb], ['apg', box.ast]].forEach(([key, got], j) => {
           if (g[key] < 1) return;
-          k[j] = Math.round(clamp(k[j] * (1 + 0.16 * clamp((g[key] - got) / g[key], -0.8, 0.8)), 0.65, 1.6) * 1000) / 1000;
+          k[j] = Math.round(clamp(k[j] * (1 + 0.16 * clamp((g[key] - got) / g[key], -0.8, 0.8)), 0.5, 1.6) * 1000) / 1000;
         });
       });
     });
@@ -562,7 +588,9 @@
     const H = root.HSCore;
     return (recruits || []).filter(r => !r.fromOthers && Number(r.recClassYear) > year && Number(r.recClassYear) <= year + 4).map(r => ({
       id: r.id, name: r.name, rank: Number(r.rsci) || null, talent: H ? H.proTalent(r) : Number(r.rating) || 72, recRating: Number(r.recRating) || 0,
-      pos: r.pos || '', cls: Number(r.recClassYear), written: r.written || null, hs: r.hs || '', state: r.state || '', hometown: r.hometown || '', dob: r.dob || ''
+      pos: r.pos || '', cls: Number(r.recClassYear), written: r.written || null, hs: r.hs || '', state: r.state || '', hometown: r.hometown || '', dob: r.dob || '',
+      // What his scouting report says of his jumper: 1 a shooter, -1 not one.
+      sh: r.scout && RG().traitsOf ? RG().traitsOf(r.scout).shoot : 0
     }));
   }
   // A finished season in brief: the champions, the national awards, and

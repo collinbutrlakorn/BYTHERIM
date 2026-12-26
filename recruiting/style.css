@@ -1503,3 +1503,16 @@ a.query-btn { text-decoration: none; display: inline-flex; align-items: center; 
 .prep-rp-btn { display: inline-block; margin-left: auto; text-decoration: none; white-space: nowrap; }
 .prep-rp-row { text-align: center; }
 .prep-rp-row .prep-rp-btn { margin: 0; }
+
+/* ---- Sim Week (simweek.js) ---- */
+.simweek { display: flex; align-items: center; justify-content: flex-end; gap: 0.8rem; flex-basis: 100%; }
+.simweek[hidden] { display: none; }
+.simweek-where { color: var(--text-muted); font-size: 0.82rem; font-weight: 600; text-align: right; }
+.simweek-btn { background: var(--accent); border: 0; border-radius: 8px; color: var(--accent-contrast); cursor: pointer; font: inherit; font-size: 0.88rem; font-weight: 700; padding: 0.55rem 1.1rem; white-space: nowrap; }
+.simweek-btn:hover { filter: brightness(1.08); }
+.simweek-btn:disabled { cursor: progress; opacity: 0.6; }
+.simweek-frame { position: fixed; left: -20000px; top: 0; width: 1200px; height: 800px; border: 0; visibility: hidden; }
+.simweek-veil { position: fixed; inset: 0; z-index: 4000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.9rem; background: rgba(6, 7, 10, 0.82); color: #fff; }
+.simweek-spin { width: 34px; height: 34px; border: 3px solid rgba(255, 255, 255, 0.2); border-top-color: #fff; border-radius: 50%; animation: simweek-spin 0.8s linear infinite; }
+@keyframes simweek-spin { to { transform: rotate(360deg); } }
+@media (max-width: 760px) { .simweek { justify-content: space-between; } .simweek-where { text-align: left; } }
