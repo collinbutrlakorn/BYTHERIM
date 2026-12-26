@@ -22,7 +22,9 @@ const HS_LOGOS = {
   'Prolific Prep': 'prolific', 'Huntington Prep': 'huntington', 'DME Academy': 'dme-on-*', 'Hamilton Heights': 'hamilton-heights',
   'Winston-Salem Christian': 'winston-salem', 'Western Reserve Academy': 'western-reserve', 'Southern California Academy': 'socal',
   'Combine Academy': 'combine', 'West Oaks Academy': 'west-oaks', 'Mt. Zion Prep': 'mt-zion-on-*', 'Clinton Grace Christian': 'clinton-grace-on-*',
-  'Briarcrest Christian': 'briarcrest'
+  'Briarcrest Christian': 'briarcrest',
+  'St. Thomas More': 'st-thomas-more', 'Cushing Academy': 'cushing', 'Bridgton Academy': 'bridgton-on-*', 'Vermont Academy': 'vermont',
+  'Worcester Academy': 'worcester', 'South Kent School': 'south-kent-on-*', 'Newman School': 'newman', 'New Hampton School': 'new-hampton'
 };
 const prepTheme = () => (document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark');
 const PREP_CIRCUIT = { E: 'EYBLS', O: 'OTE', G: 'GRIND', N: 'NEPSAC' };
