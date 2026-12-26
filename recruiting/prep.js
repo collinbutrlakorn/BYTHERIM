@@ -31,7 +31,10 @@ const HS_LOGOS = {
   'St. Frances Academy': 'st-frances', 'Westtown School': 'westtown', 'Milton Academy': 'milton',
   'Duncanville': 'duncanville-on-*', 'IMG Academy': 'img', 'McEachern': 'mceachern', 'The Rock': 'the-rock',
   'St. Thomas Aquinas': 'st-thomas-aquinas', 'Legacy Early College': 'legacy-early-on-*', 'Brentwood Academy': 'brentwood', 'Newton': 'newton',
-  'Wheeler': 'wheeler', 'Pebblebrook': 'pebblebrook'
+  'Wheeler': 'wheeler', 'Pebblebrook': 'pebblebrook',
+  'Millard North': 'millard-north', 'Simeon': 'simeon', 'St. Vincent-St. Mary': 'st-vincent-st-mary',
+  'Wisconsin Lutheran': 'wisconsin-lutheran-on-*', "St. Mary's Prep": 'st-marys-prep',
+  'La Porte': 'la-porte', 'La Porte High School': 'la-porte', 'La Porte HS': 'la-porte'
 };
 const prepTheme = () => (document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark');
 const PREP_CIRCUIT = { E: 'EYBLS', O: 'OTE', G: 'GRIND', N: 'NEPSAC' };
