@@ -8,18 +8,23 @@
 const PrepUI = { tab: 'home', div: 'East', lead: 'ALL', cache: null };
 
 // School logos: files in hslogos/, by school name. A school without one
-// wears its initials.
+// wears its league's; a school in no league has none.
 const HS_LOGOS = {};
-const PREP_SMALL = /^(high|school|hs|academy|prep|the|of|and|christian|catholic)$/i;
-function prepLogo(name) {
-  const file = HS_LOGOS[String(name).replace(/ \([A-Z]{2}\)$/, '')];
-  if (file) return `<img class="hs-logo" src="../hslogos/${file}" alt="" loading="lazy">`;
-  const words = String(name).replace(/\(.*?\)|[.']/g, '').split(/[\s-]+/).filter(Boolean);
-  const main = words.filter(w => !PREP_SMALL.test(w));
-  const ini = main.length === 1 && /^[A-Z]{2,4}$/.test(main[0]) ? main[0] : (main.length > 1 ? main : words).slice(0, 3).map(w => w[0]).join('').toUpperCase();
-  let h = 0;
-  for (const c of String(name)) h = (h * 31 + c.charCodeAt(0)) % 360;
-  return `<span class="hs-logo" style="--h:${h}" aria-hidden="true">${portalEsc(ini.slice(0, 3))}</span>`;
+const PREP_CIRCUIT = { E: 'EYBLS', O: 'OTE', G: 'GRIND', N: 'NEPSAC' };
+let prepBySchool = null;
+function prepSchoolLeague(name) {
+  if (!prepBySchool) {
+    prepBySchool = new Map();
+    ((typeof RecruitGen !== 'undefined' && RecruitGen.prepSchools()) || []).forEach(s => prepBySchool.set(s.name, PREP_CIRCUIT[s.circuit] || ''));
+  }
+  return prepBySchool.get(name) || '';
+}
+// lg: the league a team played that season in, when the caller knows it.
+function prepLogo(name, lg) {
+  const bare = String(name).replace(/ \([A-Z]{2}\)$/, '');
+  if (HS_LOGOS[bare]) return `<img class="hs-logo" src="../hslogos/${HS_LOGOS[bare]}" alt="" loading="lazy">`;
+  const src = typeof Circuits !== 'undefined' ? Circuits.src(lg === 'IND' ? '' : lg || prepSchoolLeague(bare)) : '';
+  return src ? `<img class="hs-logo" src="${src}" alt="" loading="lazy">` : '';
 }
 
 // The stats a season has leaders in. need: enough shots to count.
@@ -111,7 +116,7 @@ function prepBits(D) {
   };
   const team = (i, bare) => {
     const k = D.natl.get(i);
-    return `<a class="prep-team" onclick="event.stopPropagation(); openPrepTeam(${i})">${prepLogo(P.teams[i].n)}${!bare && k <= 25 && P.g.length ? `<i>${k}</i>` : ''}${esc(P.teams[i].n)}</a>`;
+    return `<a class="prep-team" onclick="event.stopPropagation(); openPrepTeam(${i})">${prepLogo(P.teams[i].n, P.teams[i].lg)}${!bare && k <= 25 && P.g.length ? `<i>${k}</i>` : ''}${esc(P.teams[i].n)}</a>`;
   };
   const wl = i => `${D.records[i].w}-${D.records[i].l}`;
   const game = i => {

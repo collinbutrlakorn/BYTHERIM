@@ -49,7 +49,7 @@ const FIX = path.join(__dirname, 'fixtures');
   ok(noFlags.nhs.world.length === 12 && noFlags.nhs.world.every(HS.isInternational), '...against 12 internationals');
   const flaggedCls = cls.map((r, i) => ({ ...r, allStar: { mcd: i >= 20 && i < 44, jbc: false, nhs: false } }));
   const withFlags = HS.selectRosters(flaggedCls, 2029, []);
-  ok(withFlags.mcd.every(r => r.allStar.mcd), 'selections in the sheet\'s accolades column are used as they are');
+  ok(withFlags.mcd.map(r => r.rsci).join() === noFlags.mcd.map(r => r.rsci).join(), 'the sheet\'s accolades column names no one: the sim picks');
   const ew = HS.splitEastWest(noFlags.mcd.map((r, i) => ({ ...r, state: ['CA', 'NY', 'TX', 'FL'][i % 4] })));
   ok(ew.East.length === 12 && ew.West.length === 12, 'East and West, 12 a side');
 

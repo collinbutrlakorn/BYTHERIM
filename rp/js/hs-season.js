@@ -10,7 +10,7 @@
 //   - commitments are spread from his junior year to the spring
 //   - a few young-for-class players reclassify late in the season
 //   - McDonald's All-American, Jordan Brand Classic and Nike Hoop Summit
-//     rosters (from the sheet, filled out when short)
+//     rosters, picked by the sim
 //   - uncommitted internationals turn pro: a club and a pro stat line
 //
 // Everything is seeded by the player's name, so a save always tells the
@@ -236,7 +236,6 @@
     jbc: { name: 'Jordan Brand Classic', short: 'Jordan Brand', size: 24, pool: 75, announce: 0.55, round: 2, teams: ['Team Air', 'Team Flight'], when: 'NCAA Tournament second-round week' },
     nhs: { name: 'Nike Hoop Summit', short: 'Hoop Summit', size: 24, pool: 30, announce: 0.65, round: 3, teams: ['USA', 'World'], when: 'Sweet 16 week' }
   };
-  const flagged = (r, k) => !!(r.allStar && r.allStar[k]);
 
   // Picks from a ranked pool, leaning toward the top of it.
   function weightedFill(pool, n, rng) {
@@ -253,11 +252,10 @@
   // the class after, eligible for the Hoop Summit's World team.
   function selectRosters(members, classYear, nextIntl = []) {
     const us = members.filter(r => !isInternational(r) && Number(r.rsci) > 0).sort(byRank);
+    // The sim picks every one: the sheet's accolades don't name anyone.
     const pick = (key, pool, cap) => {
       const ev = EVENTS[key];
-      const chosen = pool.filter(r => flagged(r, key)).sort(byRank).slice(0, cap);
-      const rest = pool.filter(r => !chosen.includes(r) && (Number(r.rsci) || 999) <= ev.pool);
-      return chosen.concat(weightedFill(rest, cap - chosen.length, rngFor(`${classYear}|${key}`)));
+      return weightedFill(pool.filter(r => (Number(r.rsci) || 999) <= ev.pool), cap, rngFor(`${classYear}|${key}`));
     };
     // McDonald's: American high-schoolers (Canadians at US schools count)
     // from the top 35. The Jordan Brand Classic takes a wider net.
@@ -265,16 +263,13 @@
     const mcd = pick('mcd', hsPool, 24);
     const jbc = pick('jbc', hsPool, 24);
     const usa = pick('nhs', us.filter(r => !isForeignBorn(r)), 12);
-    // World: the class's internationals flagged in the sheet first, then
-    // the best of the rest, including top-100 recruits from outside the
-    // US (those at American high schools too) and the following class's.
+    // World: the best of the class's internationals, including top-100
+    // recruits from outside the US (those at American high schools too)
+    // and the following class's.
     const abroad = r => isInternational(r) || isForeignBorn(r);
-    const intl = members.filter(abroad);
-    const worldFlagged = intl.filter(r => flagged(r, 'nhs')).sort(byRank);
-    const worldRest = intl.filter(r => !worldFlagged.includes(r))
-      .concat(nextIntl.filter(abroad))
-      .sort((a, b) => (Number(b.rating) || 0) - (Number(a.rating) || 0));
-    const world = worldFlagged.concat(worldRest).slice(0, 12);
+    const world = members.filter(abroad).concat(nextIntl.filter(abroad))
+      .sort((a, b) => (Number(b.rating) || 0) - (Number(a.rating) || 0))
+      .slice(0, 12);
     return { mcd, jbc, nhs: { usa, world } };
   }
 

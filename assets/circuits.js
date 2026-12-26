@@ -1,14 +1,15 @@
 /* ============================================================
    AAU programs don't have logos of their own, so each one wears its
    circuit's (circuitlogos/): EYBL, 3SSB, UAA, PRO16, and the AAU
-   shield for programs outside the shoe circuits.
+   shield for programs outside the shoe circuits. The high school
+   leagues' logos (EYBLS, OTE, GRIND, NEPSAC) live there too.
 
    Circuits.logo('MoKan Elite') -> path for the current theme ('' if
    the name isn't an AAU program). Circuits.team(name) -> logo + name.
    ============================================================ */
 (function (root) {
   'use strict';
-  const FILES = { EYBL: 'eybl', '3SSB': '3ssb', UAA: 'uaa', PUMA: 'pro16', IND: 'aau' };
+  const FILES = { EYBL: 'eybl', '3SSB': '3ssb', UAA: 'uaa', PUMA: 'pro16', IND: 'aau', EYBLS: 'eybls', OTE: 'ote', GRIND: 'grind', NEPSAC: 'nepsac' };
   const LABELS = { EYBL: 'EYBL', '3SSB': '3SSB', UAA: 'UAA', PRO16: 'PUMA', PUMA: 'PUMA', INDEPENDENT: 'IND', IND: 'IND' };
   const here = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
   const BASE = here ? here.replace(/assets\/[^/]*$/, '') + 'circuitlogos/' : 'circuitlogos/';

@@ -1492,10 +1492,7 @@ a.query-btn { text-decoration: none; display: inline-flex; align-items: center; 
   .prep-list li > small:last-child { float: none; display: block; }
 }
 
-.hs-logo { display: inline-flex; align-items: center; justify-content: center; width: 1.7em; height: 1.7em; margin-right: 0.45em; vertical-align: middle; border-radius: 50%; object-fit: contain; flex: none; }
-span.hs-logo { background: hsl(var(--h) 42% 36%); color: #fff; font-family: 'Oswald', sans-serif; font-weight: 600; letter-spacing: 0; }
-span.hs-logo { font-size: 1em; line-height: 1; text-indent: 0; }
-span.hs-logo { font-size: 0.62em; width: 2.75em; height: 2.75em; margin-right: 0.7em; vertical-align: middle; position: relative; top: -0.12em; }
+.hs-logo { display: inline-block; width: 1.7em; height: 1.7em; margin-right: 0.45em; vertical-align: middle; object-fit: contain; flex: none; }
 .prep-leadgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 0.4rem 2rem; }
 .prep-more { align-self: flex-start; border: 0; background: none; padding: 0; font: inherit; font-size: 0.85rem; font-weight: 700; color: var(--accent); cursor: pointer; }
 .prep-path { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 1rem; margin: 0.5rem 0 0.2rem; font-size: 0.85rem; color: var(--text-main); }
