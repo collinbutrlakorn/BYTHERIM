@@ -16,7 +16,9 @@ const HS_LOGOS = {
   'Long Island Lutheran': 'long-island-lutheran', 'Faith Family Academy': 'faith-family', 'Dream City Christian': 'dream-city',
   'Oak Hill Academy': 'oak-hill', 'Sunrise Christian': 'sunrise-christian-on-*', 'Iowa United Prep': 'iowa-united-on-*',
   'Tennessee Collegiate Academy': 'tennessee-collegiate', 'The St. James': 'st-james-on-*', 'Veritas Academy': 'veritas',
-  'Utah Prep': 'utah-prep', 'Monarch Academy': 'monarch', "Master's Academy": 'masters'
+  'Utah Prep': 'utah-prep', 'Monarch Academy': 'monarch', "Master's Academy": 'masters',
+  'Dynamic Prep': 'dynamic-prep-on-*', 'Calvary Christian': 'calvary-christian-on-*', 'Columbus': 'columbus', 'Southeastern Prep': 'southeastern-prep',
+  'Moravian Prep': 'moravian-prep-on-*', 'Woodstock Academy': 'woodstock', 'Coronado': 'coronado-on-*'
 };
 const prepTheme = () => (document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark');
 const PREP_CIRCUIT = { E: 'EYBLS', O: 'OTE', G: 'GRIND', N: 'NEPSAC' };
