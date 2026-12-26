@@ -28,7 +28,10 @@ const HS_LOGOS = {
   'DeMatha Catholic': 'dematha', 'Roselle Catholic': 'roselle-catholic-on-*', 'Roman Catholic': 'roman-catholic', 'Camden': 'camden',
   'Maple Grove High School': 'maple-grove', 'Maple Grove HS': 'maple-grove', 'Mount Vernon High School': 'mount-vernon', 'Mount Vernon HS': 'mount-vernon', 'Paul VI': 'paul-vi-on-*',
   'Gonzaga College HS': 'gonzaga-on-*', 'Archbishop Stepinac': 'stepinac', 'Imhotep Charter': 'imhotep',
-  'St. Frances Academy': 'st-frances', 'Westtown School': 'westtown', 'Milton Academy': 'milton'
+  'St. Frances Academy': 'st-frances', 'Westtown School': 'westtown', 'Milton Academy': 'milton',
+  'Duncanville': 'duncanville-on-*', 'IMG Academy': 'img', 'McEachern': 'mceachern', 'The Rock': 'the-rock',
+  'St. Thomas Aquinas': 'st-thomas-aquinas', 'Legacy Early College': 'legacy-early-on-*', 'Brentwood Academy': 'brentwood', 'Newton': 'newton',
+  'Wheeler': 'wheeler', 'Pebblebrook': 'pebblebrook'
 };
 const prepTheme = () => (document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark');
 const PREP_CIRCUIT = { E: 'EYBLS', O: 'OTE', G: 'GRIND', N: 'NEPSAC' };
