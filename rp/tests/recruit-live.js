@@ -94,7 +94,7 @@ const RL = require('../js/recruit-live.js');
 
   // Published for the recruiting page.
   const snap = Sim.buildUniverseSnapshot().recruitingLive;
-  ok(snap && snap.classes.join() === `${year + 1},${year + 2}` && snap.openFrom === year + 3, 'the live classes are published with the universe');
+  ok(snap && snap.classes.join() === [1, 2, 3, 4].map(n => year + n).join() && snap.openFrom === year + 5, 'the live classes are published with the universe');
   const t = snap.players.find(x => x.n === target.name);
   ok(t && t.live && !t.s && t.d === target.liveDecommitFrom && t.l.length, 'with lists, commitments and decommitments');
   ok(snap.players.some(x => x.live && x.s && x.o), 'including who a commit picked his school over');

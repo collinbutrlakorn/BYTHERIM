@@ -234,6 +234,7 @@ window.SimEngine = {
     this.state.prep = null;
     this.state.prepPrev = null;
     this.state.prepHistory = [];
+    this.state.classFinals = {};
     this.state.departedKeys = null;
     this.state.rosterArchive = {};
     this.state.pendingWire = [];
@@ -319,6 +320,7 @@ window.SimEngine = {
           this.state.prep = savedState.prep || null;
           this.state.prepPrev = savedState.prepPrev || null;
           this.state.prepHistory = savedState.prepHistory || [];
+          this.state.classFinals = savedState.classFinals || {};
           this.state.pendingWire = savedState.pendingWire || [];
           this.state.portalYear = savedState.portalYear || null;
           this.state.carouselYear = savedState.carouselYear || null;
@@ -481,6 +483,8 @@ window.SimEngine = {
           prep: this.state.prep || null,
           prepPrev: this.state.prepPrev || null,
           prepHistory: this.state.prepHistory || [],
+          classFinals: this.state.classFinals || {},
+          recruitingLive: this.liveRecruitingSnapshot(),
           pendingWire: this.state.pendingWire || [],
           portalYear: this.state.portalYear || null,
           carouselYear: this.state.carouselYear || null,
@@ -1907,7 +1911,11 @@ window.SimEngine = {
   liveRecruitingSnapshot() {
     if (!this.hsReady() || !this.state.teams.length) return null;
     const year = this.state.year;
-    const out = { season: year, classes: [year + 1, year + 2], openFrom: year + 3, players: [] };
+    // Every class in high school, as it stands today; `at` is how far into
+    // the season that is. Classes that have finished keep their final ranks
+    // and all-star picks.
+    const out = { v: 2, season: year, at: Math.round(this.seasonProgress() * 1000) / 1000, classes: [1, 2, 3, 4].map(n => year + n), openFrom: year + 5,
+      finals: this.state.classFinals || {}, stars: this.allStarNames(year + 1), players: [] };
     out.classes.forEach(c => {
       this.hsClassView(c).forEach(e => {
         const r = e.r, live = this.isLiveRecruit(r);
@@ -1921,6 +1929,32 @@ window.SimEngine = {
       });
     });
     return out;
+  },
+
+  // Who made each all-star game, by name, once it's been announced.
+  allStarNames(classYear) {
+    const cal = this.state.hsCalendar, out = {};
+    if (!cal || cal.year !== classYear - 1) return out;
+    const byId = new Map((this.state.allRecruits || []).map(r => [r.id, r]));
+    Object.entries(cal.events || {}).forEach(([k, e]) => { out[k] = Object.values(e.rosters || {}).flat().map(id => (byId.get(id) || {}).name).filter(Boolean); });
+    return out;
+  },
+  // Where a class finished: kept once its season is over, and carried by
+  // its players into college.
+  freezeClass(classYear) {
+    const ranks = {};
+    this.hsClassView(classYear).forEach(e => { if (e.rank) ranks[e.r.name] = e.rank; });
+    if (Object.keys(ranks).length) (this.state.classFinals = this.state.classFinals || {})[classYear] = { ranks, stars: this.allStarNames(classYear) };
+  },
+  applyClassFinals(classYear) {
+    const f = (this.state.classFinals || {})[classYear];
+    if (!f) return;
+    const people = new Set((this.state.allRecruits || []).concat(this.state.activePlayers || [], ...(this.state.teams || []).map(t => t.roster || [])));
+    people.forEach(p => {
+      if (Number(p.recClassYear) !== Number(classYear) || p.fromOthers || !(Number(p.rsci) > 0)) return;
+      if (f.ranks[p.name]) p.rsci = f.ranks[p.name];
+      delete p.hsBuzz;
+    });
   },
 
   // A coach leaving shakes his commitments loose: some of the prospects he
@@ -4383,7 +4417,7 @@ window.SimEngine = {
     if (this._skipping) { this._skipDirty = true; return; }
     try {
       if (typeof db !== 'undefined' && db.leagueState && db.leagueState.update) {
-        await db.leagueState.update(1, { hsCalendar: this.state.hsCalendar || null, prep: this.state.prep || null, prepPrev: this.state.prepPrev || null, prepHistory: this.state.prepHistory || [], proPlayers: this.state.proPlayers || [], clubSeason: this.state.clubSeason || null });
+        await db.leagueState.update(1, { hsCalendar: this.state.hsCalendar || null, prep: this.state.prep || null, prepPrev: this.state.prepPrev || null, prepHistory: this.state.prepHistory || [], classFinals: this.state.classFinals || {}, recruitingLive: this.liveRecruitingSnapshot(), proPlayers: this.state.proPlayers || [], clubSeason: this.state.clubSeason || null });
       }
     } catch (e) { console.warn('Saving the high-school calendar:', e); }
   },
@@ -11273,6 +11307,7 @@ window.SimEngine = {
         if (e.result) { wire.push({ kind: 'game', key, text: `The ${ev.name} is final` }); this.hsSpotlight(key, 'game'); }
       }
     });
+    if (s.ncaaDone) this.freezeClass(incoming);
     cal.lastP = Math.max(prev, p);
     if (!wire.length) return;
     wire.forEach(w => { w.when = when; w.year = year; });
@@ -11294,12 +11329,16 @@ window.SimEngine = {
   advancePrep(p, cal, wire) {
     if (typeof PrepCore === 'undefined' || typeof SummerCore === 'undefined' || typeof GameCore === 'undefined') return;
     const s = this.state, year = s.year;
-    if (!s.prep || s.prep.year !== year) {
-      if (s.prep && s.prep.aw) {
+    // A season from before players changed schools is played again.
+    const stale = s.prep && s.prep.year === year && s.prep.v !== PrepCore.VERSION;
+    if (stale && cal.events.mcd && !cal.events.mcd.result) delete cal.events.mcd;
+    if (!s.prep || s.prep.year !== year || stale) {
+      if (s.prep && s.prep.aw && !stale) {
         const old = PrepCore.recap(s.prep, PrepCore.peopleOf(s.allRecruits, s.prep.year));
         s.prepPrev = old.prev;
         s.prepHistory = (s.prepHistory || []).filter(h => h.year !== old.hist.year).concat([old.hist]).slice(-20);
       }
+      this.applyClassFinals(year);
       (s.allRecruits || []).forEach(r => { delete r.hsBuzz; });
       const people = PrepCore.peopleOf(s.allRecruits, year);
       if (people.length < 40) { s.prep = null; return; }

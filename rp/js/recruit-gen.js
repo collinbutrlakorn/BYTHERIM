@@ -404,6 +404,16 @@
     const s = listedSchool(name, state, hometown);
     return s ? { name: s.name, circuit: s.circuit, state: stateIn(s.towns[0]) } : null;
   }
+  // The local high school a player from this town would go to: a listed one
+  // there, or the town's own.
+  function localSchool(hometown, seed) {
+    const st = stateIn(hometown), town = String(hometown || '').split(',')[0].trim();
+    if (!US.has(st) || !town) return null;
+    const near = [...new Set([...HS_BY_NAME.values()].flat())].filter(s => !s.circuit && stateIn(s.towns[0]) === st && s.towns.some(t => t.split(',')[0].trim().toLowerCase() === town.toLowerCase()));
+    const rng = rngFor(`local|${seed}`);
+    if (near.length && rng() < 0.6) return { name: near[Math.floor(rng() * near.length)].name, circuit: '', state: st };
+    return { name: `${town} High School`, circuit: '', state: st };
+  }
   // The state a listed US high school is in, or ''.
   function schoolState(name, state, hometown) {
     const school = listedSchool(name, state, hometown);
@@ -1349,7 +1359,7 @@
     return out;
   }
 
-  const api = { prepSchools, prepSchool, powersOf, SLOTS, POOL, GEN_MAX, CIRCUITS, AAU_PROGRAMS, aauKey, aauCircuit, REGIONS, regionOf, aauProgramFor, setResets, getResets, genOf, quotaFor, curve, curveFor, classTop, starsFor, projectionFor, statLine, buildClass, augment, hash, rngFor, ACADEMIES, PREPS, isPrep, findSchool, hometownFor, schoolState, aauHome, miles, traitsOf, reportBounds, fitLine };
+  const api = { prepSchools, prepSchool, localSchool, powersOf, SLOTS, POOL, GEN_MAX, CIRCUITS, AAU_PROGRAMS, aauKey, aauCircuit, REGIONS, regionOf, aauProgramFor, setResets, getResets, genOf, quotaFor, curve, curveFor, classTop, starsFor, projectionFor, statLine, buildClass, augment, hash, rngFor, ACADEMIES, PREPS, isPrep, findSchool, hometownFor, schoolState, aauHome, miles, traitsOf, reportBounds, fitLine };
   root.RecruitGen = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

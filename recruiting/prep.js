@@ -5,7 +5,35 @@
 // Nationals and the awards. A player's season so far becomes his High
 // School line on his profile, and his honors join his accolades.
 
-const PrepUI = { tab: 'home', div: 'East', cache: null };
+const PrepUI = { tab: 'home', div: 'East', lead: 'ALL', cache: null };
+
+// School logos: files in hslogos/, by school name. A school without one
+// wears its initials.
+const HS_LOGOS = {};
+const PREP_SMALL = /^(high|school|hs|academy|prep|the|of|and|christian|catholic)$/i;
+function prepLogo(name) {
+  const file = HS_LOGOS[String(name).replace(/ \([A-Z]{2}\)$/, '')];
+  if (file) return `<img class="hs-logo" src="../hslogos/${file}" alt="" loading="lazy">`;
+  const words = String(name).replace(/\(.*?\)|[.']/g, '').split(/[\s-]+/).filter(Boolean);
+  const main = words.filter(w => !PREP_SMALL.test(w));
+  const ini = main.length === 1 && /^[A-Z]{2,4}$/.test(main[0]) ? main[0] : (main.length > 1 ? main : words).slice(0, 3).map(w => w[0]).join('').toUpperCase();
+  let h = 0;
+  for (const c of String(name)) h = (h * 31 + c.charCodeAt(0)) % 360;
+  return `<span class="hs-logo" style="--h:${h}" aria-hidden="true">${portalEsc(ini.slice(0, 3))}</span>`;
+}
+
+// The stats a season has leaders in. need: enough shots to count.
+const PREP_STATS = [
+  ['ppg', 'Points'], ['rpg', 'Rebounds'], ['apg', 'Assists'], ['spg', 'Steals'], ['bpg', 'Blocks'],
+  ['fg', 'Field goal %', a => a.fga / a.gp >= 5], ['fg3', '3-point %', a => a.threePa / a.gp >= 2.5], ['ft', 'Free throw %', a => a.fta / a.gp >= 2.5],
+  ['3pm', '3-pointers made'], ['ts', 'True shooting %', a => a.fga / a.gp >= 5], ['mpg', 'Minutes'], ['bpm', 'Box plus-minus']
+];
+function prepLeaders(D, k, lg) {
+  const [, , need] = PREP_STATS.find(s => s[0] === k), { P } = D, games = P.teams.map((t, i) => D.records[i].w + D.records[i].l);
+  const val = x => (k === '3pm' ? Math.round(x.a.threePm / x.a.gp * 10) / 10 : x.line[k]);
+  return [...D.lines.values()].filter(x => x.i != null && x.a.gp >= games[x.i] * 0.5 && x.line.mpg >= 10 && P.who[x.id] && (!lg || lg === 'ALL' || P.teams[x.i].lg === lg) && (!need || need(x.a)))
+    .map(x => ({ x, v: val(x) })).sort((a, b) => parseFloat(b.v) - parseFloat(a.v));
+}
 
 function prepSnap() {
   const official = Portal.universe && Portal.universe.prep;
@@ -83,7 +111,7 @@ function prepBits(D) {
   };
   const team = (i, bare) => {
     const k = D.natl.get(i);
-    return `<a class="prep-team" onclick="event.stopPropagation(); openPrepTeam(${i})">${!bare && k <= 25 && P.g.length ? `<i>${k}</i>` : ''}${esc(P.teams[i].n)}</a>`;
+    return `<a class="prep-team" onclick="event.stopPropagation(); openPrepTeam(${i})">${prepLogo(P.teams[i].n)}${!bare && k <= 25 && P.g.length ? `<i>${k}</i>` : ''}${esc(P.teams[i].n)}</a>`;
   };
   const wl = i => `${D.records[i].w}-${D.records[i].l}`;
   const game = i => {
@@ -118,7 +146,7 @@ function setPrepDiv(k) { PrepUI.div = k; renderPrep(); }
 
 function prepStandings(D, B, rows, lg) {
   const ind = lg === 'IND', cut = PrepCore.leagueOf(lg).field;
-  return `<div class="table-container"><table class="summer-table"><thead><tr><th></th><th style="text-align:left">Team</th>${ind ? '' : '<th>League</th>'}<th>Overall</th><th${ind ? '' : ' class="summer-pts"'}>+/-</th></tr></thead><tbody>
+  return `<div class="table-container"><table class="summer-table"><thead><tr><th></th><th style="text-align:left">Team</th>${ind ? '' : '<th>Lg</th>'}<th>All</th><th${ind ? '' : ' class="summer-pts"'}>+/-</th></tr></thead><tbody>
     ${rows.map((x, k) => { const d = x.pf - x.pa; return `<tr class="${cut && k === cut - 1 && k < rows.length - 1 ? 'cutline' : ''}"><td>${k + 1}</td><td style="text-align:left">${B.team(x.i)}</td>${ind ? '' : `<td>${x.lw}-${x.ll}</td>`}<td>${x.w}-${x.l}</td><td${ind ? '' : ' class="summer-pts"'}>${d > 0 ? '+' : ''}${d}</td></tr>`; }).join('')}</tbody></table></div>`;
 }
 
@@ -127,11 +155,10 @@ function prepHome(D, B) {
   const top = `<ol class="prep-poll">${D.order.slice(0, 25).map(i => `<li>${B.team(i, true)}<small>${B.wl(i)} · ${B.esc(PrepCore.leagueOf(P.teams[i].lg).short)}</small></li>`).join('')}</ol>`;
   const last = P.g.length ? P.g[P.g.length - 1][0] : -1;
   const best = B.gamesOf(g => g[0] === last).sort((a, b) => (D.natl.get(P.g[a][3]) + D.natl.get(P.g[a][4])) - (D.natl.get(P.g[b][3]) + D.natl.get(P.g[b][4]))).slice(0, 8);
-  const pts = [...D.lines.values()].filter(x => P.who[x.id] && x.a.gp >= Math.min(8, Math.max(1, P.step / 2))).sort((a, b) => b.line.ppg - a.line.ppg).slice(0, 10);
   const up = (P.up || []).slice().sort((a, b) => (D.natl.get(a[0]) + D.natl.get(a[1])) - (D.natl.get(b[0]) + D.natl.get(b[1]))).slice(0, 5);
   return `<div class="summer-grid">
     ${B.card('National', P.g.length ? 'Top 25' : 'Preseason top 25', top)}
-    ${B.card('Scoring', 'Leaders', pts.length ? `<ol class="summer-leaders">${pts.map(x => `<li>${B.who(x.id)} <small>${B.at(x.id)}</small><b>${x.line.ppg}</b></li>`).join('')}</ol>` : '<p class="summer-note">The season tips off with the first week of the NCAA season.</p>')}
+    ${B.card('National', 'Leaders', P.g.length ? `<ul class="prep-list">${PREP_STATS.map(([k, n]) => { const o = prepLeaders(D, k)[0]; return o ? `<li><small>${n}</small> ${B.who(o.x.id)}<small><b>${o.v}</b></small></li>` : ''; }).join('')}</ul><button type="button" class="prep-more" onclick="setPrepTab('leaders')">All leaders</button>` : '<p class="summer-note">The season tips off with the first week of the NCAA season.</p>')}
     ${best.length ? B.card(P.steps[last].label, 'Top games', `<ul class="summer-games">${best.map(B.game).join('')}</ul>`, true) : ''}
     ${up.length ? B.card('Next week', 'Games to watch', `<ul class="prep-next">${up.map(([h, a]) => `<li>${B.team(a)} at ${B.team(h)}</li>`).join('')}</ul>`, true) : ''}
   </div>`;
@@ -151,20 +178,32 @@ function prepAwardList(B, aw, l) {
 
 function prepLeague(D, B, lg) {
   const { P } = D, l = PrepCore.leagueOf(lg), aw = P.aw && P.aw.lg[lg];
-  const pool = [...D.lines.values()].filter(x => x.i != null && P.teams[x.i].lg === lg && P.who[x.id] && x.a.gp >= 3);
-  const lead = (k, name) => `<h4 class="summer-subhead">${name}</h4><ol class="summer-leaders">${pool.slice().sort((a, b) => b.line[k] - a.line[k]).slice(0, 5).map(x => `<li>${B.who(x.id)} <small>${B.at(x.id)}</small><b>${x.line[k]}</b></li>`).join('')}</ol>`;
-  const leaders = pool.length ? lead('ppg', 'Points') + lead('rpg', 'Rebounds') + lead('apg', 'Assists') : '<p class="summer-note">No games yet.</p>';
+  const leaders = P.g.length ? `<div class="prep-leadgrid">${prepLeadBoards(D, B, lg, 5)}</div>` : '<p class="summer-note">No games yet.</p>';
   const recent = B.gamesOf(g => g[1] === lg).slice(-12).reverse();
   const mine = lg === 'IND' ? recent.filter(i => P.teams[P.g[i][3]].dv === PrepUI.div) : recent;
   const divs = lg === 'IND' ? `<div class="summer-tabs prep-divs">${PrepCore.DIVISIONS.map(d => `<button type="button" class="${d === PrepUI.div ? 'active' : ''}" onclick="setPrepDiv('${d}')">${d}</button>`).join('')}</div>` : '';
   const rows = PrepCore.standings(P, lg, lg === 'IND' ? PrepUI.div : null);
   return `${divs}<div class="summer-grid">
     ${B.card(l.name, lg === 'IND' ? `${PrepUI.div} independents` : 'Standings', prepStandings(D, B, rows, lg) + (l.field && l.field < rows.length ? `<p class="summer-note">The top ${l.field} make the ${B.esc(l.event)}.</p>` : ''))}
-    ${B.card(l.name, 'Leaders', leaders)}
     ${l.field ? B.card(l.name, l.event, P.ev[`${lg}-T`] ? B.champ(`${lg}-T`) + B.rounds(`${lg}-T`) : '<p class="summer-note">Played after the regular season.</p>', true) : ''}
     ${B.card(l.name, 'Awards', prepAwardList(B, aw, l), true)}
+    ${B.card(l.name, 'Leaders', leaders, true)}
     ${mine.length ? B.card(l.name, 'Recent results', `<ul class="summer-games">${mine.map(B.game).join('')}</ul>`, true) : ''}
   </div>`;
+}
+
+function prepLeadBoards(D, B, lg, n) {
+  const row = ({ x, v }) => `<li>${B.who(x.id)} <small>${B.at(x.id)}</small><b>${v}</b></li>`;
+  return PREP_STATS.map(([k, name]) => {
+    const l = prepLeaders(D, k, lg);
+    return `<div><h4 class="summer-subhead">${name}</h4><ol class="summer-leaders">${l.slice(0, n).map(row).join('')}</ol>${n > 5 && l.length > n ? `<details><summary>Top 25</summary><ol class="summer-leaders" start="${n + 1}">${l.slice(n, 25).map(row).join('')}</ol></details>` : ''}</div>`;
+  }).join('');
+}
+function setPrepLead(k) { PrepUI.lead = k; renderPrep(); }
+function prepLeadersTab(D, B) {
+  const tabs = [['ALL', 'All']].concat(PrepCore.LEAGUES.map(l => [l.key, l.key === 'IND' ? 'Independents' : l.short]));
+  return `<div class="summer-tabs prep-divs">${tabs.map(([k, n]) => `<button type="button" class="${k === PrepUI.lead ? 'active' : ''}" onclick="setPrepLead('${k}')">${B.esc(n)}</button>`).join('')}</div>
+    ${D.P.g.length ? B.card('Leaders', 'Season leaders', `<p class="summer-note">Players in at least half their team's games. Percentages need a real number of attempts.</p><div class="prep-leadgrid">${prepLeadBoards(D, B, PrepUI.lead, 10)}</div>`, true) : '<p class="portal-empty">No games yet.</p>'}`;
 }
 
 function prepEvents(D, B) {
@@ -195,7 +234,7 @@ function prepAwards(D, B) {
   const aa = N ? N.aa.map((ids, i) => `<h4 class="summer-subhead">${['First', 'Second', 'Third'][i]} team</h4><ul class="prep-list">${ids.map(id => `<li>${B.who(id, true)}<small>${B.line(id)}</small></li>`).join('')}</ul>`).join('')
     : '<p class="summer-note">Named after Chipotle Nationals.</p>';
   const mcd = P.mcd && P.mcd.length ? `<ul class="prep-list prep-two">${P.mcd.map(id => `<li>${B.who(id, true)}<small>${B.at(id)}</small></li>`).join('')}</ul>`
-    : '<p class="summer-note">Twenty-four seniors, named in January. A player needs half his senior season, and two to a school is the rule.</p>';
+    : '<p class="summer-note">Twenty-four seniors, named in January. A player needs half his senior season, and two to a school is the rule. The season decides it.</p>';
   const hist = (P.history || []).slice().reverse();
   return `<div class="summer-grid">
     ${B.card('National', 'Players of the Year', nat)}${B.card('National', 'All-Americans', aa)}
@@ -214,21 +253,21 @@ function renderPrep() {
     return;
   }
   const { P } = D, B = prepBits(D);
-  const tabs = [['home', 'National']].concat(PrepCore.LEAGUES.map(l => [l.key, l.key === 'IND' ? 'Independents' : l.short]), [['events', 'Tournaments'], ['nationals', 'Nationals'], ['awards', 'Awards']]);
+  const tabs = [['home', 'National']].concat(PrepCore.LEAGUES.map(l => [l.key, l.key === 'IND' ? 'Independents' : l.short]), [['leaders', 'Leaders'], ['events', 'Tournaments'], ['nationals', 'Nationals'], ['awards', 'Awards']]);
   const t = PrepUI.tab;
-  const body = t === 'home' ? prepHome(D, B) : t === 'events' ? prepEvents(D, B) : t === 'nationals' ? prepNationals(D, B) : t === 'awards' ? prepAwards(D, B) : prepLeague(D, B, t);
+  const body = t === 'home' ? prepHome(D, B) : t === 'leaders' ? prepLeadersTab(D, B) : t === 'events' ? prepEvents(D, B) : t === 'nationals' ? prepNationals(D, B) : t === 'awards' ? prepAwards(D, B) : prepLeague(D, B, t);
   el.innerHTML = `<div class="portal-summary"><b>${prepSeason(P.year)} high school season</b><span>${P.next ? `Next: ${B.esc(P.next)}. Plays along with the NCAA RP.` : 'The season is over.'}</span></div>
     <div class="summer-tabs">${tabs.map(([k, n]) => `<button type="button" class="${k === t ? 'active' : ''}" onclick="setPrepTab('${k}')">${B.esc(n)}</button>`).join('')}</div>${body}`;
 }
 
 // ---------- sheets over the page ----------
 function closePrepSheet() { const el = document.getElementById('prepSheet'); if (el) el.remove(); }
-function prepSheet(kick, title, body) {
+function prepSheet(kick, title, body, logo) {
   closePrepSheet();
   const el = document.createElement('div');
   el.className = 'summer-sheet';
   el.id = 'prepSheet';
-  el.innerHTML = `<div class="summer-sheet-card" role="dialog" aria-modal="true"><div class="summer-sheet-top"><div><span class="summer-kicker">${portalEsc(kick)}</span><h3>${portalEsc(title)}</h3></div><button type="button" class="summer-close" onclick="closePrepSheet()" aria-label="Close">×</button></div>${body}</div>`;
+  el.innerHTML = `<div class="summer-sheet-card" role="dialog" aria-modal="true"><div class="summer-sheet-top"><div><span class="summer-kicker">${portalEsc(kick)}</span><h3>${logo ? prepLogo(logo) : ''}${portalEsc(title)}</h3></div><button type="button" class="summer-close" onclick="closePrepSheet()" aria-label="Close">×</button></div>${body}</div>`;
   el.addEventListener('click', e => { if (e.target === el) closePrepSheet(); });
   document.body.appendChild(el);
 }
@@ -241,9 +280,9 @@ function openPrepTeam(i) {
   const games = B.gamesOf(g => g[3] === i || g[4] === i).reverse();
   prepSheet(`${PrepCore.leagueOf(t.lg).name} · ${t.st}`, `${t.n} ${B.wl(i)}`, `
     <p class="summer-note">No. ${D.natl.get(i)} nationally</p>
-    <div class="table-container"><table class="summer-box"><thead><tr><th style="text-align:left">Player</th><th>GP</th><th>MIN</th><th>PTS</th><th>REB</th><th>AST</th><th>STL</th><th>BLK</th><th>FG%</th><th>3P%</th></tr></thead><tbody>
-    ${roster.map(({ id, x }) => `<tr><td style="text-align:left">${B.who(id, true)}</td>${x ? `<td>${x.line.gp}</td><td>${x.line.mpg}</td><td><b>${x.line.ppg}</b></td><td>${x.line.rpg}</td><td>${x.line.apg}</td><td>${x.line.spg}</td><td>${x.line.bpg}</td><td>${x.line.fg}</td><td>${x.line.fg3}</td>` : '<td>0</td>' + '<td>-</td>'.repeat(8)}</tr>`).join('')}</tbody></table></div>
-    <h4 class="summer-subhead">Results</h4><ul class="summer-games">${games.map(B.game).join('') || '<li class="summer-note">No games yet.</li>'}</ul>`);
+    <div class="table-container"><table class="summer-box"><thead><tr><th style="text-align:left">Player</th><th>GP</th><th>MIN</th><th>PTS</th><th>REB</th><th>AST</th><th>STL</th><th>BLK</th><th>TO</th><th>FG%</th><th>3P%</th><th>FT%</th></tr></thead><tbody>
+    ${roster.map(({ id, x }) => `<tr><td style="text-align:left">${B.who(id, true)}</td>${x ? `<td>${x.line.gp}</td><td>${x.line.mpg}</td><td><b>${x.line.ppg}</b></td><td>${x.line.rpg}</td><td>${x.line.apg}</td><td>${x.line.spg}</td><td>${x.line.bpg}</td><td>${x.line.topg}</td><td>${x.line.fg}</td><td>${x.line.fg3}</td><td>${x.line.ft}</td>` : '<td>0</td>' + '<td>-</td>'.repeat(10)}</tr>`).join('')}</tbody></table></div>
+    <h4 class="summer-subhead">Results</h4><ul class="summer-games">${games.map(B.game).join('') || '<li class="summer-note">No games yet.</li>'}</ul>`, t.n);
 }
 
 function openPrepBox(i) {
@@ -256,6 +295,25 @@ function openPrepBox(i) {
       ${ls.map(l => `<tr><td style="text-align:left">${B.who(l.id)}</td><td>${l.min}</td><td><b>${l.pts}</b></td><td>${l.reb}</td><td>${l.ast}</td><td>${l.stl}</td><td>${l.blk}</td><td>${l.tov}</td><td>${l.fgm}-${l.fga}</td><td>${l.threePm}-${l.threePa}</td><td>${l.ftm}-${l.fta}</td></tr>`).join('')}</tbody></table></div>`;
   };
   prepSheet(`${PrepCore.eventName(g[1])}${g[2] ? ` · ${g[2]}` : ''}`, `${P.teams[g[3]].n} ${g[5]}, ${P.teams[g[4]].n} ${g[6]}`, side(g[3], g[5], P.b[i][0]) + side(g[4], g[6], P.b[i][1]));
+}
+
+// Where he's played, freshman year on, up to this season. The school on his
+// profile is the one he'll finish at.
+function prepPathHTML(p) {
+  const D = prepData(), c = Number(p.classYear);
+  if (!D || !c || !p.hs || p.hs === 'N/A') return '';
+  const { P } = D, steps = PrepCore.path({ name: p.name, cls: c, hs: p.hs, state: p.state, hometown: p.hometown });
+  if (P.year < c - 4) return '';
+  const id = [...D.rec.entries()].find(([, r]) => r === p), now = id ? P.teams.find(t => t.r.includes(id[0])) : null;
+  const runs = [];
+  steps.forEach((s, i) => {
+    const y = c - 4 + i;
+    if (y > P.year) return;
+    const n = y === P.year && now ? now.n : s ? s.name : 'Overseas';
+    if (runs.length && runs[runs.length - 1].n === n) runs[runs.length - 1].b = y + 1; else runs.push({ n, a: y, b: y + 1 });
+  });
+  if (runs.length === 1 && runs[0].n === p.hs) return '';
+  return `<div class="prep-path"><span>School path</span>${runs.map(r => `<span>${r.n === 'Overseas' ? '' : prepLogo(r.n)}${portalEsc(r.n)} <small>${r.a}-${String(r.b % 100).padStart(2, '0')}</small></span>`).join('')}${runs[runs.length - 1].n !== p.hs ? `<span><small>Senior year:</small> ${portalEsc(p.hs)}</span>` : ''}</div>`;
 }
 
 // His games with a box score on file: tournaments, playoffs and the latest week.

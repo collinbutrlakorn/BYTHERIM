@@ -191,7 +191,7 @@ function loadPortalData() {
 // recruit is shown where he actually signed.
 function applyRecruitFlips() {
   const flips = (Portal.universe && Portal.universe.recruitFlips) || [];
-  const live = Portal.universe && Portal.universe.recruitingLive;
+  const live = liveSnap();
   const summer = summerSnap();
   const prep = typeof prepSnap === 'function' ? prepSnap() : null;
   if (!flips.length && !live && !summer && !clubSnap() && !prep) {
@@ -225,17 +225,26 @@ function applyRecruitFlips() {
 // today's ranks and grades, the commitments made so far, and the shrinking
 // lists of the players still deciding. Classes the sim hasn't reached yet
 // show their generated players uncommitted.
+function liveSnap() {
+  const official = Portal.universe && Portal.universe.recruitingLive;
+  return Portal.localLive && (summerSource() !== 'official' || !official) ? Portal.localLive : official || Portal.localLive || null;
+}
+const starsOf = g => (g >= 90 ? 5 : g >= 80 ? 4 : g >= 70 ? 3 : 0);
 function applyLiveRecruiting() {
-  const live = Portal.universe && Portal.universe.recruitingLive;
+  const live = liveSnap();
   if (!live || typeof recruits === 'undefined' || !recruits.length) return 0;
   const byKey = new Map();
-  recruits.forEach(r => byKey.set(`${portalKey(r.name)}|${r.classYear}`, r));
+  recruits.forEach(r => {
+    byKey.set(`${portalKey(r.name)}|${r.classYear}`, r);
+    if (!('_offers' in r)) r._offers = r.offers;
+  });
   let n = 0;
+  const known = new Set();
   (live.players || []).forEach(x => {
     const r = byKey.get(`${portalKey(x.n)}|${x.c}`);
     if (!r) return;
     if (x.rk) r.rank = x.rk;
-    if (x.g) { r.rating = x.g; r.stars = x.g >= 90 ? 5 : x.g >= 80 ? 4 : x.g >= 70 ? 3 : 0; }
+    if (x.g) { r.rating = x.g; r.stars = starsOf(x.g); }
     if (x.live) {
       if (x.s) {
         r.committedSchool = x.s; r.commitLogo = '';
@@ -246,18 +255,59 @@ function applyLiveRecruiting() {
         if (x.l && x.l.length) r.finalList = { title: x.l.length <= 5 ? `Top ${x.l.length}` : `Top ${x.l.length} list`, schools: x.l };
       }
       if (x.d) r.decommittedFrom = x.d;
+    } else if (live.v === 2 && !x.s && r.committedSchool && !r.proClub) {
+      // The sheet knows where he's headed; the sim hasn't got there yet.
+      r.committedSchool = null; r.commitLogo = ''; r.finalList = null;
+    } else if (live.v === 2 && x.s) { if (r.committedSchool !== x.s) { r.committedSchool = x.s; r.commitLogo = ''; } }
+    // His offers so far: they come in over his four years.
+    if (live.v === 2 && typeof PrepCore !== 'undefined') {
+      const t = live.season - (x.c - 4) + (live.at || 0);
+      const all = [...new Set((r._offers || []).concat(t >= 2.4 && x.l ? x.l : [], x.s || []))];
+      r.offers = PrepCore.offersAt({ name: r.name, rank: Number(r.rank) || null }, all, t, x.s);
+      if (!x.s && t < 2.4) r.finalList = null;
     }
     if (x.w) r.commitWith = x.w;
+    known.add(r);
     n++;
+  });
+  // A player the save doesn't have yet (added to the sheet since) is held
+  // to the same clock.
+  if (live.v === 2 && typeof PrepCore !== 'undefined') recruits.forEach(r => {
+    const c = Number(r.classYear);
+    if (known.has(r) || c < live.season + 2 || c >= live.openFrom) return;
+    r.committedSchool = null; r.commitLogo = ''; r.finalList = null; n++;
+    r.offers = PrepCore.offersAt({ name: r.name, rank: Number(r.rank) || null }, r._offers || [], live.season - (c - 4) + (live.at || 0));
   });
   if (live.openFrom) {
     recruits.forEach(r => {
-      if (r.generated && Number(r.classYear) >= live.openFrom && r.committedSchool) {
-        r.committedSchool = null; r.commitLogo = ''; n++;
-      }
+      if (Number(r.classYear) < live.openFrom) return;
+      if (r.committedSchool && (r.generated || live.v === 2)) { r.committedSchool = null; r.commitLogo = ''; n++; }
+      // Not in high school yet: nobody has offered.
+      if (live.v === 2) { r.offers = []; r.finalList = null; }
     });
   }
+  // Classes that have been through the sim keep where they finished.
+  Object.entries(live.finals || {}).forEach(([c, f]) => {
+    Object.entries(f.ranks || {}).forEach(([name, rk]) => { const r = byKey.get(`${portalKey(name)}|${c}`); if (r && r.rank !== rk) { r.rank = rk; n++; } });
+  });
   return n;
+}
+// The all-star games are the sim's to pick: for a class it has played (or is
+// playing), only players it named have the honor.
+const ALLSTAR = { mcd: "McDonald's All-American", jbc: 'Jordan Brand Classic', nhs: 'Nike Hoop Summit' };
+function applyAllStars() {
+  const live = liveSnap();
+  if (!live || live.v !== 2 || typeof recruits === 'undefined') return;
+  const named = { [live.season + 1]: live.stars || {} };
+  Object.entries(live.finals || {}).forEach(([c, f]) => { named[c] = f.stars || {}; });
+  recruits.forEach(r => {
+    const c = Number(r.classYear);
+    if (c <= live.season && !named[c]) return;
+    const own = named[c] || {};
+    const keep = (r.accolades || []).filter(a => !Object.values(ALLSTAR).includes(a));
+    Object.keys(ALLSTAR).forEach(k => { if ((own[k] || []).some(n => portalKey(n) === portalKey(r.name))) keep.push(ALLSTAR[k]); });
+    r.accolades = keep;
+  });
 }
 
 // ---------- The summer circuit (AAU and FIBA, from the NCAA RP) ----------
@@ -277,7 +327,7 @@ function summerTier(line, team) {
 // "2029 Peach Jam champion" -> "Peach Jam Champion": one accolade per honor.
 const summerAccolade = h => String(h).replace(/^\d{4}\s+/, '').replace(/\b(champion|gold|silver|bronze|first team|scoring leader|all-star five)\b/gi, m => m.replace(/\b\w/g, c => c.toUpperCase()));
 
-function applySummer() { return applySummerLines() + applyClub() + (typeof applyPrep === 'function' ? applyPrep() : 0); }
+function applySummer() { return applySummerLines() + applyClub() + (typeof applyPrep === 'function' ? applyPrep() : 0) + (applyAllStars() || 0); }
 function applySummerLines() {
   const sm = summerSnap();
   if (typeof recruits === 'undefined' || !recruits.length) return 0;
@@ -355,9 +405,10 @@ async function loadLocalSummer() {
   try { s = await db.leagueState.get(1); } catch (e) { return false; }
   // The club seasons (international prospects) as the save has them.
   if (s && s.clubSeason && s.clubSeason.view) Portal.localClub = { season: s.clubSeason.season, players: Object.values(s.clubSeason.view) };
-  // The high-school season (prep.js).
+  // The classes as this save has them, and the high-school season (prep.js).
+  if (s && s.recruitingLive) Portal.localLive = s.recruitingLive;
   if (s && s.prep && typeof PrepCore !== 'undefined') Portal.localPrep = { ...PrepCore.snapshot(s.prep, PrepCore.peopleOf(s.allRecruits, s.prep.year)), prev: s.prepPrev || null, history: s.prepHistory || [] };
-  if (!s || !s.summer || s.summer.v !== 2) return !!(Portal.localClub || Portal.localPrep);
+  if (!s || !s.summer || s.summer.v !== 2) return !!(Portal.localClub || Portal.localPrep || Portal.localLive);
   Portal.local = { P: s.summer, recruits: s.allRecruits || [], history: s.summerHistory || [], year: s.currentYear };
   // The recruits' lines for this summer, as played so far.
   SummerCore.applyLines(s.summer, Portal.local.recruits);
@@ -435,6 +486,8 @@ function summerSnap() {
 }
 function setSummerSource(k) {
   Portal.summerSource = k;
+  applyLiveRecruiting();
+  if (typeof buildRankIndex === 'function') buildRankIndex();
   applySummer();
   if (typeof filterRecruits === 'function') filterRecruits();
   renderSummer();

@@ -43,7 +43,7 @@ const { boot, ok } = require('./harness');
 
   for (let i = 0; i < 4; i++) await Sim.simulateWeek();
   // (This universe has no recruits, so a stand-in for the high-school season.)
-  Sim.state.prep = { year: Sim.state.year, done: true, probe: 7, steps: [], ev: {}, g: [] };
+  Sim.state.prep = { v: first.window.PrepCore.VERSION, year: Sim.state.year, done: true, probe: 7, steps: [], ev: {}, g: [] };
   Sim.state.prepHistory = [{ year: Sim.state.year - 1, nationals: 'Link Academy' }];
   threw = null;
   try { await Sim.saveStateToDB(); } catch (e) { threw = e; }

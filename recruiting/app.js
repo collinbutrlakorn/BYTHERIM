@@ -1310,6 +1310,7 @@ function renderProfile(p) {
             <span class="bio-dot">•</span>
             <span>${p.hometown}</span>
           </div>
+          ${typeof prepPathHTML === 'function' ? prepPathHTML(p) : ''}
 
           <div class="bio-badges-grid">
             <div class="bio-badge">

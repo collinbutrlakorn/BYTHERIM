@@ -64,7 +64,9 @@
   // Which recruits' schools get a season when they aren't at a league
   // school: seniors and juniors in the top 100, the best underclassmen.
   const LIMIT = { 1: 100, 2: 100, 3: 50, 4: 25 };
-  const ROSTER = 10;
+  // Twelve or so to a team, never more than thirteen recruits' worth.
+  const ROSTER = [11, 13], CAP = 13;
+  const VERSION = 2;
   const POS = ['PG', 'SG', 'SF', 'PF', 'C', 'SG', 'SF', 'PF', 'PG', 'C'];
   const isBig = pos => /C|PF/.test(String(pos || '').toUpperCase()) && !/G/.test(String(pos || '').toUpperCase());
   const isDepth = id => /^hs\|/.test(id);
@@ -97,9 +99,52 @@
   // Grade-point average: made up, the same for a player every season.
   const gpaOf = name => r1(clamp(3.35 + gauss(rngFor(`gpa|${String(name).toLowerCase()}`)) * 0.28, 2.3, 4) * 1);
 
+  // ---------- where he went to school ----------
+  //
+  // The school he's listed with is where he plays as a senior. Most prep
+  // players got there from a local school after a year or three, and some
+  // stopped at another prep on the way. Freshman to senior: [{ name,
+  // circuit, state }], null for a year spent abroad.
+  function path(p) {
+    const own = (RG().prepSchool && RG().prepSchool(p.hs, p.state, p.hometown)) || null;
+    const last = own || { name: p.hs, circuit: '', state: String(p.state || '').toUpperCase() };
+    const seed = `${String(p.name).toLowerCase()}|${p.cls}`, rng = rngFor(`path|${seed}`);
+    const roll = rng(), roll2 = rng(), roll3 = rng(), roll4 = rng();
+    const home = RG().localSchool ? RG().localSchool(p.hometown, seed) : null;
+    const same = home && home.name.toLowerCase().replace(/ (high school|hs)$/, '') === String(last.name).toLowerCase().replace(/ (high school|hs)$/, '');
+    if (!last.circuit) {
+      // At a local school most stay all four years.
+      if (roll < 0.88 || !home || same) return [last, last, last, last];
+      const from = roll2 < 0.6 ? 1 : 2;
+      return [0, 1, 2, 3].map(y => (y < from ? home : last));
+    }
+    if (!home) { const from = roll < 0.4 ? 0 : roll < 0.8 ? 1 : 2; return [0, 1, 2, 3].map(y => (y < from ? null : last)); }
+    const from = roll < 0.12 ? 0 : roll < 0.34 ? 1 : roll < 0.68 ? 2 : 3;
+    let mid = null, midAt = from;
+    if (from >= 2 && roll2 < 0.38) {
+      const all = RG().prepSchools().filter(s => s.name !== last.name);
+      mid = all[Math.floor(roll3 * all.length)];
+      midAt = from - (from === 3 && roll4 < 0.45 ? 2 : 1);
+    }
+    return [0, 1, 2, 3].map(y => (y >= from ? last : mid && y >= midAt ? mid : home));
+  }
+  // The school he's at in the season starting in `year`.
+  const schoolIn = (p, year) => path(p)[3 - (p.cls - year - 1)] || null;
+
+  // ---------- offers over time ----------
+  //
+  // An offer comes at some point of his four years: early for the best,
+  // later for the rest. t: years since the start of his freshman season
+  // (4 is graduation).
+  function offersAt(p, offers, t, committed) {
+    if (t >= 4) return offers.slice();
+    const r = p.rank || 200, open = r <= 10 ? 0.2 : r <= 25 ? 0.6 : r <= 60 ? 1 : r <= 100 ? 1.4 : 1.9;
+    return offers.filter((s, i) => s === committed || open + rngFor(`offer|${String(p.name).toLowerCase()}|${s}`)() * (3.4 - open) <= t);
+  }
+
   // ---------- planning ----------
   // people: [{ id, name, rank, talent, recRating, pos, cls, written, hs,
-  //   state, hometown, dob, mcd }]
+  //   state, hometown, dob }]
   const US = new Set(Object.keys(DIV));
   const plays = (p, year) => p.cls >= year + 1 && p.cls <= year + 4 && p.hs && !/^n\/a$/i.test(p.hs);
 
@@ -112,13 +157,20 @@
       add(s.name, { n: s.name, lg: lg.key, st: s.state, dv: DIV[s.state] || 'East', r: [], x: s.circuit === 'X' ? 1 : undefined });
     });
     const local = new Map();
-    people.filter(p => plays(p, year)).sort((a, b) => (a.rank || 999) - (b.rank || 999)).forEach(p => {
-      const sch = RG().prepSchool ? RG().prepSchool(p.hs, p.state, p.hometown) : null;
-      const own = sch && sch.circuit && byKey.get(sch.name);
-      if (own) { own.r.push(p.id); return; }
-      if (!US.has(String(p.state || '').toUpperCase())) return;      // plays abroad
-      const k = `${p.hs}|${p.state}`;
-      if (!local.has(k)) local.set(k, { n: p.hs, lg: 'IND', st: p.state, dv: DIV[p.state], r: [], in: false });
+    const sat = p => {                       // a full prep: he stays home
+      const h = RG().localSchool && RG().localSchool(p.hometown, `${String(p.name).toLowerCase()}|${p.cls}`);
+      return h || { name: `${p.state} Christian`, circuit: '', state: p.state };
+    };
+    people.filter(p => plays(p, year)).sort((a, b) => (a.rank || 999) + (a.cls - year) * 12 - (b.rank || 999) - (b.cls - year) * 12).forEach(p => {
+      let sch = schoolIn(p, year);
+      if (!sch) return;
+      const own = sch.circuit && byKey.get(sch.name);
+      if (own && own.r.length < CAP) { own.r.push(p.id); return; }
+      if (own) sch = sat(p);
+      if (!US.has(sch.state)) return;      // plays abroad
+      let k = `${sch.name}|${sch.state}`;
+      if (local.has(k) && local.get(k).r.length >= CAP) return;
+      if (!local.has(k)) local.set(k, { n: sch.name, lg: 'IND', st: sch.state, dv: DIV[sch.state], r: [], in: false });
       const t = local.get(k);
       t.r.push(p.id);
       if (p.rank && p.rank <= (LIMIT[p.cls - year] || 0)) t.in = true;
@@ -126,9 +178,9 @@
     const names = {};
     [...local.values()].filter(t => t.in).forEach(t => { names[t.n] = (names[t.n] || 0) + 1; delete t.in; teams.push(t); });
     teams.forEach(t => { if (names[t.n] > 1) t.n = `${t.n} (${t.st})`; });
-    teams.forEach((t, ti) => { for (let i = 0; t.r.length < ROSTER; i++) t.r.push(`hs|${year}|${ti}|${i}`); });
+    teams.forEach((t, ti) => { const want = ROSTER[0] + Math.floor(rngFor(`size|${year}|${t.n}|${t.st}`)() * (ROSTER[1] - ROSTER[0] + 1)); for (let i = 0; t.r.length < want; i++) t.r.push(`hs|${year}|${ti}|${i}`); });
 
-    const P = { v: 1, rev: 1, year, step: 0, done: false, teams, sched: [], steps: [], ev: {}, g: [], b: {}, led: {}, out: {}, aw: null };
+    const P = { v: VERSION, rev: 1, year, step: 0, done: false, teams, sched: [], steps: [], ev: {}, g: [], b: {}, led: {}, out: {}, aw: null };
     const L = live(P, people);
     teams.forEach((t, i) => { t.s = r1(L.ovr[i]); });
     schedule(P, rng);
@@ -206,15 +258,14 @@
   }
 
   // About one prospect in ten misses a stretch; one in seventy loses the
-  // season. Players picked for the McDonald's game in the sheet, and the
-  // very top of a class, are spared the season-enders.
+  // season. The very top of a class is spared the season-enders.
   function injuries(P, people) {
     const on = new Set(P.teams.flatMap(t => t.r));
     people.forEach(p => {
       if (!on.has(p.id)) return;
       const rng = rngFor(`injury|${String(p.name).toLowerCase()}|${P.year}`);
       const roll = rng(), at = 0.03 + rng() * 0.55;
-      if (roll < 0.015 && !p.mcd && !(p.rank && p.rank <= 10)) P.out[p.id] = [r3(at), 9];
+      if (roll < 0.015 && !(p.rank && p.rank <= 10)) P.out[p.id] = [r3(at), 9];
       else if (roll < 0.11) P.out[p.id] = [r3(at), r3(at + 0.05 + rng() * 0.14)];
     });
   }
@@ -416,8 +467,7 @@
     const H = root.HSCore;
     return (recruits || []).filter(r => !r.fromOthers && Number(r.recClassYear) > year && Number(r.recClassYear) <= year + 4).map(r => ({
       id: r.id, name: r.name, rank: Number(r.rsci) || null, talent: H ? H.proTalent(r) : Number(r.rating) || 72, recRating: Number(r.recRating) || 0,
-      pos: r.pos || '', cls: Number(r.recClassYear), written: r.written || null, hs: r.hs || '', state: r.state || '', hometown: r.hometown || '', dob: r.dob || '',
-      mcd: !!(r.allStar && r.allStar.mcd)
+      pos: r.pos || '', cls: Number(r.recClassYear), written: r.written || null, hs: r.hs || '', state: r.state || '', hometown: r.hometown || '', dob: r.dob || ''
     }));
   }
   // A finished season in brief: the champions, the national awards, and
@@ -591,13 +641,13 @@
     const byId = new Map(seasons(P, people).map(x => [x.id, x]));
     const bz = buzz(P, people);
     const pool = people.filter(p => mcdEligible(P, p, byId.get(p.id)))
-      .map(p => ({ p, x: byId.get(p.id), v: -Math.pow(p.rank, 0.92) + (bz.get(p.id) || 0) * 4 + byId.get(p.id).win * 4 + (p.mcd ? 60 : 0) + noise(`${P.year}|${p.id}|mcd`, 1.2) }))
+      .map(p => ({ p, x: byId.get(p.id), v: -Math.pow(p.rank, 0.92) + (bz.get(p.id) || 0) * 4 + byId.get(p.id).win * 4 + noise(`${P.year}|${p.id}|mcd`, 1.2) }))
       .sort((a, b) => b.v - a.v);
     const at = new Map(), out = [];
     pool.forEach(o => {
       if (out.length >= 24) return;
       const n = at.get(o.x.i) || 0;
-      if (n >= 3 || (n === 2 && !(o.p.mcd || o.p.rank <= 12))) return;
+      if (n >= 3 || (n === 2 && !(o.p.rank <= 12))) return;
       at.set(o.x.i, n + 1);
       out.push(o.p.id);
     });
@@ -618,7 +668,7 @@
   const nameOf = (P, id) => (isDepth(id) ? depthPlayer(P, id).name : (P.who && P.who[id] || [''])[0]);
   const posOf = (P, id) => (isDepth(id) ? depthPlayer(P, id).pos : (P.who && P.who[id] || [])[2] || '');
 
-  const api = { LEAGUES, EVENTS, NATIONALS, DIVISIONS, ROUND, plan, playStep, playTo, advance, peopleOf, recap, live, lines, seasons, standings, records, ratings, buzz, selectMcd, mcdEligible,
+  const api = { VERSION, CAP, path, schoolIn, offersAt, LEAGUES, EVENTS, NATIONALS, DIVISIONS, ROUND, plan, playStep, playTo, advance, peopleOf, recap, live, lines, seasons, standings, records, ratings, buzz, selectMcd, mcdEligible,
     snapshot, nameOf, posOf, isDepth, eventName, leagueOf, gpaOf, outlook, won, lost, ORDER };
   root.PrepCore = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

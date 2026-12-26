@@ -45,6 +45,16 @@ const FIX = path.join(__dirname, 'fixtures');
   ok(aa.length === 15 && new Set(aa).size === 15 && ['naismith', 'maxpreps', 'gatorade', 'wootten'].every(k => N[k]), 'four Players of the Year and three All-American teams');
   ok(P.mcd.includes(N.wootten), "the Morgan Wootten winner is a McDonald's All-American");
 
+  // Rosters and where players have been.
+  ok(P.teams.every(t => t.r.length >= 11 && t.r.length <= 13), 'eleven to thirteen on every roster');
+  const prepSrs = people.filter(p => p.cls === year + 1 && p.rank <= 100 && (w.RecruitGen.prepSchool(p.hs, p.state, p.hometown) || {}).circuit);
+  const paths = prepSrs.map(p => C.path(p)), many = paths.filter(a => new Set(a.filter(Boolean).map(s => s.name)).size > 1).length;
+  ok(paths.every((a, i) => a[3].name === w.RecruitGen.prepSchool(prepSrs[i].hs, prepSrs[i].state, prepSrs[i].hometown).name), 'the listed school is where he plays as a senior');
+  ok(many > paths.length * 0.6 && paths.some(a => new Set(a.filter(s => s && s.circuit).map(s => s.name)).size > 1), `most prep players started somewhere else, some at another prep (${many} of ${paths.length})`);
+  const off = Array.from({ length: 10 }, (_, i) => `S${i}`), kid = { name: 'Some Kid', rank: 40 };
+  const seen = [0.5, 1.5, 2.5, 3.4, 4].map(t => C.offersAt(kid, off, t).length);
+  ok(seen.every((v, i) => !i || v >= seen[i - 1]) && seen[0] < 3 && seen[4] === 10, `offers build over four years (${seen.join(', ')})`);
+
   // McDonald's: seniors, half a season, two to a school.
   const at = new Map();
   P.mcd.forEach(id => { const i = P.teams.findIndex(t => t.r.includes(id)); at.set(i, (at.get(i) || 0) + 1); });
@@ -72,9 +82,19 @@ const FIX = path.join(__dirname, 'fixtures');
   const snap = Sim.prepSnapshot();
   ok(snap && !snap.sched && Object.keys(snap.who).length > 200, 'and is published for the Recruiting page');
 
+  // Final ranks go with him to college.
+  const live = Sim.liveRecruitingSnapshot();
+  ok(live.v === 2 && live.classes.length === 4 && live.players.some(x => x.c === year + 4), 'every class in high school is published as it stands today');
+  S.ncaaDone = true;
+  const last = new Map(Sim.hsClassView(year + 1).filter(e => e.rank).map(e => [e.r.id, e.rank]));
+  Sim.freezeClass(year + 1);
+  S.ncaaDone = false;
+
   // Next season starts fresh and remembers this one.
   S.year = year + 1; S.hsCalendar = null; S.week = 0;
   Sim.advanceHsCalendar();
   ok(S.prep.year === year + 1 && S.prep.g.length < 200 && S.prepHistory.length === 1 && S.prepHistory[0].nationals && Object.keys(S.prepPrev.l).length > 200, 'the next season opens with last year on the books');
+  const grads = S.allRecruits.filter(r => last.has(r.id));
+  ok(grads.length > 100 && grads.every(r => Number(r.rsci) === last.get(r.id)), 'and each graduate carries his final rank to college');
   process.exit(process.exitCode || 0);
 })().catch(e => { console.error(e); process.exit(1); });
