@@ -47,7 +47,7 @@
     // Logos already on the page follow the light/dark switch.
     if (typeof MutationObserver !== 'undefined') {
       new MutationObserver(() => {
-        document.querySelectorAll('img[src*="circuitlogos/"]').forEach(el => {
+        document.querySelectorAll('img[src*="circuitlogos/"], img[src*="hslogos/"]').forEach(el => {
           const now = el.getAttribute('src').replace(/-on-(light|dark)\.png/, `-on-${theme()}.png`);
           if (now !== el.getAttribute('src')) el.setAttribute('src', now);
         });

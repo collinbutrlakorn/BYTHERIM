@@ -9,7 +9,16 @@ const PrepUI = { tab: 'home', div: 'East', lead: 'ALL', cache: null };
 
 // School logos: files in hslogos/, by school name. A school without one
 // wears its league's; a school in no league has none.
-const HS_LOGOS = {};
+// A "*" in a file name is the theme: that logo has a light and a dark one.
+const HS_LOGOS = {
+  'AZ Compass': 'az-compass', 'Montverde Academy': 'montverde', 'Link Academy': 'link-on-*', 'Spire Academy': 'spire',
+  'La Lumiere': 'la-lumiere-on-*', 'CIA Bella Vista': 'bella-vista', 'Wasatch Academy': 'wasatch', 'Brewster Academy': 'brewster',
+  'Long Island Lutheran': 'long-island-lutheran', 'Faith Family Academy': 'faith-family', 'Dream City Christian': 'dream-city',
+  'Oak Hill Academy': 'oak-hill', 'Sunrise Christian': 'sunrise-christian-on-*', 'Iowa United Prep': 'iowa-united-on-*',
+  'Tennessee Collegiate Academy': 'tennessee-collegiate', 'The St. James': 'st-james-on-*', 'Veritas Academy': 'veritas',
+  'Utah Prep': 'utah-prep'
+};
+const prepTheme = () => (document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark');
 const PREP_CIRCUIT = { E: 'EYBLS', O: 'OTE', G: 'GRIND', N: 'NEPSAC' };
 let prepBySchool = null;
 function prepSchoolLeague(name) {
@@ -22,7 +31,7 @@ function prepSchoolLeague(name) {
 // lg: the league a team played that season in, when the caller knows it.
 function prepLogo(name, lg) {
   const bare = String(name).replace(/ \([A-Z]{2}\)$/, '');
-  if (HS_LOGOS[bare]) return `<img class="hs-logo" src="../hslogos/${HS_LOGOS[bare]}" alt="" loading="lazy">`;
+  if (HS_LOGOS[bare]) return `<img class="hs-logo" src="../hslogos/${HS_LOGOS[bare].replace('*', prepTheme())}.png" alt="" loading="lazy">`;
   const src = typeof Circuits !== 'undefined' ? Circuits.src(lg === 'IND' ? '' : lg || prepSchoolLeague(bare)) : '';
   return src ? `<img class="hs-logo" src="${src}" alt="" loading="lazy">` : '';
 }
