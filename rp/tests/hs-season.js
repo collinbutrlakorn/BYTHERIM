@@ -150,7 +150,10 @@ const FIX = path.join(__dirname, 'fixtures');
   ok(nhs.World.every(abroad) && !nhs.USA.some(abroad), 'Hoop Summit: USA against the World');
 
   const viewF = Sim.hsClassView(incoming);
-  ok(viewF.filter(e => e.rank).every(e => e.rank === Number(e.r.rsci)), 'after the title game the class ranking is exactly the sheet\'s');
+  // The high-school season moves players a few spots; the top holds.
+  const fin = viewF.filter(e => e.rank), sheetTop = fin.filter(e => Number(e.r.rsci) <= 10);
+  ok(fin.find(e => Number(e.r.rsci) === 1).rank === 1 && sheetTop.every(e => e.rank <= 10), 'after the title game the sheet\'s #1 and top 10 are still the #1 and the top 10');
+  ok(fin.filter(e => Number(e.r.rsci) <= 100).every(e => Math.abs(e.rank - Number(e.r.rsci)) <= 20), '...and the rest of the top 100 finished close to the sheet');
   ok(viewF.filter(e => HS.committedTo(e.r) && !e.pro).every(e => e.school === HS.committedTo(e.r)), '...and every commitment is public');
 
   const board = Sim.computeDraftBigBoard(120);

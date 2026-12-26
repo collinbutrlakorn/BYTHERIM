@@ -268,7 +268,7 @@
     return teams;
   }
 
-  const GAME_MIN = { aau: 32, fiba: 40 };
+  const GAME_MIN = { aau: 32, fiba: 40, hs: 32 };   // hs: the high-school season (prep-core.js)
   const GC = () => root.GameCore;
 
   // ---------- profiles: a player's summer, from his written lines ----------
@@ -281,7 +281,7 @@
   const pctOf = v => { const n = parseFloat(String(v == null ? '' : v).replace('%', '')); return isNaN(n) ? null : n; };
   function writtenLine(p, kind) {
     const w = p.written || {};
-    const order = kind === 'fiba' ? ['fiba', 'aau', 'hs'] : ['aau', 'hs', 'fiba'];
+    const order = kind === 'fiba' ? ['fiba', 'aau', 'hs'] : kind === 'hs' ? ['hs', 'aau', 'fiba'] : ['aau', 'hs', 'fiba'];
     for (const t of order) { const l = fromArr(w[t]); if (l && l.gp && l.ppg != null && l.mpg) return { ...l, from: t }; }
     // Nothing written: what a player of his rating and position does.
     const gen = RG().statLine;
@@ -293,7 +293,7 @@
   }
   const PAR_DEFAULT = { C: 0.06, PF: 0.22, 'F/C': 0.12, SF: 0.38, W: 0.4, F: 0.28, SG: 0.45, CG: 0.42, PG: 0.42, G: 0.44 };
   // Minutes on a deep summer roster, best player first (per 32 or 40).
-  const MIN_TEMPLATE = { aau: [25, 23, 21, 19, 17, 15, 13, 10, 7, 5, 3, 2], fiba: [30, 28, 26, 24, 22, 19, 16, 13, 10, 7, 4, 1] };
+  const MIN_TEMPLATE = { aau: [25, 23, 21, 19, 17, 15, 13, 10, 7, 5, 3, 2], fiba: [30, 28, 26, 24, 22, 19, 16, 13, 10, 7, 4, 1], hs: [29, 27, 25, 23, 20, 14, 10, 7, 4, 1, 0, 0] };
 
   // A team's players (sorted best first), each with his expected line for
   // this event: his per-minute rates and shooting, minutes by his place in
@@ -335,7 +335,7 @@
     const k = G / 40;
     const sum = key => out.reduce((n, o) => n + (o.exp[key] || 0), 0);
     const P = sum('ppg'), R = sum('rpg'), A = sum('apg');
-    const SCORE = { aau: [58, 76], fiba: [62, 86] }[kind];
+    const SCORE = { aau: [58, 76], fiba: [62, 86], hs: [54, 78] }[kind];
     const fp = P > 0 ? clamp(P, SCORE[0], SCORE[1]) / P : 1;
     const fr = R > 0 ? clamp(R, 33 * k, 44 * k) / R : 1;
     const fa = A > 0 ? Math.min(1, (17 * k) / A) : 1;
@@ -904,7 +904,7 @@
   const gameLine = l => [`${l.pts} pts`, l.reb >= 6 ? `${l.reb} reb` : '', l.ast >= 5 ? `${l.ast} ast` : ''].filter(Boolean).join(', ');
 
 
-  const api = { hash, rngFor, assignPrograms, fibaEvent, buildNations, plan, playStep, simPlay, view, lines, finish, runSummer, snapshot, applyLines, settle, profileTeam, writtenLine, GAME_MIN, LINE_KEYS, unpack, linesOf, line, Ledger, standouts, buzzFor, NATIONS, ROSTER_MIN, ROSTER_MAX, LINE };
+  const api = { hash, rngFor, assignPrograms, fibaEvent, buildNations, plan, playStep, simPlay, view, lines, finish, runSummer, snapshot, applyLines, settle, profileTeam, writtenLine, GAME_MIN, LINE_KEYS, unpack, linesOf, line, Ledger, gameScore, offScore, pack, standouts, buzzFor, NATIONS, ROSTER_MIN, ROSTER_MAX, LINE };
   root.SummerCore = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

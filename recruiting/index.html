@@ -145,6 +145,7 @@
       <button class="nav-btn" onclick="switchTab('stats')">Statistics</button>
       <button class="nav-btn" onclick="switchTab('portal')">Transfer Portal</button>
       <button class="nav-btn" onclick="switchTab('summer')">Summer Circuit</button>
+      <button class="nav-btn" onclick="switchTab('prep')">High School</button>
     </nav>
   </div>
   <!-- END OF UPDATED HEADER -->
@@ -371,6 +372,10 @@
       </div>
     </div>
 
+    <div id="prep-tab" class="tab-content">
+      <div id="prepContainer"><p class="portal-empty">Loading the high school season…</p></div>
+    </div>
+
     <div id="summer-tab" class="tab-content">
       <div id="summerContainer"><p class="portal-empty">Loading the summer circuit…</p></div>
     </div>
@@ -396,10 +401,12 @@
   <script src="../rp/js/game-core.js"></script>
   <script src="../rp/js/torvik-bpm.js"></script>
   <script src="../rp/js/summer-core.js"></script>
+  <script src="../rp/js/prep-core.js"></script>
   <script src="../rp/js/leaders-core.js"></script>
   <script src="../rp/js/player-core.js"></script>
   <script src="app.js"></script>
   <script src="portal.js"></script>
+  <script src="prep.js"></script>
 
   <!-- The shared BYTHERIM footer is added by site.js. -->
 </body>

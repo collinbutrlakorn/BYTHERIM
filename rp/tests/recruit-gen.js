@@ -58,8 +58,18 @@ const classes = G.augment([], { classes: ['2030', '2031', '2032', '2033', '2034'
   const counts = {};
   top.filter(r => G.isPrep(r.hs)).forEach(r => { counts[r.hs] = (counts[r.hs] || 0) + 1; });
   const t25 = share(top.filter(r => +r.rank <= 25)), t100 = share(top), most = Math.max(...Object.values(counts));
-  ok(t100 >= 45 && t100 <= 55 && t25 >= 50 && t25 <= 65 && most <= 5, `${y}: ${t100}% of the top 100 and ${t25}% of the top 25 at prep schools, at most ${most} from one`);
+  ok(t100 >= 45 && t100 <= 55 && t25 >= 50 && t25 <= 65 && most <= 8, `${y}: ${t100}% of the top 100 and ${t25}% of the top 25 at prep schools, at most ${most} from one`);
 });
+// The best players team up: a power or two stacks top-25 talent, but more
+// than five of a class's top 100 at one school is a rare super team.
+{
+  const ys = Array.from({ length: 24 }, (_, i) => String(2050 + i));
+  const all = G.augment([], { classes: ys });
+  const most = (y, n) => { const c = {}; all.filter(r => r.classYear === y && r.rank && +r.rank <= n && G.isPrep(r.hs)).forEach(r => { c[r.hs] = (c[r.hs] || 0) + 1; }); return Math.max(...Object.values(c)); };
+  const over = ys.filter(y => most(y, 100) > 5).length, stacked = ys.filter(y => most(y, 25) >= 3).length;
+  ok(over <= 7, `more than five from one school in a top 100 is rare (${over} of ${ys.length} classes)`);
+  ok(stacked >= 12, `top-25 players team up (${stacked} of ${ys.length} classes have three or more at one school)`);
+}
 const preps = classes.filter(r => r.generated && G.isPrep(r.hs) && !r.country);
 const regional = preps.filter(r => G.regionOf(r.hometown.slice(-2)) === G.regionOf(r.state)).length / preps.length;
 ok(preps.length > 200 && regional > 0.75 && regional < 0.97, `prep players are mostly from their school's part of the country (${Math.round(100 * regional)}%)`);

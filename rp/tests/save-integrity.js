@@ -42,6 +42,9 @@ const { boot, ok } = require('./harness');
   ok(!threw, 'save succeeds on a fresh universe' + (threw ? ` (${threw.name}: ${threw.message.slice(0, 80)})` : ''));
 
   for (let i = 0; i < 4; i++) await Sim.simulateWeek();
+  // (This universe has no recruits, so a stand-in for the high-school season.)
+  Sim.state.prep = { year: Sim.state.year, done: true, probe: 7, steps: [], ev: {}, g: [] };
+  Sim.state.prepHistory = [{ year: Sim.state.year - 1, nationals: 'Link Academy' }];
   threw = null;
   try { await Sim.saveStateToDB(); } catch (e) { threw = e; }
   ok(!threw, 'save succeeds mid-season' + (threw ? ` (${threw.name})` : ''));
@@ -73,6 +76,7 @@ const { boot, ok } = require('./harness');
 
   ok(Sim2.state.teams.length === Sim.state.teams.length, 'all teams restored');
   ok(Sim2.state.week === Sim.state.week, `week restored (${Sim2.state.week})`);
+  ok(Sim2.state.prep && Sim2.state.prep.probe === 7 && Sim2.state.prepHistory.length === 1, 'the high-school season restored');
   const empty = Sim2.state.teams.filter(t => !t.roster || t.roster.length === 0);
   ok(empty.length === 0, `every roster rebuilt on load (${empty.length} empty)`);
   const t0 = Sim2.state.teams.find(t => t.school === Sim.state.teams[0].school);

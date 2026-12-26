@@ -104,6 +104,14 @@
       const sh = summer(r);
       let s = Number(r.rsci) + rankOffset(r) * w * 2 + sh;
       if (sh < 0 && Number(r.rsci) > 1) s = Math.max(s, 1.5);
+      // His high-school season (prep-core.js) moves him a few spots either
+      // way. The top of the board holds: #1 stays #1 at the end, a top-10
+      // player slips a little at most, and nobody plays his way past them.
+      const fin = Number(r.rsci);
+      s -= (Number(r.hsBuzz) || 0) * (0.5 + fin * 0.05);
+      if (fin <= 1) s = Math.min(s, 1.4 + 3 * w);
+      else if (fin <= 10) s = clamp(s, 1.5, Math.min(fin + 1.4, 10.4) + 5 * w);
+      else s = Math.max(s, 10.5 - 5 * w);
       return { r, s };
     });
     scored.sort((a, b) => a.s - b.s || Number(a.r.rsci) - Number(b.r.rsci));

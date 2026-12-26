@@ -443,7 +443,7 @@ function assignStableIds(list) {
   });
 }
 
-const TAB_ROUTES = { rankings: '', schoolRankings: 'schools', stats: 'stats', portal: 'portal', summer: 'summer' };
+const TAB_ROUTES = { rankings: '', schoolRankings: 'schools', stats: 'stats', portal: 'portal', summer: 'summer', prep: 'highschool' };
 let routing = false;          // true while the page is following the address, so it doesn't write it back
 
 function currentRoute() {
@@ -671,6 +671,10 @@ function switchTab(tabName, isBack = false) {
     document.getElementById('summer-tab').classList.add('active');
     if (document.querySelectorAll('.nav-btn')[4]) document.querySelectorAll('.nav-btn')[4].classList.add('active');
     if (typeof renderSummer === 'function') renderSummer();
+  } else if (tabName === 'prep') {
+    document.getElementById('prep-tab').classList.add('active');
+    if (document.querySelectorAll('.nav-btn')[5]) document.querySelectorAll('.nav-btn')[5].classList.add('active');
+    if (typeof renderPrep === 'function') renderPrep();
   } else if (tabName === 'profile') {
     document.getElementById('profile-tab').classList.add('active');
   } else if (tabName === 'accoladeDetail') {
@@ -1272,6 +1276,7 @@ function renderProfile(p) {
         <table class="profile-stats-table">${rows}</table>
       </div>${leadNote}`;
   }).join('');
+  if (typeof prepGameLogHTML === 'function') statsTablesHTML += prepGameLogHTML(p);
   if (typeof summerGameLogHTML === 'function') statsTablesHTML += summerGameLogHTML(p);
 
   if (!statsTablesHTML) statsTablesHTML = '<div style="color: var(--text-muted); font-size: 0.8rem; margin-top: 1rem;">No statistics available.</div>';

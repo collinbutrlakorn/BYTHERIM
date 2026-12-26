@@ -203,7 +203,7 @@ function bootRecruiting(universe) {
   {
     const { d, ev } = await bootRecruiting(null);
     const navs = [...d.querySelectorAll('.nav-btn')].map(b => b.textContent.trim());
-    ok(navs.join() === 'Class Rankings,School Rankings,Statistics,Transfer Portal,Summer Circuit', 'recruiting: Transfer Portal and Summer Circuit tabs in the nav');
+    ok(navs.join() === 'Class Rankings,School Rankings,Statistics,Transfer Portal,Summer Circuit,High School', 'recruiting: Transfer Portal, Summer Circuit and High School tabs in the nav');
     ev("switchTab('summer')");
     ok(/No summer yet/.test(d.getElementById('summerContainer').textContent), 'recruiting: without a published summer the tab says so');
     ok(ev("Portal.sheet.some(t => t.name === 'DaRon Drew' && t.from === 'Ohio' && t.to === 'Illinois' && t.season === '2028-29')"), 'recruiting: a "T - Ohio" note is a scheduled transfer into 2028-29');

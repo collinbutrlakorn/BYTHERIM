@@ -158,6 +158,7 @@ function loadPortalData() {
       Portal.filters.season = defaultPortalSeason();
     }
     renderPortal();
+    if (typeof currentActiveTab !== 'undefined' && currentActiveTab === 'prep' && typeof renderPrep === 'function') renderPrep();
     // A profile opened before the data arrived gains its college section.
     if (typeof currentActiveTab !== 'undefined' && currentActiveTab === 'profile' && typeof activeRecruit !== 'undefined' && activeRecruit) {
       renderProfile(activeRecruit);
@@ -192,7 +193,11 @@ function applyRecruitFlips() {
   const flips = (Portal.universe && Portal.universe.recruitFlips) || [];
   const live = Portal.universe && Portal.universe.recruitingLive;
   const summer = summerSnap();
-  if (!flips.length && !live && !summer && !clubSnap()) return;
+  const prep = typeof prepSnap === 'function' ? prepSnap() : null;
+  if (!flips.length && !live && !summer && !clubSnap() && !prep) {
+    if (typeof currentActiveTab !== 'undefined' && currentActiveTab === 'prep' && typeof renderPrep === 'function') renderPrep();
+    return;
+  }
   if (typeof recruits === 'undefined' || !recruits.length) { Portal.flipsPending = true; return; }
   let moved = 0;
   flips.forEach(f => {
@@ -213,6 +218,7 @@ function applyRecruitFlips() {
     if (typeof currentActiveTab !== 'undefined' && currentActiveTab === 'profile' && typeof activeRecruit !== 'undefined' && activeRecruit) renderProfile(activeRecruit);
   }
   if (typeof currentActiveTab !== 'undefined' && currentActiveTab === 'summer') renderSummer();
+  if (typeof currentActiveTab !== 'undefined' && currentActiveTab === 'prep' && typeof renderPrep === 'function') renderPrep();
 }
 
 // The high-school classes as the NCAA RP has them now (recruit-live.js):
@@ -271,7 +277,7 @@ function summerTier(line, team) {
 // "2029 Peach Jam champion" -> "Peach Jam Champion": one accolade per honor.
 const summerAccolade = h => String(h).replace(/^\d{4}\s+/, '').replace(/\b(champion|gold|silver|bronze|first team|scoring leader|all-star five)\b/gi, m => m.replace(/\b\w/g, c => c.toUpperCase()));
 
-function applySummer() { return applySummerLines() + applyClub(); }
+function applySummer() { return applySummerLines() + applyClub() + (typeof applyPrep === 'function' ? applyPrep() : 0); }
 function applySummerLines() {
   const sm = summerSnap();
   if (typeof recruits === 'undefined' || !recruits.length) return 0;
@@ -349,7 +355,9 @@ async function loadLocalSummer() {
   try { s = await db.leagueState.get(1); } catch (e) { return false; }
   // The club seasons (international prospects) as the save has them.
   if (s && s.clubSeason && s.clubSeason.view) Portal.localClub = { season: s.clubSeason.season, players: Object.values(s.clubSeason.view) };
-  if (!s || !s.summer || s.summer.v !== 2) return !!Portal.localClub;
+  // The high-school season (prep.js).
+  if (s && s.prep && typeof PrepCore !== 'undefined') Portal.localPrep = { ...PrepCore.snapshot(s.prep, PrepCore.peopleOf(s.allRecruits, s.prep.year)), prev: s.prepPrev || null, history: s.prepHistory || [] };
+  if (!s || !s.summer || s.summer.v !== 2) return !!(Portal.localClub || Portal.localPrep);
   Portal.local = { P: s.summer, recruits: s.allRecruits || [], history: s.summerHistory || [], year: s.currentYear };
   // The recruits' lines for this summer, as played so far.
   SummerCore.applyLines(s.summer, Portal.local.recruits);

@@ -231,6 +231,9 @@ window.SimEngine = {
     this.state.hsCalendar = null;
     this.state.summer = null;
     this.state.summerHistory = [];
+    this.state.prep = null;
+    this.state.prepPrev = null;
+    this.state.prepHistory = [];
     this.state.departedKeys = null;
     this.state.rosterArchive = {};
     this.state.pendingWire = [];
@@ -313,6 +316,9 @@ window.SimEngine = {
           }
           this.state.summer = savedState.summer || null;
           this.state.summerHistory = savedState.summerHistory || [];
+          this.state.prep = savedState.prep || null;
+          this.state.prepPrev = savedState.prepPrev || null;
+          this.state.prepHistory = savedState.prepHistory || [];
           this.state.pendingWire = savedState.pendingWire || [];
           this.state.portalYear = savedState.portalYear || null;
           this.state.carouselYear = savedState.carouselYear || null;
@@ -472,6 +478,9 @@ window.SimEngine = {
           offseasonSteps: 5,
           summer: this.state.summer || null,
           summerHistory: this.state.summerHistory || [],
+          prep: this.state.prep || null,
+          prepPrev: this.state.prepPrev || null,
+          prepHistory: this.state.prepHistory || [],
           pendingWire: this.state.pendingWire || [],
           portalYear: this.state.portalYear || null,
           carouselYear: this.state.carouselYear || null,
@@ -4374,7 +4383,7 @@ window.SimEngine = {
     if (this._skipping) { this._skipDirty = true; return; }
     try {
       if (typeof db !== 'undefined' && db.leagueState && db.leagueState.update) {
-        await db.leagueState.update(1, { hsCalendar: this.state.hsCalendar || null, proPlayers: this.state.proPlayers || [], clubSeason: this.state.clubSeason || null });
+        await db.leagueState.update(1, { hsCalendar: this.state.hsCalendar || null, prep: this.state.prep || null, prepPrev: this.state.prepPrev || null, prepHistory: this.state.prepHistory || [], proPlayers: this.state.proPlayers || [], clubSeason: this.state.clubSeason || null });
       }
     } catch (e) { console.warn('Saving the high-school calendar:', e); }
   },
@@ -10736,6 +10745,7 @@ window.SimEngine = {
       // commitments and the lists still being decided (see recruit-live.js).
       recruitingLive: this.liveRecruitingSnapshot(),
       summer: this.summerSnapshot(),
+      prep: this.prepSnapshot(),
       club: typeof ClubSeason !== 'undefined' ? this.clubSnapshot() : null,
       champions: (this.state.seasonHistory || []).map(h => ({
         year: h.year, season: this.seasonLabelFor(h.year),
@@ -11042,13 +11052,15 @@ window.SimEngine = {
     const starOf = new Map(), gradeOf = new Map();
     const RG = typeof RecruitGen !== 'undefined' ? RecruitGen : null;
     const curve = RG ? RG.curveFor(RG.classTop(Number(classYear))) : null;
-    let prevGrade = 99;
+    // Never more 5-stars along the way than the class ends up with.
+    const fiveMax = finalMembers.filter(r => Number(r.rsci) > 0 && Number(r.stars) >= 5).length;
+    let prevGrade = 99, fives = 0;
     members.filter(r => ranks.get(r)).sort((a, b) => ranks.get(a) - ranks.get(b)).forEach((r, i) => {
       const fin = parseFloat(r.recRating);
       if (RG && !isNaN(fin)) {
         let now = cp >= 1 || !curve ? fin : Math.max(60, Math.min(99, Math.round(fin + curve(ranks.get(r)) - curve(Number(r.rsci) || ranks.get(r)))));
         // Mid-year, nobody is graded above a player ranked ahead of him.
-        if (cp < 1) { now = Math.min(now, prevGrade); prevGrade = now; }
+        if (cp < 1) { now = Math.min(now, prevGrade); if (now >= 90 && ++fives > fiveMax) now = 89; prevGrade = now; }
         if (r.genRecruit) now = Math.min(now, RG.GEN_MAX || 95);
         gradeOf.set(r, now);
         starOf.set(r, RG.starsFor(now));
@@ -11212,6 +11224,8 @@ window.SimEngine = {
     const isD1 = n => this.isD1School(n);
     const wire = [];
     const when = this.phaseLabelShort ? this.phaseLabelShort() : `Week ${s.week}`;
+    // The high-school season keeps pace with the NCAA's.
+    try { this.advancePrep(p, cal, wire); } catch (e) { console.warn('The high-school season:', e); }
     // Recruiting moves with the calendar: lists shrink, commitments land.
     this.runLiveRecruiting();
     if (p > prev) {
@@ -11274,6 +11288,45 @@ window.SimEngine = {
     }
   },
 
+  // ---------- The high-school season (see prep-core.js) ----------
+  // Planned when the season opens and played up to wherever the NCAA
+  // season is; it's all shown on the Recruiting page.
+  advancePrep(p, cal, wire) {
+    if (typeof PrepCore === 'undefined' || typeof SummerCore === 'undefined' || typeof GameCore === 'undefined') return;
+    const s = this.state, year = s.year;
+    if (!s.prep || s.prep.year !== year) {
+      if (s.prep && s.prep.aw) {
+        const old = PrepCore.recap(s.prep, PrepCore.peopleOf(s.allRecruits, s.prep.year));
+        s.prepPrev = old.prev;
+        s.prepHistory = (s.prepHistory || []).filter(h => h.year !== old.hist.year).concat([old.hist]).slice(-20);
+      }
+      (s.allRecruits || []).forEach(r => { delete r.hsBuzz; });
+      const people = PrepCore.peopleOf(s.allRecruits, year);
+      if (people.length < 40) { s.prep = null; return; }
+      s.prep = PrepCore.plan(year, people);
+    }
+    const P = s.prep;
+    // A save that already announced its McDonald's rosters keeps them.
+    const named = cal.events.mcd && cal.events.mcd.rosters;
+    if (named && !P.mcd) P.mcd = Object.values(named).flat();
+    if (P.done || P.steps[P.step].at > p) return;
+    const people = PrepCore.peopleOf(s.allRecruits, year), from = P.step;
+    PrepCore.advance(P, people, p, HSCore.EVENTS.mcd.announce);
+    const buzz = PrepCore.buzz(P, people);
+    (s.allRecruits || []).forEach(r => { if (buzz.has(r.id)) r.hsBuzz = buzz.get(r.id); });
+    const n = i => P.teams[i].n;
+    P.steps.slice(from, P.step).forEach(st => {
+      const E = P.ev[st.key === 'CN4' ? 'CN' : st.key];
+      if (E && E.champ != null) wire.push({ kind: 'prep', text: `${n(E.champ)} win ${st.key === 'CN4' ? 'Chipotle Nationals' : `the ${PrepCore.eventName(st.key)}`} over ${n(E.ru)}` });
+      if (st.key === 'LT2') PrepCore.LEAGUES.filter(l => l.field).forEach(l => wire.push({ kind: 'prep', text: `${n(P.ev[`${l.key}-T`].champ)} win the ${l.event}` }));
+      if (st.key === 'AW' && P.aw.nat.naismith) { const r = people.find(x => x.id === P.aw.nat.naismith); if (r) wire.push({ kind: 'prep', id: r.id, rank: r.rank, text: `${r.name} is the Naismith High School Player of the Year` }); }
+    });
+  },
+  prepSnapshot() {
+    if (typeof PrepCore === 'undefined' || !this.state.prep) return null;
+    return { ...PrepCore.snapshot(this.state.prep, PrepCore.peopleOf(this.state.allRecruits, this.state.prep.year)), prev: this.state.prepPrev || null, history: this.state.prepHistory || [] };
+  },
+
   // An event's teams: { teamName: [recruit ids] }.
   hsRosters(classYear, key) {
     const all = (this.state.allRecruits || []).filter(r => !r.fromOthers);
@@ -11282,6 +11335,12 @@ window.SimEngine = {
     const nextIntl = all.filter(r => Number(r.recClassYear) === Number(classYear) + 1 && (HSCore.isInternational(r) || HSCore.isForeignBorn(r)));
     const sel = HSCore.selectRosters(members, classYear, nextIntl);
     const ids = list => list.map(r => r.id);
+    // The committee's picks, from the season being played.
+    const mcd = this.state.prep && this.state.prep.year === Number(classYear) - 1 && this.state.prep.mcd;
+    if (key === 'mcd' && mcd && mcd.length) {
+      const picked = mcd.map(id => members.find(r => r.id === id)).filter(Boolean);
+      sel.mcd = picked.concat(sel.mcd.filter(r => !picked.includes(r))).slice(0, 24);
+    }
     if (key === 'mcd') { const t = HSCore.splitEastWest(sel.mcd); return { East: ids(t.East), West: ids(t.West) }; }
     if (key === 'jbc') { const [a, b] = HSCore.EVENTS.jbc.teams; const t = HSCore.splitSnake(sel.jbc, [a, b]); return { [a]: ids(t[a]), [b]: ids(t[b]) }; }
     return { USA: ids(sel.nhs.usa), World: ids(sel.nhs.world) };

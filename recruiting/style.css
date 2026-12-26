@@ -1467,3 +1467,27 @@ a.query-btn { text-decoration: none; display: inline-flex; align-items: center; 
   border-radius: 4px; background: var(--accent, #F0761F); color: var(--accent-contrast, #140a03); font-size: 0.62rem; font-weight: 800; line-height: 1; vertical-align: 1px; }
 .summer-box tr.is-starter td:first-child { font-weight: 700; }
 .summer-box tr.bench-start td { border-top: 1px solid var(--border); }
+
+/* ---------- The high-school season (prep.js) ---------- */
+.prep-team { color: inherit; cursor: pointer; }
+.prep-team:hover { color: var(--accent); }
+.prep-team i { font-style: normal; font-size: 0.72em; font-weight: 700; color: var(--text-muted); margin-right: 0.35em; }
+.prep-nobox { cursor: default; }
+.prep-nobox:hover { border-color: var(--border); }
+.prep-poll { margin: 0; padding-left: 1.7rem; font-size: 0.9rem; color: var(--text-main); }
+.prep-poll li { padding: 0.28rem 0; border-bottom: 1px solid var(--border); }
+.prep-poll li:last-child { border-bottom: 0; }
+.prep-poll li::marker { color: var(--text-muted); font-size: 0.85em; }
+.prep-poll small { float: right; color: var(--text-muted); }
+.prep-list, .prep-next { list-style: none; margin: 0; padding: 0; font-size: 0.88rem; color: var(--text-main); }
+.prep-list li, .prep-next li { padding: 0.28rem 0; border-bottom: 1px solid var(--border); }
+.prep-list li:last-child, .prep-next li:last-child { border-bottom: 0; }
+.prep-list small { color: var(--text-muted); }
+.prep-list li > small:last-child { float: right; }
+.prep-two { columns: 2; column-gap: 2rem; }
+.prep-two li { break-inside: avoid; }
+.prep-divs { margin-top: -0.4rem; }
+@media (max-width: 700px) {
+  .prep-two { columns: 1; }
+  .prep-list li > small:last-child { float: none; display: block; }
+}

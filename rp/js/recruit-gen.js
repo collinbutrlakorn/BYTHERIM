@@ -397,6 +397,13 @@
     const here = [String(state || '').trim().toUpperCase(), stateIn(hometown)];
     return here.includes(st) || !here.some(x => US.has(x)) ? school : null;
   }
+  // For the high-school season (prep-core.js): the prep programs, and the
+  // one a player's listed school is.
+  const prepSchools = () => PREPS.map(s => ({ name: s.name, circuit: s.circuit, state: stateIn(s.towns[0]) }));
+  function prepSchool(name, state, hometown) {
+    const s = listedSchool(name, state, hometown);
+    return s ? { name: s.name, circuit: s.circuit, state: stateIn(s.towns[0]) } : null;
+  }
   // The state a listed US high school is in, or ''.
   function schoolState(name, state, hometown) {
     const school = listedSchool(name, state, hometown);
@@ -407,11 +414,29 @@
   // ---------- who goes to prep school ----------
   const CIRCUIT_WEIGHT = { E: 3, O: 2.4, G: 1.6, N: 1, X: 0.7 };
   const SCHOOL_CAP = 5;                     // top-100 players at one school
+  // The programs the very best players team up at. Every four classes or so
+  // two of them are the place to be, and a run of classes stacks up there
+  // (Montverde's 2024 team started five 5-stars, with more on the bench).
+  const POWERS = ['Montverde Academy', 'Prolific Prep', 'AZ Compass', 'Link Academy', 'Long Island Lutheran', 'IMG Academy', 'La Lumiere',
+    'CIA Bella Vista', 'Columbus', 'Oak Hill Academy', 'Dynamic Prep', 'Wasatch Academy', 'Sunrise Christian', 'Overtime Elite', 'Brewster Academy'];
+  function powersOf(year) {
+    const era = Math.floor(year / 4), rng = rngFor(`powers|${era}`);
+    const pool = POWERS.slice(0, 9), out = [];
+    while (out.length < 2) out.push(pool.splice(Math.floor(rng() * pool.length), 1)[0]);
+    return out;
+  }
+  // One class in five or so is a true super team: up to eight of its top 100.
+  const superClass = year => rngFor(`super|${year}`)() < 0.2;
   // A prep school for a generated prospect, skipping any that's full.
-  function prepFor(rng, counts, top100) {
-    const open = PREPS.filter(s => !top100 || (counts.get(s.name) || 0) < SCHOOL_CAP);
-    let r = rng() * open.reduce((n, s) => n + CIRCUIT_WEIGHT[s.circuit], 0);
-    for (const s of open) { r -= CIRCUIT_WEIGHT[s.circuit]; if (r <= 0) return s; }
+  function prepFor(rng, counts, slot, year) {
+    const top100 = slot <= 100, [first, second] = powersOf(year), big = superClass(year);
+    const cap = s => (big && s.name === first ? 8 : SCHOOL_CAP);
+    const open = PREPS.filter(s => !top100 || (counts.get(s.name) || 0) < cap(s));
+    const pull = slot <= 30 ? (big ? [30, 10] : [17, 11]) : slot <= 60 ? [5, 3] : [1.5, 1.5];
+    const known = slot <= 30 ? 2.6 : slot <= 60 ? 1.7 : 1.1;
+    const weight = s => CIRCUIT_WEIGHT[s.circuit] * (s.name === first ? pull[0] : s.name === second ? pull[1] : POWERS.includes(s.name) ? known : 1);
+    let r = rng() * open.reduce((n, s) => n + weight(s), 0);
+    for (const s of open) { r -= weight(s); if (r <= 0) return s; }
     return open[open.length - 1];
   }
   // Which of the open places in a class go to prep players, so that with
@@ -1053,7 +1078,7 @@
       if (rng() < (slot <= 5 ? 0.95 : slot <= 25 ? 0.85 : slot <= 100 ? 0.68 : slot <= 175 ? 0.42 : 0.28)) rng();
       let prep = null;
       if (atPrep.has(slot)) {
-        prep = prepFor(rngFor(`${genOf(year)}|school|${year}|${j}`), schoolCounts, slot <= 100);
+        prep = prepFor(rngFor(`${genOf(year)}|school|${year}|${j}`), schoolCounts, slot, Number(year));
         if (slot <= 100) schoolCounts.set(prep.name, (schoolCounts.get(prep.name) || 0) + 1);
         id.hs = prep.name;
       } else id.hs = localSchoolName(id.hs);
@@ -1324,7 +1349,7 @@
     return out;
   }
 
-  const api = { SLOTS, POOL, GEN_MAX, CIRCUITS, AAU_PROGRAMS, aauKey, aauCircuit, REGIONS, regionOf, aauProgramFor, setResets, getResets, genOf, quotaFor, curve, curveFor, classTop, starsFor, projectionFor, statLine, buildClass, augment, hash, rngFor, ACADEMIES, PREPS, isPrep, findSchool, hometownFor, schoolState, aauHome, miles, traitsOf, reportBounds, fitLine };
+  const api = { prepSchools, prepSchool, powersOf, SLOTS, POOL, GEN_MAX, CIRCUITS, AAU_PROGRAMS, aauKey, aauCircuit, REGIONS, regionOf, aauProgramFor, setResets, getResets, genOf, quotaFor, curve, curveFor, classTop, starsFor, projectionFor, statLine, buildClass, augment, hash, rngFor, ACADEMIES, PREPS, isPrep, findSchool, hometownFor, schoolState, aauHome, miles, traitsOf, reportBounds, fitLine };
   root.RecruitGen = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -35,7 +35,7 @@
   // ---------------- Recruiting ----------------
   T.define('recruiting', [
     { title: 'Welcome to Recruiting', html: 'Every class of the BYTHERIM RP, from high school to signing day and beyond. The players are <b>fictional</b>; the schools are real.' },
-    { el: '.recruiting-nav', title: 'Five views', html: '<b>Class Rankings</b>, <b>School Rankings</b>, <b>Statistics</b>, the <b>Transfer Portal</b> and the <b>Summer Circuit</b> (AAU and the FIBA youth World Cup).' },
+    { el: '.recruiting-nav', title: 'Six views', html: '<b>Class Rankings</b>, <b>School Rankings</b>, <b>Statistics</b>, the <b>Transfer Portal</b>, the <b>High School</b> season and the <b>Summer Circuit</b> (AAU and the FIBA youth World Cup).' },
     { el: '#searchInput', title: 'Find anyone', text: 'Search by player or school, then narrow by class, state, position, stars or commitment.' },
     { el: '#rankingsTable', title: 'Open a profile', text: 'Click a recruit for his bio, scouting report, offers, high-school, AAU and FIBA stats, and later his college career and draft pick.' },
     signInStep
