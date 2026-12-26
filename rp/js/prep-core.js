@@ -66,7 +66,7 @@
   const LIMIT = { 1: 100, 2: 100, 3: 50, 4: 25 };
   // Twelve or so to a team, never more than thirteen recruits' worth.
   const ROSTER = [11, 13], CAP = 13;
-  const VERSION = 2;
+  const VERSION = 3;
   const POS = ['PG', 'SG', 'SF', 'PF', 'C', 'SG', 'SF', 'PF', 'PG', 'C'];
   const isBig = pos => /C|PF/.test(String(pos || '').toUpperCase()) && !/G/.test(String(pos || '').toUpperCase());
   const isDepth = id => /^hs\|/.test(id);
@@ -94,7 +94,7 @@
     const form = gauss(rngFor(`form|${String(p.name).toLowerCase()}|${year}`));
     const yrs = clamp((p.cls || year + 1) - year - 1, 0, 3);
     const lift = p.rank && p.rank <= 150 ? 0.14 * (1 - Math.sqrt(p.rank / 150)) : 0;
-    return { upside, yrs, m: clamp(1 + lift + form * 0.035 - upside * 0.03 - yrs * 0.065, 0.7, 1.25) };
+    return { upside, yrs, m: clamp(1 + lift + form * 0.035 - upside * 0.03 - yrs * 0.065, 0.7, 1.25), form: clamp(1 + form * 0.035 - upside * 0.03, 0.88, 1.1) };
   }
   // Grade-point average: made up, the same for a player every season.
   const gpaOf = name => r1(clamp(3.35 + gauss(rngFor(`gpa|${String(name).toLowerCase()}`)) * 0.28, 2.3, 4) * 1);
@@ -271,6 +271,79 @@
   }
 
   // ---------- ready to play ----------
+  // ---------- whose team it is ----------
+  //
+  // A recruit with no other big names beside him, most of all at a local
+  // school, is the whole offense: he shoots, rebounds and creates far more
+  // than he would next to other stars. His written line is the target; who
+  // he plays with moves it up or down. Anyone written at 30 a game or more
+  // averages what's written.
+  const BIG_SCORER = 30;
+  const starWeight = m => {
+    const r = m.rank, w = !r ? 0 : r <= 10 ? 1 : r <= 25 ? 0.8 : r <= 60 ? 0.55 : r <= 150 ? 0.3 : r <= 300 ? 0.1 : 0;
+    return w * (1 - 0.2 * m.yrs);
+  };
+  function goalFor(m, mates, local) {
+    const l = SC().writtenLine(m, 'hs');
+    const others = mates.reduce((n, o) => (o === m ? n : n + starWeight(o)), 0);
+    const alone = clamp(1 - others, 0, 1), crowd = clamp(others - 0.5, 0, 2.5);
+    const exact = l.from === 'hs' && l.ppg >= BIG_SCORER;
+    // Underclassmen give a little away, less when nobody else can do it.
+    const age = exact ? 1 : 1 - 0.055 * m.yrs * (1 - 0.6 * alone);
+    const shot = exact ? 1 : age * m.form * (1 + (local ? 0.22 * alone * (1 - 0.22 * m.yrs) : 0) - 0.04 * crowd);
+    const rest = exact ? 1 : age * (1 + (local ? 0.06 * alone : 0) - 0.025 * crowd);
+    return { exact, alone, mpg: clamp(l.mpg, 12, 31), ppg: l.ppg * shot, rpg: (l.rpg || 0) * rest, apg: (l.apg || 0) * rest };
+  }
+  // Puts the goals on the roster and fits everyone else around them: the
+  // team still plays 160 minutes, and its totals stay believable.
+  const TEAM = { ppg: [54, 82], rpg: 32, apg: 15 };
+  function shareOut(roster, goals) {
+    const starters = roster.filter(p => goals.has(p.id)), rest = roster.filter(p => !goals.has(p.id));
+    const sum = (list, f) => list.reduce((n, p) => n + f(p), 0);
+    const scale = (list, k, f) => list.forEach(p => { p.expectedStats[k] *= f; });
+    // Minutes.
+    starters.forEach((p, i) => {
+      const e = p.expectedStats, g = goals.get(p.id);
+      // On a crowded roster the rotation decides.
+      const to = g.exact || g.alone > 0.5 ? Math.max(e.mpg, g.mpg) : e.mpg;
+      const f = to / Math.max(1, e.mpg);
+      e.stl *= f; e.blk *= f; e.mpg = to;
+    });
+    const mFixed = sum(starters, p => p.expectedStats.mpg), mRest = sum(rest, p => p.expectedStats.mpg);
+    const mLeft = clamp(160 - mFixed, mRest * 0.35, mRest * 1.6);
+    if (mRest > 0) scale(rest, 'mpg', mLeft / mRest);
+    if (mFixed + mLeft > 160) scale(starters, 'mpg', (160 - mLeft) / mFixed);
+    // Points, rebounds, assists: the goals first, then the supporting cast.
+    ['ppg', 'rpg', 'apg'].forEach(k => {
+      starters.forEach(p => {
+        const e = p.expectedStats, to = goals.get(p.id)[k], f = to / Math.max(0.1, e[k]);
+        if (k === 'ppg') { e.fta *= f; e.tov *= clamp(Math.sqrt(f), 0.7, 1.5); }
+        e[k] = to;
+      });
+      const base = sum(rest, p => p.expectedStats[k]), want = sum(starters, p => p.expectedStats[k]);
+      const total = k === 'ppg' ? clamp(want + base, TEAM.ppg[0], TEAM.ppg[1]) : TEAM[k];
+      const left = clamp(total - want, base * 0.3, base * (k === 'ppg' ? 1.8 : 1.4));
+      if (base > 0) { scale(rest, k, left / base); if (k === 'ppg') scale(rest, 'fta', left / base); }
+      // More stars than there is ball: everyone but the 30-a-game men gives
+      // some up, the best of them least.
+      if (want + left > total) {
+        const give = starters.filter(p => !goals.get(p.id).exact).sort((a, b) => b.rating - a.rating);
+        const have = sum(give, p => p.expectedStats[k]), room = have - (want + left - total);
+        const after = F => give.map((p, i) => Math.pow(F, 0.15 + 1.6 * (give.length > 1 ? i / (give.length - 1) : 0.5)));
+        let lo = 0.2, hi = 1;
+        for (let it = 0; it < 20 && have > 0; it++) {
+          const mid = (lo + hi) / 2, f = after(mid);
+          if (give.reduce((n, p, i) => n + p.expectedStats[k] * f[i], 0) > room) hi = mid; else lo = mid;
+        }
+        after(lo).forEach((f, i) => {
+          const p = give[i];
+          p.expectedStats[k] *= f; goals.get(p.id)[k] *= f;
+          if (k === 'ppg') p.expectedStats.fta *= f;
+        });
+      }
+    });
+  }
+
   // Rosters with everyone's expected line. Built from the recruits, once
   // per season and people list; never stored.
   const LIVE = new WeakMap();
@@ -285,17 +358,18 @@
         const p = byId.get(id);
         if (!p) return null;
         const o = outlook(p, P.year);
-        return { ...p, m: o.m, talent: (Number(p.talent) || 72) - o.yrs * 1.6 - o.upside * 0.7 };
+        return { ...p, m: o.m, yrs: o.yrs, form: o.form, talent: (Number(p.talent) || 72) - o.yrs * 1.6 - o.upside * 0.7 };
       }).filter(Boolean);
       const mOf = new Map(members.map(x => [x.id, x]));
       const roster = SC().profileTeam(members, 'hs').map(o => {
         const x = mOf.get(o.id), e = { ...o.exp };
-        if (x.m) {
-          ['ppg', 'rpg', 'apg', 'stl', 'blk', 'fta'].forEach(k => { e[k] *= x.m; });
-          e.twoPPct = clamp(e.twoPPct * (1 + (x.m - 1) * 0.35), 0.36, 0.8);
-        }
+        if (x.m) e.twoPPct = clamp(e.twoPPct * (1 + (x.m - 1) * 0.35), 0.36, 0.8);
         return { id: x.id, name: x.name, pos: x.pos, rating: x.talent, expectedStats: e };
       });
+      const recruits = members.filter(x => !x.depth), goals = new Map();
+      recruits.forEach(x => goals.set(x.id, goalFor(x, recruits, t.lg === 'IND')));
+      shareOut(roster, goals);
+      roster.forEach(p => { const g = goals.get(p.id); if (g) p.goal = { ppg: g.ppg, rpg: g.rpg, apg: g.apg, exact: g.exact }; });
       rosters.push(roster);
       const top = roster.map(x => x.rating).sort((a, b) => b - a).slice(0, 8);
       ovr.push(top.reduce((n, v) => n + v, 0) / Math.max(1, top.length));
@@ -309,7 +383,14 @@
 
   function playGame(P, L, h, a, at, big) {
     const side = i => {
-      const roster = L.rosters[i].filter(p => { const o = P.out[p.id]; return !(o && at >= o[0] && at < o[1]); });
+      const roster = L.rosters[i].filter(p => { const o = P.out[p.id]; return !(o && at >= o[0] && at < o[1]); }).map(p => {
+        const k = p.goal && P.adj && P.adj[p.id];
+        if (!k) return p;
+        const e = p.expectedStats;
+        // A big scorer also makes up what he's short of so far.
+        const s = k[0] * (p.goal.ppg >= 24 ? 1 + clamp((k[3] || 0) * (p.goal.exact ? 0.8 : 0.3) / p.goal.ppg, -0.3, 0.4) : 1);
+        return { ...p, expectedStats: { ...e, ppg: e.ppg * s, fta: e.fta * s, rpg: e.rpg * k[1], apg: e.apg * k[2] } };
+      });
       const top = roster.map(x => x.rating).sort((x, y) => y - x).slice(0, 8);
       return { school: P.teams[i].n, conference: '', roster, coachProfile: { pace: 1, defense: 1 },
         simData: { teamOvr: top.reduce((n, v) => n + v, 0) / Math.max(1, top.length), rosterRef: roster },
@@ -317,7 +398,21 @@
     };
     const H = side(h), A = side(a);
     const res = GC().simulateSingleGame(H, A, { homeCourtEdge: big ? 0 : 2, marginScale: 1.5, marginVarianceStd: 9, paceVarianceStd: 8,
-      expectedTotal: H.pts + A.pts, gameMinutes: SC().GAME_MIN.hs, effNorm: L.norm });
+      expectedTotal: H.pts + A.pts, gameMinutes: SC().GAME_MIN.hs, effNorm: L.norm, shotCap: 0.52, rebCap: 0.56, ppp: 0.93 });
+    [[h, res.homePlayerBoxes], [a, res.awayPlayerBoxes]].forEach(([i, list]) => {
+      const goals = new Map(L.rosters[i].filter(p => p.goal).map(p => [p.id, p.goal]));
+      list.forEach(({ player, box }) => {
+        const g = goals.get(player.id);
+        if (!g || !(box.min > 0)) return;
+        if (!P.adj) P.adj = {};
+        const k = P.adj[player.id] || (P.adj[player.id] = [1, 1, 1]);
+        if (g.ppg >= 24) k[3] = r1((k[3] || 0) + g.ppg - box.pts);
+        [['ppg', box.pts], ['rpg', box.reb], ['apg', box.ast]].forEach(([key, got], j) => {
+          if (g[key] < 1) return;
+          k[j] = Math.round(clamp(k[j] * (1 + 0.16 * clamp((g[key] - got) / g[key], -0.8, 0.8)), 0.65, 1.6) * 1000) / 1000;
+        });
+      });
+    });
     const lines = b => b.map(({ player, box }, i) => ({ ...box, id: player.id, name: player.name, pos: player.pos, started: i < 5 })).filter(l => Number(l.min) > 0);
     let hs = res.homeScore, as = res.awayScore;
     if (hs === as) hs++;

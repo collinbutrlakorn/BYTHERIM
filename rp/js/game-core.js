@@ -564,10 +564,10 @@ function buildConsistentBoxes(homeRaw, awayRaw, homeScore, awayScore, opts = {})
   // team's rebounds, assists or shots.
   const prep = raw => {
     let b = raw.map(x => ({ ...x }));
-    b = capIndividualShare(b, 'reb', 0.31);
+    b = capIndividualShare(b, 'reb', opts.rebCap || 0.31);
     b = resyncRebounds(b);
     b = capIndividualShare(b, 'ast', 0.72);
-    b = capShotVolume(b, 0.315);
+    b = capShotVolume(b, opts.shotCap || 0.315);
     return b;
   };
   const H = prep(homeRaw), A = prep(awayRaw);
@@ -589,7 +589,7 @@ function buildConsistentBoxes(homeRaw, awayRaw, homeScore, awayScore, opts = {})
     return load > 0 ? Math.max(0.86, Math.min(1.16, (pts / load) / norm)) : 1;
   };
   if (acc) [H, A].forEach(b => { acc.pts += sumKey(b, 'pts'); acc.load += loadOf(b); });
-  const implied = (score, b) => score / (POINTS_PER_POSS * relEff(b));
+  const implied = (score, b) => score / ((opts.ppp || POINTS_PER_POSS) * relEff(b));
   const lenK = (opts.gameMinutes || 40) / 40;
   const poss = Math.max(Math.round(56 * lenK), Math.min(Math.round(84 * lenK), Math.round((implied(homeScore, H) + implied(awayScore, A)) / 2 + (rnd() - 0.5) * 3)));
   const orb = (off, def) => {
@@ -605,7 +605,7 @@ function buildConsistentBoxes(homeRaw, awayRaw, homeScore, awayScore, opts = {})
   // Offensive boards that no longer fit a player's shots move to a teammate
   // who shot more, so the team's offensive rebounds stay on its own misses.
   const post = b => {
-    b = capShotVolume(b, 0.33).map(x => ({ ...x, fgm: x.twoPm + x.threePm, fga: x.twoPa + x.threePa }));
+    b = capShotVolume(b, opts.shotCap ? opts.shotCap + 0.02 : 0.33).map(x => ({ ...x, fgm: x.twoPm + x.threePm, fga: x.twoPa + x.threePa }));
     const played = b.map((x, i) => i).filter(i => b[i].min > 0);
     const o = played.map(i => b[i].oreb || 0);
     spill(o, played.map(i => b[i].fga), played.map(i => b[i].fga));
@@ -734,7 +734,7 @@ function simulateSingleGame(homeTeam, awayTeam, opts = {}) {
   // Both teams' lines are built together: possessions, rebounds, steals
   // and fouls all depend on what the other team did.
   const touchOf = list => list.map(x => { const e = x.player.expectedStats || {}; return [parseFloat(e.twoPPct), parseFloat(e.threePPct)]; });
-  const { homeBoxes, awayBoxes } = buildConsistentBoxes(homeRaw.map(x => x.box), awayRaw.map(x => x.box), homeScore, awayScore, { touch: { home: touchOf(homeRaw), away: touchOf(awayRaw) }, effNorm: opts.effNorm, effAcc: opts.effAcc, gameMinutes });
+  const { homeBoxes, awayBoxes } = buildConsistentBoxes(homeRaw.map(x => x.box), awayRaw.map(x => x.box), homeScore, awayScore, { touch: { home: touchOf(homeRaw), away: touchOf(awayRaw) }, effNorm: opts.effNorm, effAcc: opts.effAcc, gameMinutes, shotCap: opts.shotCap, rebCap: opts.rebCap, ppp: opts.ppp });
   [homeBoxes, awayBoxes].forEach(b => fitMinutes(b, 5 * gameMinutes, gameMinutes));
 
   return {

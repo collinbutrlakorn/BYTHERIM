@@ -777,9 +777,13 @@ function renderQueryRulesUI() {
   }).join('');
 }
 
+// Only simulated lines are shown. The database's written stats feed the
+// simulations and never appear on the page.
+function shownStats(p, level) { const st = p && p.stats && p.stats[level]; return st && st.sim ? st : null; }
+
 function matchesQueryRules(p, level) {
   if (!isQueryEngaged || queryRules.length === 0) return true;
-  const st = p.stats[level]; if (!st) return false;
+  const st = shownStats(p, level); if (!st) return false;
   for (let rule of queryRules) {
     if (!rule.statKey || rule.value === "" || rule.value === null) continue;
     let pVal = parseStatValue(getComputedStat(st, rule.statKey)); let targetVal = parseFloat(rule.value);
@@ -794,7 +798,7 @@ function calculatePercentileMap(players, level, keys) {
   let map = {};
   keys.forEach(key => {
     let validPairs = [];
-    players.forEach(p => { let st = p.stats[level]; if (st) { let num = parseStatValue(getComputedStat(st, key)); if (num !== null) validPairs.push({ id: p.id, val: num }); } });
+    players.forEach(p => { let st = shownStats(p, level); if (st) { let num = parseStatValue(getComputedStat(st, key)); if (num !== null) validPairs.push({ id: p.id, val: num }); } });
     if (validPairs.length === 0) return;
     const N = validPairs.length; map[key] = {};
     // Sort once and walk the runs, rather than rescanning every other
@@ -1182,7 +1186,7 @@ function renderStatsDashboard() {
     const matchesSearch = String(r.name || "").toLowerCase().includes(searchTxt) || String(r.hs || "").toLowerCase().includes(searchTxt);
     const matchesClass = cls === 'ALL' || r.classYear === cls; 
     const matchesPos = selectedStatsPositions.includes(r.pos); 
-    const hasStats = r.stats && r.stats[currentStatLevel] && r.stats[currentStatLevel].gp > 0; 
+    const hasStats = !!shownStats(r, currentStatLevel) && r.stats[currentStatLevel].gp > 0; 
     return matchesSearch && matchesClass && matchesPos && hasStats && matchesQueryRules(r, currentStatLevel); 
   });
   
@@ -1193,7 +1197,10 @@ function renderStatsDashboard() {
   let headersHTML = `<tr><th style="text-align: left;">Player</th><th>POS</th><th>Class</th>`;
   keys.forEach(k => { let label = STAT_LABELS[currentStatView][k]; let arrow = statsSortKey === k ? (statsSortDir === 'desc' ? ' ▼' : ' ▲') : ''; headersHTML += `<th class="sortable" onclick="sortStats('${k}')">${label}${arrow}</th>`; });
   headersHTML += `</tr>`; thead.innerHTML = headersHTML; tbody.innerHTML = '';
-  if (filtered.length === 0) { tbody.innerHTML = `<tr><td colspan="${keys.length + 3}" style="color: var(--text-muted); padding: 2rem;">No players match the current filters or query rules.</td></tr>`; return; }
+  if (filtered.length === 0) {
+    const why = recruits.some(r => shownStats(r, currentStatLevel)) ? 'No players match the current filters or query rules.' : 'No stats at this level yet. They fill in as it\'s simulated.';
+    tbody.innerHTML = `<tr><td colspan="${keys.length + 3}" style="color: var(--text-muted); padding: 2rem;">${why}</td></tr>`; return;
+  }
 
   filtered.forEach(p => {
     let st = p.stats[currentStatLevel]; const row = document.createElement('tr');
@@ -1254,10 +1261,10 @@ function renderProfile(p) {
 
   const statsLevels = [ { key: 'hs', label: 'High School' }, { key: 'aau', label: 'AAU / Circuit' }, { key: 'fiba', label: 'FIBA / National' }, { key: 'intl', label: 'Intl / Pro' } ];
   let statsTablesHTML = statsLevels.map(lvl => {
-    let st = p.stats[lvl.key];
+    const st = shownStats(p, lvl.key);
     if (!st || st.gp === 0) return '';
-    // A simulated summer (see portal.js) is the line shown; the sheet's
-    // written line and any earlier summer stay below it, labelled.
+    // The latest simulated season is the line shown; any earlier one stays
+    // below it, labelled.
     const hist = ((p.statsHistory && p.statsHistory[lvl.key]) || []).filter(h => h.line && h.line.gp);
     // A simulated summer line lists the stats he led (all the AAU circuits, or the FIBA field): those show in bold.
     const L = (x, k) => (typeof LeadersCore !== 'undefined' ? LeadersCore.markList(x[k], k, x.lead) : x[k]);
@@ -1271,7 +1278,6 @@ function renderProfile(p) {
       : `<tr>${head}</tr><tr>${cells(st)}</tr>`;
     return `
       <h4 style="font-size: 0.85rem; margin-top: 1.2rem; margin-bottom: 0.5rem; color: var(--text-main);">${lvl.label} <span style="color: var(--text-muted); font-weight: 400;">(${st.sim && st.label ? `${st.label} · ` : ''}${(lvl.key === 'fiba' || lvl.key === 'aau') && window.Flags ? Flags.team(st.team) : st.team})</span></h4>
-      ${st.misaligned ? '<div class="stat-warn">Some of these numbers look shifted by a column in the database, so they may be in the wrong places.</div>' : ''}
       <div class="profile-stats-table-wrapper">
         <table class="profile-stats-table">${rows}</table>
       </div>${leadNote}`;

@@ -421,7 +421,7 @@ async function loadLocalSummer() {
 // Every international still in high school, and every international pro,
 // plays a season for his club in the NCAA RP, game by game, in his club's
 // league (see rp/js/club-season.js). His season so far becomes his
-// Intl / Pro line; last season's and what the database says stay below it.
+// Intl / Pro line; last season's stays below it.
 function clubSnap() {
   const official = Portal.universe && Portal.universe.club;
   if (Portal.localClub && (summerSource() === 'local' || !official)) return Portal.localClub;
@@ -429,7 +429,7 @@ function clubSnap() {
 }
 function applyClub() {
   if (typeof recruits === 'undefined' || !recruits.length) return 0;
-  // Back to the database's line first.
+  // Back to the database's line first (it isn't shown: see shownStats).
   recruits.forEach(r => {
     if (!r.stats) return;
     if (!('_writtenIntl' in r)) r._writtenIntl = r.stats.intl || null;
@@ -453,8 +453,6 @@ function applyClub() {
     } else if (x.prev && x.prev.line) {
       r.stats.intl = { ...summerTier(x.prev.line, team(x.prev.t, x.prev.lg)), sim: true, label: x.prev.lb };
     } else return;
-    const w = r._writtenIntl;
-    if (w && w.gp) hist.push({ label: 'Database', team: w.team || '', line: w });
     r.statsHistory = r.statsHistory || {};
     if (hist.length) r.statsHistory.intl = hist;
     n++;

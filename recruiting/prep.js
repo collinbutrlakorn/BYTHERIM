@@ -113,7 +113,7 @@ function applyPrep() {
   D.rec.forEach((r, id) => {
     r.stats = r.stats || {};
     r.statsHistory = r.statsHistory || {};
-    const x = D.lines.get(id), hist = [], w = r._writtenHs;
+    const x = D.lines.get(id), hist = [];
     const was = P.prev && P.prev.l && P.prev.l[id];
     if (was) {
       const [team, gp, mpg, ppg, rpg, apg, spg, bpg, topg, fg, fg3, ft] = was;
@@ -121,9 +121,11 @@ function applyPrep() {
     }
     if (x && x.a.gp) {
       r.stats.hs = { ...summerTier(x.line, P.teams[x.i].n), sim: true, label: `${prepSeason(P.year)}${P.aw && P.aw.nat ? '' : ' (so far)'}` };
-      if (w && w.gp) hist.push({ label: 'Database', team: w.team || '', line: w });
       if (hist.length) r.statsHistory.hs = hist;
       n++;
+    } else if (hist.length) {
+      // Nothing yet this season: last season's is his line.
+      r.stats.hs = { ...hist[0].line, sim: true, label: hist[0].label };
     }
     const add = (hon[id] || []).concat(mcd.has(id) ? ["McDonald's All-American"] : []);
     if (add.length) r.accolades = [...new Set((r.accolades || []).concat(add))];
@@ -290,14 +292,14 @@ function renderPrep() {
   if (!el) return;
   const D = prepData();
   if (!D) {
-    el.innerHTML = `<p class="portal-empty">${Portal.ready && !Portal.ready.universe ? 'Loading the high school season…' : 'No high school season yet. It plays week by week alongside the NCAA RP: open your save there and sim a week to start it.'}</p>`;
+    el.innerHTML = `<p class="portal-empty">${Portal.ready && !Portal.ready.universe ? 'Loading the high school season…' : 'No high school season yet. It plays week by week alongside the NCAA RP: open your save there and sim a week to start it.'}</p><p class="prep-rp-row"><a class="query-btn prep-rp-btn" href="../rp/ncaa.html">NCAA RP &rarr;</a></p>`;
     return;
   }
   const { P } = D, B = prepBits(D);
   const tabs = [['home', 'National']].concat(PrepCore.LEAGUES.map(l => [l.key, l.key === 'IND' ? 'Independents' : l.short]), [['leaders', 'Leaders'], ['events', 'Tournaments'], ['nationals', 'Nationals'], ['awards', 'Awards']]);
   const t = PrepUI.tab;
   const body = t === 'home' ? prepHome(D, B) : t === 'leaders' ? prepLeadersTab(D, B) : t === 'events' ? prepEvents(D, B) : t === 'nationals' ? prepNationals(D, B) : t === 'awards' ? prepAwards(D, B) : prepLeague(D, B, t);
-  el.innerHTML = `<div class="portal-summary"><b>${prepSeason(P.year)} high school season</b><span>${P.next ? `Next: ${B.esc(P.next)}. Plays along with the NCAA RP.` : 'The season is over.'}</span></div>
+  el.innerHTML = `<div class="portal-summary"><b>${prepSeason(P.year)} high school season</b><span>${P.next ? `Next: ${B.esc(P.next)}. Plays along with the NCAA RP.` : 'The season is over.'}</span><a class="query-btn prep-rp-btn" href="../rp/ncaa.html">NCAA RP &rarr;</a></div>
     <div class="summer-tabs">${tabs.map(([k, n]) => `<button type="button" class="${k === t ? 'active' : ''}" onclick="setPrepTab('${k}')">${B.esc(n)}</button>`).join('')}</div>${body}`;
 }
 

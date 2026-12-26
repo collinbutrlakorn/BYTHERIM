@@ -1498,3 +1498,8 @@ a.query-btn { text-decoration: none; display: inline-flex; align-items: center; 
 .prep-path { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 1rem; margin: 0.5rem 0 0.2rem; font-size: 0.85rem; color: var(--text-main); }
 .prep-path > span:first-child { color: var(--text-muted); font-weight: 600; }
 .prep-path small { color: var(--text-muted); }
+
+/* The High School tab's way into the NCAA RP. */
+.prep-rp-btn { display: inline-block; margin-left: auto; text-decoration: none; white-space: nowrap; }
+.prep-rp-row { text-align: center; }
+.prep-rp-row .prep-rp-btn { margin: 0; }
