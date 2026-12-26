@@ -34,7 +34,16 @@ const HS_LOGOS = {
   'Wheeler': 'wheeler', 'Pebblebrook': 'pebblebrook',
   'Millard North': 'millard-north', 'Simeon': 'simeon', 'St. Vincent-St. Mary': 'st-vincent-st-mary',
   'Wisconsin Lutheran': 'wisconsin-lutheran-on-*', "St. Mary's Prep": 'st-marys-prep',
-  'La Porte': 'la-porte', 'La Porte High School': 'la-porte', 'La Porte HS': 'la-porte'
+  'La Porte': 'la-porte', 'La Porte High School': 'la-porte', 'La Porte HS': 'la-porte',
+  'Hillcrest Prep': 'hillcrest', 'Centennial': 'centennial-on-*', 'Torrey Pines': 'torrey-pines-on-*',
+  'Sierra Canyon': 'sierra-canyon-on-*', 'Mater Dei': 'mater-dei', 'Harvard-Westlake': 'harvard-westlake-on-*',
+  'Henderson': 'henderson', 'Henderson High School': 'henderson', 'Henderson HS': 'henderson',
+  'Chandler': 'chandler-on-*', 'Chandler High School': 'chandler-on-*', 'Chandler HS': 'chandler-on-*',
+  'Rainier Beach': 'rainier-beach', 'Chatsworth': 'chatsworth', 'Chatsworth High School': 'chatsworth',
+  'Chatsworth HS': 'chatsworth', 'Notre Dame': 'notre-dame', 'Notre Dame High School': 'notre-dame',
+  'Tualatin': 'tualatin', 'Grant': 'grant', 'Bishop Gorman': 'bishop-gorman-on-*',
+  "O'Dea": 'odea', 'Smoky Hill': 'smoky-hill', 'Orem': 'orem',
+  'Garfield': 'garfield-on-*'
 };
 const prepTheme = () => (document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark');
 const PREP_CIRCUIT = { E: 'EYBLS', O: 'OTE', G: 'GRIND', N: 'NEPSAC' };
