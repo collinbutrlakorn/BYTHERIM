@@ -66,7 +66,7 @@
   const LIMIT = { 1: 100, 2: 100, 3: 50, 4: 25 };
   // Twelve or so to a team, never more than thirteen recruits' worth.
   const ROSTER = [11, 13], CAP = 13, BIGS = 3;
-  const VERSION = 4;
+  const VERSION = 5;
   const POS = ['PG', 'SG', 'SF', 'PF', 'C', 'SG', 'SF', 'PF', 'PG', 'C'];
   const isBig = pos => /C|PF/.test(String(pos || '').toUpperCase()) && !/G/.test(String(pos || '').toUpperCase());
   const isDepth = id => /^hs\|/.test(id);
@@ -339,6 +339,14 @@
     const mLeft = clamp(160 - mFixed, mRest * 0.35, mRest * 1.6);
     if (mRest > 0) scale(rest, 'mpg', mLeft / mRest);
     if (mFixed + mLeft > 160) scale(starters, 'mpg', (160 - mLeft) / mFixed);
+    // A man who comes off the bench can't put up a starter's numbers: what's
+    // written for him shrinks with the minutes he actually gets.
+    starters.forEach(p => {
+      const g = goals.get(p.id);
+      if (g.exact) return;
+      const share = Math.pow(clamp(p.expectedStats.mpg / g.mpg, 0.1, 1), 0.85);
+      g.ppg *= share; g.rpg *= share; g.apg *= share;
+    });
     // Points, rebounds, assists: the goals first, then the supporting cast.
     ['ppg', 'rpg', 'apg'].forEach(k => {
       starters.forEach(p => {
@@ -348,7 +356,8 @@
       });
       const base = sum(rest, p => p.expectedStats[k]), want = sum(starters, p => p.expectedStats[k]);
       const total = k === 'ppg' ? clamp(want + base, TEAM.ppg[0], TEAM.ppg[1]) : TEAM[k];
-      const left = clamp(total - want, base * 0.3, base * (k === 'ppg' ? 1.8 : 1.4));
+      // The supporting cast still scores and rebounds for the minutes it plays.
+      const left = clamp(total - want, base * (k === 'ppg' ? 0.5 : 0.75), base * (k === 'ppg' ? 1.8 : 1.4));
       if (base > 0) { scale(rest, k, left / base); if (k === 'ppg') scale(rest, 'fta', left / base); }
       // More stars than there is ball: everyone but the 30-a-game men gives
       // some up, the best of them least.
@@ -384,12 +393,14 @@
         const p = byId.get(id);
         if (!p) return null;
         const o = outlook(p, P.year);
-        return { ...p, m: o.m, yrs: o.yrs, form: o.form, talent: (Number(p.talent) || 72) - o.yrs * 1.6 - o.upside * 0.7 };
+        // A prospect plays ahead of the unknowns filling out the roster.
+        const talent = (Number(p.talent) || 72) - o.yrs * 1.6 - o.upside * 0.7;
+        return { ...p, m: o.m, yrs: o.yrs, form: o.form, talent, order: talent + (p.rank ? 9 : 4) };
       }).filter(Boolean);
       const mOf = new Map(members.map(x => [x.id, x]));
       const roster = SC().profileTeam(members, 'hs', { local: t.lg === 'IND' && !t.prep }).map(o => {
         const x = mOf.get(o.id), e = { ...o.exp };
-        if (x.form) e.twoPPct = clamp(e.twoPPct * (1 + (x.form - 1) * 0.4), 0.33, 0.62);
+        if (x.form) e.twoPPct = clamp(e.twoPPct * (1 + (x.form - 1) * 0.4), 0.33, 0.72);
         return { id: x.id, name: x.name, pos: x.pos, rating: x.talent, expectedStats: e };
       });
       const recruits = members.filter(x => !x.depth), goals = new Map();
@@ -588,7 +599,7 @@
     const H = root.HSCore;
     return (recruits || []).filter(r => !r.fromOthers && Number(r.recClassYear) > year && Number(r.recClassYear) <= year + 4).map(r => ({
       id: r.id, name: r.name, rank: Number(r.rsci) || null, talent: H ? H.proTalent(r) : Number(r.rating) || 72, recRating: Number(r.recRating) || 0,
-      pos: r.pos || '', cls: Number(r.recClassYear), written: r.written || null, hs: r.hs || '', state: r.state || '', hometown: r.hometown || '', dob: r.dob || '',
+      pos: r.pos || '', ht: r.height || '', cls: Number(r.recClassYear), written: r.written || null, hs: r.hs || '', state: r.state || '', hometown: r.hometown || '', dob: r.dob || '',
       // What his scouting report says of his jumper: 1 a shooter, -1 not one.
       sh: r.scout && RG().traitsOf ? RG().traitsOf(r.scout).shoot : 0
     }));
@@ -605,7 +616,12 @@
       l[id] = [P.teams[at.get(id)].n, v.gp, v.mpg, v.ppg, v.rpg, v.apg, v.spg, v.bpg, v.topg, v.fg, v.fg3, v.ft];
     });
     const N = (P.aw && P.aw.nat) || {};
-    return { hist: { year: P.year, nationals: champ('CN'), leagues: LEAGUES.filter(x => x.field).map(x => [x.short, champ(`${x.key}-T`)]),
+    // Each league's awards by name, for its awards page in later seasons.
+    const awards = {};
+    Object.entries((P.aw && P.aw.lg) || {}).forEach(([k, a]) => {
+      awards[k] = { poy: nm(a.poy), dpoy: nm(a.dpoy), first: (a.first || []).map(nm), second: (a.second || []).map(nm), def: (a.def || []).map(nm), honor: (a.honor || []).map(nm) };
+    });
+    return { hist: { year: P.year, awards, nationals: champ('CN'), leagues: LEAGUES.filter(x => x.field).map(x => [x.short, champ(`${x.key}-T`)]),
       palms: champ('COP'), naismith: nm(N.naismith), aa: ((N.aa || [])[0] || []).map(nm) }, prev: { year: P.year, l } };
   }
   const depthName = (P, id) => (isDepth(id) ? depthPlayer(P, id).name : '');

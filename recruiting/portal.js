@@ -237,6 +237,7 @@ function applyLiveRecruiting() {
   recruits.forEach(r => {
     byKey.set(`${portalKey(r.name)}|${r.classYear}`, r);
     if (!('_offers' in r)) r._offers = r.offers;
+    r._sim = false;
   });
   let n = 0;
   const known = new Set();
@@ -246,6 +247,7 @@ function applyLiveRecruiting() {
     if (x.rk) r.rank = x.rk;
     if (x.g) { r.rating = x.g; r.stars = starsOf(x.g); }
     if (x.live) {
+      r._sim = !!(x.s || (x.l && x.l.length));
       if (x.s) {
         r.committedSchool = x.s; r.commitLogo = '';
         const list = [x.s].concat(x.o || []);
@@ -325,9 +327,38 @@ function summerTier(line, team) {
   return t;
 }
 // "2029 Peach Jam champion" -> "Peach Jam Champion": one accolade per honor.
-const summerAccolade = h => String(h).replace(/^\d{4}\s+/, '').replace(/\b(champion|gold|silver|bronze|first team|scoring leader|all-star five)\b/gi, m => m.replace(/\b\w/g, c => c.toUpperCase()));
+const summerAccolade = h => String(h).replace(/^\d{4}\s+/, '').replace(/\b(champion|gold|silver|bronze|first team|second team|scoring leader|all-star five)\b/gi, m => m.replace(/\b\w/g, c => c.toUpperCase()));
 
-function applySummer() { return applySummerLines() + applyClub() + (typeof applyPrep === 'function' ? applyPrep() : 0) + (applyAllStars() || 0); }
+function applySummer() { const n = applySummerLines() + applyClub() + (typeof applyPrep === 'function' ? applyPrep() : 0) + (applyAllStars() || 0); applyOfferLists(); return n; }
+
+// Everyone has offers and a short list. What the sheet and the sim say is
+// kept; the rest comes from his level, where he's from and how he plays
+// (OfferCore), filling in as he gets older.
+function applyOfferLists() {
+  if (typeof OfferCore === 'undefined' || typeof recruits === 'undefined' || !recruits.length) return 0;
+  const live = typeof liveSnap === 'function' ? liveSnap() : null;
+  const season = (live && live.season) || 2028;
+  recruits.forEach(r => {
+    const c = Number(r.classYear);
+    if (!c) return;
+    // Lists filled in last time aren't on record: they're worked out again.
+    const list = r.finalList && !r.finalList.filled ? r.finalList : null;
+    const offers = (r.offers || []).filter(s => !(r._filled && r._filled.has(s)) || (r._offers || []).includes(s));
+    // A made-up prospect's lists are only real once the sim is recruiting him.
+    const made = r.generated && !r._sim;
+    const t = Math.min(4, season - (c - 4) + ((live && live.at) || 0));
+    const commit = typeof commitSchoolOf === 'function' && !r.proClub ? commitSchoolOf(r) : r.committedSchool;
+    const out = OfferCore.listsFor(r, {
+      t, commit: commit && !NOT_A_SCHOOL.test(commit) ? commit : '',
+      offers: made ? [] : offers,
+      list: made ? null : list
+    });
+    r._filled = new Set(out.offers.filter(s => !offers.includes(s)));
+    r.offers = out.offers;
+    r.finalList = out.list ? (out.list === list ? list : { ...out.list, filled: true }) : null;
+  });
+  return 1;
+}
 function applySummerLines() {
   const sm = summerSnap();
   if (typeof recruits === 'undefined' || !recruits.length) return 0;

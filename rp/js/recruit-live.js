@@ -79,7 +79,8 @@
     let v = Math.exp(-(d * d) / (2 * 14 * 14)) * clamp(1 + 0.012 * d, 0.6, 1.4);
     const need = s.staying[groupOf(r.pos)];
     v *= clamp(1 + (3.5 - need) * 0.08, 0.8, 1.3);
-    v *= affinity(r.name, school);
+    // Near home, and a program that plays the way he does (OfferCore).
+    v *= root.OfferCore ? Math.pow(root.OfferCore.fit(r, school), 0.7) : affinity(r.name, school);
     if (opts.friends) v *= 1 + Math.min(2, opts.friends) * 0.6;
     if (opts.full) v *= 0.2;
     return v;

@@ -1827,6 +1827,11 @@ window.SimEngine = {
   },
   // Offers for a prospect who has none on file: programs around his level.
   liveOffersFor(r, sc) {
+    // Schools at his level, mostly near home or ones that suit his game.
+    if (typeof OfferCore !== 'undefined') {
+      const who = { name: r.name, rank: Number(r.rsci) || null, rating: Number(r.recRating || r.rating) || 76, pos: r.pos, hometown: r.hometown, state: r.state, scout: r.scout, written: r.written };
+      return OfferCore.allOffers(who, Object.keys(sc).map(name => ({ name, prestige: sc[name].pull })));
+    }
     const T = RecruitLive.targetLevel(r.rating ? (r.recRating || r.rating) : 80);
     return Object.keys(sc).sort((a, b) => Math.abs(sc[a].pull - T) - Math.abs(sc[b].pull - T) || RecruitLive.affinity(r.name, b) - RecruitLive.affinity(r.name, a))
       .slice(0, 16).filter(x => RecruitLive.affinity(r.name, x) > 0.95).slice(0, 8);
@@ -1868,8 +1873,12 @@ window.SimEngine = {
     const made = [];
     live.forEach(r => {
       const c = Number(r.recClassYear);
+      // A made-up prospect's first list paid no attention to where he's
+      // from: it's drawn again, once, around his home and his game.
+      if (r.liveList && !r.liveFit && r.genRecruit && !HSCore.committedTo(r) && typeof OfferCore !== 'undefined') r.liveList = null;
+      r.liveFit = 1;
       if (!r.liveList) {
-        const offers = (r.offers || []).filter(x => sc[x]);
+        const offers = (r.genRecruit && typeof OfferCore !== 'undefined' ? [] : r.offers || []).filter(x => sc[x]);
         r.liveList = [...new Set((offers.length >= 3 ? offers : offers.concat(this.liveOffersFor(r, sc))))].slice(0, 12);
       }
       if (HSCore.committedTo(r)) return;
@@ -2051,7 +2060,7 @@ window.SimEngine = {
     const { all } = this.summerPeople();
     const overseas = r => String(r.state || '').toUpperCase() === 'INT';
     const info = r => ({ id: r.id, name: r.name, rank: Number(r.rsci) || null, rating: Number(r.recRating) || 0, recRating: Number(r.recRating) || 0,
-      talent: HSCore.proTalent(r), pos: r.pos || '', cls: Number(r.recClassYear) || null, written: r.written || null,
+      talent: HSCore.proTalent(r), pos: r.pos || '', ht: r.height || '', cls: Number(r.recClassYear) || null, written: r.written || null,
       sh: r.scout && typeof RecruitGen !== 'undefined' ? RecruitGen.traitsOf(r.scout).shoot : 0 });
     // The rising seniors and juniors play AAU.
     const aauPlayers = all.filter(r => [season + 1, season + 2].includes(Number(r.recClassYear)) && !overseas(r))
@@ -2135,7 +2144,8 @@ window.SimEngine = {
     const v = SummerCore.view(P);
     s.summerHistory = (s.summerHistory || []).filter(h => h.season !== season).concat([{
       season,
-      champions: v.aau.circuits.map(c => ({ event: c.event, circuit: c.key, team: c.champion, mvp: c.mvp && c.mvp.name })),
+      champions: v.aau.circuits.map(c => ({ event: c.event, circuit: c.key, team: c.champion, mvp: c.mvp && c.mvp.name,
+        dpoy: c.dpoy && c.dpoy.name, first: (c.firstTeam || []).map(x => x.name), second: (c.secondTeam || []).map(x => x.name) })),
       fiba: v.fiba ? { name: v.fiba.name, medals: v.fiba.medals, mvp: v.fiba.mvp && v.fiba.mvp.name } : null
     }]).slice(-20);
 

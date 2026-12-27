@@ -370,6 +370,9 @@ window.onload = () => {
           commitLogo: formatImagePath(row.commitLogo),
           accolades: parseArray(row.accolades),
           finalList: finalListOf(row),
+          // What the sheet itself lists (a made-up player's lists don't count).
+          _offers: /^true$/i.test(String(row.generated || '')) ? [] : parseArray(row.offers),
+          _list: /^true$/i.test(String(row.generated || '')) ? null : finalListOf(row),
           generated: /^true$/i.test(String(row.generated || '')),
           sheetRank: row.sheetRank ? parseInt(row.sheetRank, 10) || null : null,
           offers: parseArray(row.offers),
@@ -380,6 +383,7 @@ window.onload = () => {
         }));
 
         assignStableIds(recruits);
+        if (typeof applyOfferLists === 'function') applyOfferLists();
         if (sheetIssues.length) console.warn(`Recruiting sheet: ${sheetIssues.length} stat lines with impossible values (shown blank):\n` + sheetIssues.slice(0, 40).join('\n'));
         buildRankIndex();
 
@@ -476,7 +480,7 @@ function applyRoute() {
       if (school) openSchoolModal(school.name, year || document.getElementById('schoolRankingsYearFilter')?.value || 'ALL', true);
     } else if (kind === 'event') {
       const acc = Object.keys(ACCOLADE_MAP).concat([...new Set(recruits.flatMap(r => r.accolades || []))]).find(a => slugify(a) === rest);
-      if (acc) { renderAccoladeDetail(acc, activeRecruit ? activeRecruit.classYear : '2028'); activeAccolade = acc; switchTab('accoladeDetail', true); }
+      if (acc) { activeAccolade = acc; renderAccoladeDetail(acc, activeRecruit ? activeRecruit.classYear : undefined); switchTab('accoladeDetail', true); }
     } else {
       const tab = Object.keys(TAB_ROUTES).find(k => TAB_ROUTES[k] === kind) || 'rankings';
       switchTab(tab, true);
@@ -1098,80 +1102,191 @@ function renderSchoolModal(schoolName, year) {
 
 function selectSchool(schoolName, defaultYear = 'ALL') { openSchoolModal(schoolName, defaultYear); }
 
-function openAccoladeRoster(accoladeName, selectedYear = '2028') { activeAccolade = accoladeName; renderAccoladeDetail(accoladeName, selectedYear); switchTab('accoladeDetail'); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+// ============================================================
+// Accolade rosters and league awards.
+//
+// A roster shows everyone named, as rankings rows: in rank order, or in
+// guard and forward groups; all-star games can also be read team by team.
+// A league's own awards (EYBL, EYBL Scholastic, OTE...) get an awards page.
+// ============================================================
+const ALLSTAR_TEAMS = { "McDonald's All-American": ['East', 'West'], 'Jordan Brand Classic': ['Team Air', 'Team Flight'] };
+const rosterUI = { view: 'all', group: 'rank', year: '', season: null, from: null };
+const isGuardPos = p => /^(PG|CG|SG|G)$/i.test(String(p.pos || ''));
+// For a name inside a quoted argument in an onclick (escAttr escapes quotes).
+const jsName = v => escAttr(String(v).replace(/\\/g, '\\\\'));
 
-function renderAccoladeDetail(accoladeName, selectedYear = '2028') {
+function openAccoladeRoster(accoladeName, selectedYear) {
+  rosterUI.from = currentActiveTab === 'profile' && activeRecruit ? activeRecruit : null;
+  rosterUI.season = null;
+  activeAccolade = accoladeName;
+  renderAccoladeDetail(accoladeName, selectedYear || (rosterUI.from ? rosterUI.from.classYear : undefined));
+  switchTab('accoladeDetail');
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+const natRank = p => {
+  const ri = rankIndex[p.id] || {};
+  return ri.national != null ? ri.national : 1000 + (ri.intlRank || 999);
+};
+const rosterOrder = (a, b) => String(a.classYear).localeCompare(String(b.classYear)) || natRank(a) - natRank(b) || b.rating - a.rating;
+
+// Rankings rows for a list of players, as one board or split by position.
+function rosterBoard(players, showClass) {
+  const board = document.createElement('div');
+  board.className = 'roster-board';
+  const table = document.createElement('table');
+  table.className = `recruit-table roster-table${showClass ? ' show-class' : ''}`;
+  table.innerHTML = `<thead>${recruitTableHead()}</thead>`;
+  const groups = rosterUI.group === 'pos'
+    ? [['Guards', players.filter(isGuardPos)], ['Forwards', players.filter(p => !isGuardPos(p))]]
+    : [['', players]];
+  groups.filter(g => g[1].length).forEach(([label, list]) => {
+    const body = document.createElement('tbody');
+    if (label) body.innerHTML = `<tr class="roster-gap"><td colspan="9">${label}</td></tr>`;
+    list.forEach(p => body.appendChild(buildRecruitRow(p, { showClass })));
+    table.appendChild(body);
+  });
+  board.appendChild(table);
+  return board;
+}
+
+function renderAccoladeDetail(accoladeName, selectedYear) {
   const container = document.getElementById('accoladeDetailContainer');
+  const league = leagueAwardOf(accoladeName);
+  if (league) { renderLeagueAwards(container, league, accoladeName); return; }
+  const everyone = recruits.filter(r => r.accolades && r.accolades.includes(accoladeName));
+  const years = [...new Set(everyone.map(r => r.classYear))].sort();
+  const year = selectedYear && (selectedYear === 'ALL' || years.includes(selectedYear)) ? selectedYear : years[0] || 'ALL';
+  rosterUI.year = year;
+  const picked = everyone.filter(r => year === 'ALL' || r.classYear === year).sort(rosterOrder);
+  const teams = ALLSTAR_TEAMS[accoladeName];
+  const view = teams ? rosterUI.view : 'all';
   const logoPath = ACCOLADE_MAP[accoladeName] ? ASSET_BASE_PATH + ACCOLADE_MAP[accoladeName] : '';
-  const selectedPlayers = recruits.filter(r => (r.accolades && r.accolades.includes(accoladeName)) && (selectedYear === 'ALL' || r.classYear === selectedYear));
-  
-  const safeAccoladeName = String(accoladeName).replace(/'/g, "\\'");
-  let rosterHTML = '';
-
-  if (selectedPlayers.length === 0) {
-    rosterHTML = `<div style="color: var(--text-muted); padding: 2.5rem; background: var(--bg-card); border-radius: 12px; border: 1px solid var(--border-color); text-align: center; font-size: 0.9rem;">No players selected for ${accoladeName} ${selectedYear !== 'ALL' ? `in Class of ${selectedYear}` : ''}.</div>`;
-  } else if (accoladeName === "McDonald's All-American" || accoladeName === "Jordan Brand Classic") {
-    const team1Name = accoladeName === "McDonald's All-American" ? "East" : "Team Air";
-    const team2Name = accoladeName === "McDonald's All-American" ? "West" : "Team Flight";
-    
-    const classes = [...new Set(selectedPlayers.map(p => p.classYear))].sort();
-    
-    rosterHTML = classes.map(cls => {
-      let classPlayers = selectedPlayers.filter(p => p.classYear === cls);
-      
-      classPlayers.sort((a, b) => {
-        const hash = (str) => [...str].reduce((s, c) => Math.imul(31, s) + c.charCodeAt(0) | 0, 0);
-        return hash(a.id) - hash(b.id);
-      });
-
-      const team1 = classPlayers.filter((_, i) => i % 2 === 0);
-      const team2 = classPlayers.filter((_, i) => i % 2 !== 0);
-
-      const renderCard = (r) => `<div class="commit-player-card" onclick="activeRecruit = recruits.find(p => p.id === '${r.id}'); renderProfile(activeRecruit); switchTab('profile');"><img alt="" src="${r.pfp && r.pfp.trim() !== '' ? r.pfp : EMPTY_PFP}" class="player-avatar-sm" loading="lazy" decoding="async" style="width: 52px; height: 52px;" onerror="this.src='${EMPTY_PFP}';"><div style="flex: 1;"><div style="font-weight: 700; font-size: 0.95rem; color: var(--text-main);">${r.name}</div><div style="font-size: 0.75rem; color: var(--text-muted); margin-top: 2px;">Class of '${r.classYear.slice(-2)} | ${r.pos} | ${r.height}</div><div style="font-size: 0.72rem; color: var(--text-muted); margin-top: 2px;">${r.hs} (${r.state})</div><div style="display: flex; gap: 8px; align-items: center; margin-top: 6px; justify-content: space-between;"><div>${r.stars === 5 ? `<span class="stars-5">★★★★★</span>` : (r.stars === 4 ? `<span class="stars-4">★★★★☆</span>` : `<span class="stars-3">★★★☆☆</span>`)}</div><span class="rating-pill" style="font-size: 0.75rem; padding: 2px 6px;">${r.rating} OVR</span></div></div></div>`;
-
-      return `
-        <div style="margin-top: 1.5rem; margin-bottom: 0.5rem;"><h3 style="font-size: 1.2rem; color: var(--accent-main); border-bottom: 1px solid var(--border-color); padding-bottom: 0.5rem;">Class of ${cls}</h3></div>
-        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 2rem;">
-          <div>
-            <h4 style="font-size: 0.9rem; color: var(--text-muted); margin-bottom: 1rem; text-transform: uppercase; letter-spacing: 1px;">${team1Name}</h4>
-            <div class="school-commits-grid" style="grid-template-columns: 1fr; margin-top: 0;">
-              ${team1.map(renderCard).join('')}
-            </div>
-          </div>
-          <div>
-            <h4 style="font-size: 0.9rem; color: var(--text-muted); margin-bottom: 1rem; text-transform: uppercase; letter-spacing: 1px;">${team2Name}</h4>
-            <div class="school-commits-grid" style="grid-template-columns: 1fr; margin-top: 0;">
-              ${team2.map(renderCard).join('')}
-            </div>
-          </div>
-        </div>
-      `;
-    }).join('');
-  } else {
-    const renderCard = (r) => `<div class="commit-player-card" onclick="activeRecruit = recruits.find(p => p.id === '${r.id}'); renderProfile(activeRecruit); switchTab('profile');"><img alt="" src="${r.pfp && r.pfp.trim() !== '' ? r.pfp : EMPTY_PFP}" class="player-avatar-sm" loading="lazy" decoding="async" style="width: 52px; height: 52px;" onerror="this.src='${EMPTY_PFP}';"><div style="flex: 1;"><div style="font-weight: 700; font-size: 0.95rem; color: var(--text-main);">${r.name}</div><div style="font-size: 0.75rem; color: var(--text-muted); margin-top: 2px;">Class of '${r.classYear.slice(-2)} | ${r.pos} | ${r.height}</div><div style="font-size: 0.72rem; color: var(--text-muted); margin-top: 2px;">${r.hs} (${r.state})</div><div style="display: flex; gap: 8px; align-items: center; margin-top: 6px; justify-content: space-between;"><div>${r.stars === 5 ? `<span class="stars-5">★★★★★</span>` : (r.stars === 4 ? `<span class="stars-4">★★★★☆</span>` : `<span class="stars-3">★★★☆☆</span>`)}</div><span class="rating-pill" style="font-size: 0.75rem; padding: 2px 6px;">${r.rating} OVR</span></div></div></div>`;
-    rosterHTML = `<div class="school-commits-grid">${selectedPlayers.map(renderCard).join('')}</div>`;
-  }
+  const name = jsName(accoladeName);
+  const seg = (key, choices) => `<div class="roster-seg">${choices.map(([v, label]) => `<button type="button" class="${rosterUI[key] === v ? 'active' : ''}" onclick="setRoster('${key}', '${v}', '${name}')">${label}</button>`).join('')}</div>`;
 
   container.innerHTML = `
     <div class="school-detail-header">
       <div class="school-detail-brand">
         ${logoPath ? `<img alt="" src="${logoPath}" class="school-detail-logo" style="width: 64px; height: 64px;" onerror="this.style.display='none';">` : ''}
-        <div><h1 style="font-size: 1.8rem; text-transform: uppercase;">${accoladeName}</h1><div style="color: var(--text-muted); font-size: 0.85rem; margin-top: 4px;">ALL-STAR ROSTER SELECTIONS</div></div>
+        <div><h1 style="font-size: 1.8rem; text-transform: uppercase;">${accoladeName}</h1><div style="color: var(--text-muted); font-size: 0.85rem; margin-top: 4px;">${teams ? 'All-star roster selections' : 'Selections'}</div></div>
       </div>
-      <div class="school-detail-stats"><div class="school-stat-card"><div class="school-stat-val">${selectedPlayers.length}</div><div class="school-stat-lbl">Selections</div></div></div>
+      <div class="school-detail-stats"><div class="school-stat-card"><div class="school-stat-val">${picked.length}</div><div class="school-stat-lbl">Selections</div></div></div>
     </div>
-    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; flex-wrap: wrap; gap: 10px;">
-      <h2 style="font-size: 1.1rem;">Roster</h2>
-      <div style="display: flex; align-items: center; gap: 10px;">
-        <label for="accoladeClassFilter" style="font-size: 0.8rem; color: var(--text-muted);">Filter Class:</label>
-        <select id="accoladeClassFilter" class="select-input" onchange="renderAccoladeDetail('${safeAccoladeName}', this.value)">
-          <option value="ALL" ${selectedYear === 'ALL' ? 'selected' : ''}>All Classes</option>
-          <option value="2028" ${selectedYear === '2028' ? 'selected' : ''}>Class of 2028</option><option value="2029" ${selectedYear === '2029' ? 'selected' : ''}>Class of 2029</option><option value="2030" ${selectedYear === '2030' ? 'selected' : ''}>Class of 2030</option><option value="2031" ${selectedYear === '2031' ? 'selected' : ''}>Class of 2031</option><option value="2032" ${selectedYear === '2032' ? 'selected' : ''}>Class of 2032</option><option value="2033" ${selectedYear === '2033' ? 'selected' : ''}>Class of 2033</option><option value="2034" ${selectedYear === '2034' ? 'selected' : ''}>Class of 2034</option><option value="2035" ${selectedYear === '2035' ? 'selected' : ''}>Class of 2035</option><option value="2036" ${selectedYear === '2036' ? 'selected' : ''}>Class of 2036</option><option value="2037" ${selectedYear === '2037' ? 'selected' : ''}>Class of 2037</option><option value="2038" ${selectedYear === '2038' ? 'selected' : ''}>Class of 2038</option><option value="2039" ${selectedYear === '2039' ? 'selected' : ''}>Class of 2039</option><option value="2040" ${selectedYear === '2040' ? 'selected' : ''}>Class of 2040</option>
-        </select>
-      </div>
+    <div class="roster-controls">
+      ${teams ? seg('view', [['all', 'All players'], ['teams', `${teams[0]} vs ${teams[1]}`]]) : ''}
+      ${seg('group', [['rank', 'By rank'], ['pos', 'Guards & forwards']])}
+      <select id="accoladeClassFilter" class="select-input" aria-label="Class" onchange="renderAccoladeDetail('${name}', this.value)">
+        <option value="ALL" ${year === 'ALL' ? 'selected' : ''}>All classes</option>
+        ${years.map(y => `<option value="${y}" ${year === y ? 'selected' : ''}>Class of ${y}</option>`).join('')}
+      </select>
     </div>
-    ${rosterHTML}
-  `;
+    <div id="rosterBody" class="${accoladeName === "McDonald's All-American" ? 'roster-mcd' : ''}"></div>`;
+
+  const body = container.querySelector('#rosterBody');
+  if (!picked.length) { body.innerHTML = `<p class="portal-empty">No players selected for ${accoladeName}.</p>`; return; }
+  if (view === 'teams') {
+    const hash = str => [...str].reduce((n, c) => (Math.imul(31, n) + c.charCodeAt(0)) | 0, 0);
+    [...new Set(picked.map(p => p.classYear))].forEach(cls => {
+      const mine = picked.filter(p => p.classYear === cls).sort((a, b) => hash(a.id) - hash(b.id));
+      teams.forEach((team, t) => {
+        const head = document.createElement('h3');
+        head.className = 'roster-team';
+        head.textContent = year === 'ALL' ? `${team} · Class of ${cls}` : team;
+        body.appendChild(head);
+        body.appendChild(rosterBoard(mine.filter((_, i) => i % 2 === t).sort(rosterOrder), false));
+      });
+    });
+  } else body.appendChild(rosterBoard(picked, year === 'ALL'));
+}
+function setRoster(key, value, name) {
+  rosterUI[key] = value;
+  renderAccoladeDetail(name, rosterUI.year);
+}
+
+// ---------- league awards ----------
+const AAU_LEAGUES = [['EYBL', 'Nike EYBL', 'Peach Jam'], ['3SSB', 'Adidas 3SSB', '3SSB Championship'], ['UAA', 'Under Armour Association', 'UAA Finals']];
+function awardLeagues() {
+  const hs = typeof PrepCore === 'undefined' ? [] : PrepCore.LEAGUES.map(l => ({ kind: 'hs', key: l.key, short: l.short, title: l.short, names: {
+    poy: `${l.short} Player of the Year`, dpoy: `${l.short} Defensive Player of the Year`, first: `All-${l.short} First Team`, second: `All-${l.short} Second Team`,
+    def: `${l.short} All-Defensive Team`, honor: `${l.short} Academic Honor Roll`, mvp: l.event ? `${l.event} MVP` : '' } }));
+  const aau = AAU_LEAGUES.map(([key, name, event]) => ({ kind: 'aau', key, short: key, title: name, names: {
+    poy: `${name} MVP`, dpoy: `${name} Defensive Player of the Year`, first: `All-${key} First Team`, second: `All-${key} Second Team`,
+    scoring: `${key} scoring leader`, mvp: `${event} MVP`, champ: `${event} champion` } }));
+  return hs.concat(aau);
+}
+const sameText = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
+function leagueAwardOf(accolade) {
+  return awardLeagues().find(l => Object.values(l.names).some(n => n && sameText(n, accolade))) || null;
+}
+
+// Every season of a league's awards on hand, newest first, by name.
+function awardSeasons(league) {
+  const out = [];
+  const add = (season, label, a) => { if (a && (a.poy || (a.first || []).length)) out.push({ season, label, ...a }); };
+  if (league.kind === 'hs' && typeof prepData === 'function') {
+    const D = prepData();
+    if (D) {
+      const nm = id => (id ? PrepCore.nameOf(D.P, id) : '');
+      const now = D.P.aw && D.P.aw.lg && D.P.aw.lg[league.key];
+      if (now) add(D.P.year, prepSeason(D.P.year), { poy: nm(now.poy), dpoy: nm(now.dpoy), first: now.first.map(nm), second: now.second.map(nm), def: now.def.map(nm), honor: now.honor.map(nm) });
+      (D.P.history || []).slice().reverse().forEach(h => add(h.year, prepSeason(h.year), h.awards && h.awards[league.key]));
+    }
+  }
+  if (league.kind === 'aau' && typeof summerSnap === 'function') {
+    const sm = summerSnap();
+    if (sm) {
+      const nm = x => (x ? x.name : '');
+      const c = (sm.circuits || []).find(x => x.key === league.key);
+      if (c) add(sm.season, `Summer ${sm.season}`, { poy: nm(c.mvp), dpoy: nm(c.dpoy), first: (c.firstTeam || []).map(nm), second: (c.secondTeam || []).map(nm), mvp: nm(c.eventMvp) });
+      (sm.history || []).slice().reverse().filter(h => h.season !== sm.season).forEach(h => {
+        const x = (h.champions || []).find(y => y.circuit === league.key);
+        if (x) add(h.season, `Summer ${h.season}`, { poy: x.mvp, dpoy: x.dpoy, first: x.first, second: x.second });
+      });
+    }
+  }
+  // Nothing simulated: whoever the sheet gives these honors.
+  if (!out.length) {
+    const who = key => recruits.filter(r => league.names[key] && (r.accolades || []).some(a => sameText(a, league.names[key]))).sort(rosterOrder).map(r => r.name);
+    add(0, '', { poy: who('poy')[0], dpoy: who('dpoy')[0], first: who('first'), second: who('second'), def: who('def'), honor: who('honor'), mvp: who('mvp')[0] });
+    if (!out.length) out.push({ season: 0, label: '', first: who('first'), second: who('second'), def: who('def'), honor: who('honor'), mvp: who('mvp')[0] });
+  }
+  return out;
+}
+
+function renderLeagueAwards(container, league, accolade) {
+  const seasons = awardSeasons(league);
+  const from = rosterUI.from;
+  const named = a => from && [a.poy, a.dpoy, a.mvp].concat(a.first || [], a.second || [], a.def || [], a.honor || []).includes(from.name);
+  // The season he was honored in, else the latest.
+  const a = seasons.find(x => x.season === rosterUI.season) || seasons.find(named) || seasons[0];
+  const player = (nm, cls, label) => {
+    if (!nm) return '';
+    const all = recruits.filter(r => r.name === nm);
+    const r = all.find(x => (x.accolades || []).some(y => Object.values(league.names).some(n => n && sameText(n, y)))) || all[0];
+    const img = r && r.pfp && r.pfp.trim() ? r.pfp : EMPTY_PFP;
+    return `<button type="button" class="award-player ${cls}${from && from.name === nm ? ' is-from' : ''}" ${r ? `onclick="openRecruitProfile(recruits.find(p => p.id === '${escAttr(r.id)}'))"` : 'disabled'}>
+      <img src="${img}" alt="" loading="lazy" onerror="this.src='${EMPTY_PFP}';">
+      ${label ? `<small>${label}</small>` : ''}<span>${nm}</span></button>`;
+  };
+  const team = (title, list) => ((list || []).length ? `<h2>${title}</h2><div class="award-team">${list.map(n => player(n, 'award-sm')).join('')}</div>` : '');
+  const top = player(a.poy, 'award-lg', 'Player of the Year') + player(a.dpoy, 'award-lg', 'Defensive Player of the Year')
+    + (a.mvp && accolade && sameText(accolade, league.names.mvp) ? player(a.mvp, 'award-lg', league.names.mvp) : '');
+  const tabs = seasons.length > 1 ? `<div class="roster-seg awards-seasons">${seasons.map(x => `<button type="button" class="${x === a ? 'active' : ''}" onclick="setAwardSeason(${x.season}, '${jsName(accolade)}')">${x.label}</button>`).join('')}</div>` : '';
+  const body = top + team(`All-${league.short} 1st Team`, a.first) + team(`All-${league.short} 2nd Team`, a.second) + team('All-Defensive Team', a.def)
+    + (accolade && sameText(accolade, league.names.honor || '') ? team('Academic Honor Roll', a.honor) : '');
+  container.innerHTML = `<div class="awards-page">
+      <h1>${league.title} Awards</h1>
+      ${a.label && seasons.length < 2 ? `<p class="awards-season">${a.label}</p>` : ''}${tabs}
+      ${top ? `<div class="award-top">${top}</div>` : ''}
+      ${team(`All-${league.short} 1st Team`, a.first)}${team(`All-${league.short} 2nd Team`, a.second)}${team('All-Defensive Team', a.def)}
+      ${accolade && sameText(accolade, league.names.honor || '') ? team('Academic Honor Roll', a.honor) : ''}
+      ${body ? '' : '<p class="portal-empty">The awards are named when the season ends.</p>'}
+    </div>`;
+}
+function setAwardSeason(season, accolade) {
+  rosterUI.season = season;
+  renderAccoladeDetail(accolade);
 }
 
 function sortStats(key) { if (statsSortKey === key) statsSortDir = statsSortDir === 'desc' ? 'asc' : 'desc'; else { statsSortKey = key; statsSortDir = 'desc'; } renderStatsDashboard(); }
@@ -1256,7 +1371,7 @@ function renderProfile(p) {
   const offersHTML = p.offers ? p.offers.map(o => `<div class="offer-pill">${schoolImg(o, 'offer-logo')}<span>${o}</span></div>`).join('') : '';
   const accoladesHTML = p.accolades && p.accolades.length > 0 ? p.accolades.map(acc => {
     const logo = ACCOLADE_MAP[acc] ? ASSET_BASE_PATH + ACCOLADE_MAP[acc] : '';
-    return `<div class="accolade-pill" onclick="openAccoladeRoster('${String(acc).replace(/'/g, "\\'")}')">${logo ? `<img alt="" src="${logo}" class="accolade-logo">` : ''}<span>${acc}</span></div>`;
+    return `<div class="accolade-pill" onclick="openAccoladeRoster('${jsName(acc)}')">${logo ? `<img alt="" src="${logo}" class="accolade-logo">` : ''}<span>${acc}</span></div>`;
   }).join('') : '<div style="color: var(--text-muted); font-size: 0.8rem;">No major accolades yet.</div>';
 
   const statsLevels = [ { key: 'hs', label: 'High School' }, { key: 'aau', label: 'AAU / Circuit' }, { key: 'fiba', label: 'FIBA / National' }, { key: 'intl', label: 'Intl / Pro' } ];

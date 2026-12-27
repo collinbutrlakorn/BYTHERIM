@@ -12,7 +12,8 @@ function getZeroBox() {
 
 // Same shape as the existing engine's generateSingleGameBox — a player's
 // raw performance for one game, before we reconcile it to the real score.
-function generateRawPlayerBox(player, minutesMultiplier = 1) {
+// How long a player is on the floor tonight; 0 when he sits.
+function drawMinutes(player, minutesMultiplier = 1) {
   const exp = player.expectedStats || {};
   // minutesMultiplier lets the caller redistribute minutes for a single
   // game — when a rotation player is unavailable, everyone else absorbs
@@ -24,8 +25,17 @@ function generateRawPlayerBox(player, minutesMultiplier = 1) {
   const expMin = (parseFloat(exp.mpg) || 0) * minutesMultiplier;
   let appear = 1;
   if (expMin < 7.5) appear = Math.max(0.15, Math.min(1, 0.22 + expMin / 9));
-  if (expMin <= 0 || Math.random() >= appear) return getZeroBox();
-  const gameMin = Math.max(1, Math.round((expMin / appear) * (0.8 + Math.random() * 0.4)));
+  if (expMin <= 0 || Math.random() >= appear) return 0;
+  return Math.max(1, Math.round((expMin / appear) * (0.8 + Math.random() * 0.4)));
+}
+
+// His line for the night. `minutes`, when given, is what he actually plays
+// (already fitted to the team's total), so the line matches it.
+function generateRawPlayerBox(player, minutesMultiplier = 1, minutes) {
+  const exp = player.expectedStats || {};
+  const expMin = (parseFloat(exp.mpg) || 0) * minutesMultiplier;
+  const gameMin = minutes == null ? drawMinutes(player, minutesMultiplier) : minutes;
+  if (!(gameMin > 0) || expMin <= 0) return getZeroBox();
 
   // How much his single games swing depends on how consistent he is
   // (PlayerCore): a steady player is near his average every night, an erratic
@@ -728,8 +738,16 @@ function simulateSingleGame(homeTeam, awayTeam, opts = {}) {
   // A boost is either one number for the whole roster or, per player, a
   // function (so an injury's minutes can go mostly to the bench).
   const boostOf = (b, p) => (typeof b === 'function' ? b(p) : b);
-  const homeRaw = homeRoster.map(p => ({ player: p, box: generateRawPlayerBox(p, boostOf(homeBoost, p)) }));
-  const awayRaw = awayRoster.map(p => ({ player: p, box: generateRawPlayerBox(p, boostOf(awayBoost, p)) }));
+  // Minutes are settled first, to the team's total, and each line is made
+  // for the minutes he plays. (Fitting them afterwards left a man with two
+  // minutes' stats over twelve, or the other way round.)
+  const dress = (roster, boost) => {
+    const mins = roster.map(p => ({ min: drawMinutes(p, boostOf(boost, p)) }));
+    fitMinutes(mins, 5 * gameMinutes, gameMinutes);
+    return roster.map((p, i) => ({ player: p, box: generateRawPlayerBox(p, boostOf(boost, p), mins[i].min) }));
+  };
+  const homeRaw = dress(homeRoster, homeBoost);
+  const awayRaw = dress(awayRoster, awayBoost);
 
   // Both teams' lines are built together: possessions, rebounds, steals
   // and fouls all depend on what the other team did.

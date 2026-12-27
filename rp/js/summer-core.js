@@ -308,7 +308,7 @@
   }
   const PAR_DEFAULT = { C: 0.06, PF: 0.22, 'F/C': 0.12, SF: 0.38, W: 0.4, F: 0.28, SG: 0.45, CG: 0.42, PG: 0.42, G: 0.44 };
   // Minutes on a deep summer roster, best player first (per 32 or 40).
-  const MIN_TEMPLATE = { aau: [25, 23, 21, 19, 17, 15, 13, 10, 7, 5, 3, 2], fiba: [30, 28, 26, 24, 22, 19, 16, 13, 10, 7, 4, 1], hs: [29, 27, 25, 23, 20, 14, 10, 7, 4, 1, 0, 0] };
+  const MIN_TEMPLATE = { aau: [25, 23, 21, 19, 17, 15, 13, 10, 7, 5, 3, 2], fiba: [30, 28, 26, 24, 22, 19, 16, 13, 10, 7, 4, 1], hs: [28, 26, 24, 22, 19, 15, 11, 8, 5, 2, 0, 0] };
 
   // High-school-age players shoot worse and swing more than their written
   // lines suggest, the younger and the less heralded the more so.
@@ -316,11 +316,18 @@
   const STEADY = [40, 30, 21, 14];          // PlayerCore consistency, 0-100
   // Three-point volume a scouting report's shooter takes, at least.
   const SHOOTER_PAR = { PG: 0.38, CG: 0.4, SG: 0.44, G: 0.42, SF: 0.36, W: 0.38, F: 0.3, PF: 0.24, 'F/C': 0.2, C: 0.17 };
+  // Finishes at the rim: a big, or anyone 6'8" or taller who isn't a guard.
+  const inchesOf = ht => { const m = /(\d)\s*['’-]\s*(\d{1,2})?/.exec(String(ht || '')); return m ? Number(m[1]) * 12 + Number(m[2] || 0) : 0; };
+  const rimFinisher = p => isBigPos(p.pos) || (inchesOf(p.ht) >= 80 && !/G/.test(String(p.pos || '').toUpperCase()));
   function kidShooting(e, p, yrs, local) {
     const young = YOUNG[yrs], rank = p.rank || 999;
     const tier = rank <= 25 ? 0 : rank <= 100 ? 0.012 : rank <= 300 ? 0.03 : 0.045;
     const corner = local && rank > 100 ? 0.015 : 0;
-    e.twoPPct = clamp(0.462 + (e.twoPPct - 0.52) * 0.6 - young - tier - corner, 0.33, 0.6);
+    // A big man's twos come at the rim, over people shorter than he is: he
+    // misses far fewer than a guard does, even at fifteen.
+    e.twoPPct = rimFinisher(p)
+      ? clamp(0.59 + (e.twoPPct - 0.58) * 0.5 - young * 0.6 - tier * 0.6 - corner, 0.47, 0.72)
+      : clamp(0.462 + (e.twoPPct - 0.52) * 0.6 - young - tier - corner, 0.33, 0.6);
     e.threePPct = clamp(0.312 + (e.threePPct - 0.35) * 0.65 - young * 0.6 - tier * 0.5 - corner + (p.sh > 0 ? 0.015 : 0), 0.22, 0.41);
     e.ftPct = clamp(e.ftPct - 0.025 - young * 0.8 - tier * 0.5, 0.45, 0.9);
     e.tov = e.tov * (1.15 + 0.08 * yrs);
@@ -334,7 +341,9 @@
   // (a small local school rather than a program).
   function profileTeam(members, kind, opts = {}) {
     const G = GAME_MIN[kind], M = 5 * G;
-    const list = members.slice().sort((a, b) => (b.talent || 0) - (a.talent || 0));
+    // `order` says who plays ahead of whom when it isn't talent alone.
+    const rankOf = p => (p.order != null ? p.order : p.talent || 0);
+    const list = members.slice().sort((a, b) => rankOf(b) - rankOf(a));
     const lines = list.map(p => (p.depth ? null : writtenLine(p, kind)));
     const tmpl = MIN_TEMPLATE[kind];
     // His written minutes tilt the template a little (a starter by trade
@@ -353,7 +362,7 @@
         const q = clamp((p.rating - 62) / 16, 0, 1), big = isBigPos(p.pos), guard = /^(PG|CG|SG|G)$/.test(p.pos);
         // A local team's role players are small and miss a lot.
         const low = opts.local ? 0.015 : 0;
-        return { id: p.id, exp: { mpg: m, ppg: m * (0.22 + q * 0.12), rpg: m * (big ? 0.21 : guard ? 0.11 : 0.15), apg: m * (guard ? 0.08 : 0.04), stl: m * 0.03, blk: m * (big ? 0.035 : guard ? 0.006 : 0.014), tov: m * 0.07, pf: m / 11, fta: m * 0.07, ftPct: 0.6 + q * 0.06 - low, threePar: PAR_DEFAULT[p.pos] || 0.35, threePPct: 0.265 + q * 0.05 - low, twoPPct: (big ? 0.43 : 0.4) + q * 0.05 - low, cons: 12 } };
+        return { id: p.id, exp: { mpg: m, ppg: m * (0.22 + q * 0.12), rpg: m * (big ? 0.21 : guard ? 0.11 : 0.15), apg: m * (guard ? 0.08 : 0.04), stl: m * 0.03, blk: m * (big ? 0.035 : guard ? 0.006 : 0.014), tov: m * 0.07, pf: m / 11, fta: m * 0.07, ftPct: 0.6 + q * 0.06 - low, threePar: PAR_DEFAULT[p.pos] || 0.35, threePPct: 0.265 + q * 0.05 - low, twoPPct: (big ? 0.51 : 0.4) + q * 0.05 - low, cons: 12 } };
       }
       const l = lines[i], per = v => (v == null ? 0 : v / l.mpg);
       // A shooter's three-point attempts left at zero are a gap in the
@@ -779,10 +788,13 @@
         eventMvp: fmvp ? { id: fmvp.id, name: fmvp.name, team: c.champion, line: gameLine(fmvp) } : null
       };
       P.awards[c.key] = aw;
+      Object.assign(aw, circuitExtras(aau, ids, top, teamName));
       const champs = (P.programs.find(p => p.name === c.champion) || { roster: [] }).roster;
       champs.filter(id => !isDepth(id)).forEach(id => entry(id).honors.push(`${c.event} champion`));
       if (aw.mvp) entry(aw.mvp.id).honors.push(`${c.name} MVP`);
       aw.firstTeam.forEach(t => entry(t.id).honors.push(`All-${c.short || c.key} First Team`));
+      aw.secondTeam.forEach(t => entry(t.id).honors.push(`All-${c.short || c.key} Second Team`));
+      if (aw.dpoy) entry(aw.dpoy.id).honors.push(`${c.name} Defensive Player of the Year`);
       if (aw.scoringLeader) entry(aw.scoringLeader.id).honors.push(`${c.short || c.key} scoring leader`);
       if (aw.eventMvp) entry(aw.eventMvp.id).honors.push(`${c.event} MVP`);
     });
@@ -867,7 +879,7 @@
         finalists: c.final ? [c.final.home, c.final.away] : null,
         final: c.final && !hide({ id: c.final.id, rd: 'Final' }) ? strip(c.final) : null,
         mvp: aw(c.mvp), eventMvp: c.final && !hide({ id: c.final.id, rd: 'Final' }) ? aw(c.eventMvp) : null, scoringLeader: aw(c.scoringLeader),
-        firstTeam: (c.firstTeam || []).map(aw)
+        firstTeam: (c.firstTeam || []).map(aw), secondTeam: (c.secondTeam || []).map(aw), dpoy: aw(c.dpoy)
       })),
       fiba: sm.fiba ? {
         name: sm.fiba.name, short: sm.fiba.short, team: sm.fiba.team,
@@ -947,6 +959,16 @@
   function leaders(ledger, ids, n, minGp) {
     return [...ledger.by.entries()].filter(([id, a]) => (!ids || ids.has(id)) && a.gp >= minGp)
       .map(([id, a]) => ({ id, a, v: gameScore(a) / a.gp })).sort((x, y) => y.v - x.v).slice(0, n);
+  }
+  // A circuit's second team (the next five after the first) and its best
+  // defender: steals, blocks and the defensive glass, game for game.
+  function circuitExtras(ledger, ids, first, teamName) {
+    const had = new Set(first.map(t => t.id));
+    const next = leaders(ledger, ids, 20, 6).filter(t => !had.has(t.id)).slice(0, 5);
+    const def = [...ledger.by.entries()].filter(([id, a]) => ids.has(id) && a.gp >= 6)
+      .map(([id, a]) => ({ id, a, v: (1.6 * a.stl + 1.6 * a.blk + 0.3 * a.dreb - 0.2 * a.pf) / a.gp })).sort((x, y) => y.v - x.v)[0];
+    const row = t => ({ id: t.id, name: t.a.name, team: teamName(t.id), line: statline(t.a) });
+    return { secondTeam: next.map(row), dpoy: def ? { id: def.id, name: def.a.name, team: teamName(def.id), line: `${r1(def.a.stl / def.a.gp)} spg, ${r1(def.a.blk / def.a.gp)} bpg` } : null };
   }
   const statline = a => [`${r1(a.pts / a.gp)} ppg`, a.reb / a.gp >= 5 ? `${r1(a.reb / a.gp)} rpg` : '', a.ast / a.gp >= 3.5 ? `${r1(a.ast / a.gp)} apg` : ''].filter(Boolean).join(', ');
   const gameLine = l => [`${l.pts} pts`, l.reb >= 6 ? `${l.reb} reb` : '', l.ast >= 5 ? `${l.ast} ast` : ''].filter(Boolean).join(', ');

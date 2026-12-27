@@ -1516,3 +1516,55 @@ a.query-btn { text-decoration: none; display: inline-flex; align-items: center; 
 .simweek-spin { width: 34px; height: 34px; border: 3px solid rgba(255, 255, 255, 0.2); border-top-color: #fff; border-radius: 50%; animation: simweek-spin 0.8s linear infinite; }
 @keyframes simweek-spin { to { transform: rotate(360deg); } }
 @media (max-width: 760px) { .simweek { justify-content: space-between; } .simweek-where { text-align: left; } }
+
+/* ---- Accolade rosters ---- */
+.roster-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; margin-bottom: 1rem; }
+.roster-controls .select-input { margin-left: auto; }
+.roster-seg { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--border); border-radius: var(--r-pill); overflow: hidden; }
+.roster-seg button { background: transparent; border: 0; color: var(--text-muted); font: 600 0.78rem 'Barlow Semi Condensed', sans-serif; padding: 0.4rem 0.8rem; cursor: pointer; }
+.roster-seg button.active { background: var(--accent); color: #fff; }
+.roster-board { border: 1px solid var(--border); border-radius: var(--r-lg); overflow: hidden; background: var(--card-bg); margin-bottom: 1.2rem; }
+.roster-board table { width: 100%; }
+.roster-board thead th { position: static; }
+.roster-team { font-family: 'Oswald', sans-serif; text-transform: uppercase; letter-spacing: 1px; font-size: 1rem; margin: 1.2rem 0 0.6rem; }
+/* The gap between guards and forwards: the page shows through. */
+.recruit-table tr.roster-gap td { background: var(--bg-color) !important; cursor: default; text-align: left; padding: 1rem 0.9rem 0.45rem;
+  font: 700 0.8rem 'Oswald', sans-serif; letter-spacing: 1.5px; text-transform: uppercase; color: var(--text-muted);
+  border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+.roster-table tbody:first-of-type tr.roster-gap td { border-top: 0; padding-top: 0.7rem; }
+
+/* McDonald's All-Americans: the red board. */
+.roster-mcd .roster-board { background: #74151c; border-color: #94242d; }
+.roster-mcd .roster-board thead th { background: #591014; color: #fff; border-color: #591014; }
+.roster-mcd .recruit-table tbody tr.recruit-row { background: #7c1b21; border-color: #8c2830; }
+.roster-mcd .recruit-table tbody tr.recruit-row:nth-child(even) { background: #6e151b; }
+.roster-mcd .recruit-table tbody tr.recruit-row:hover { background: #8a222a; }
+.roster-mcd .recruit-table tbody tr.recruit-row td { background: transparent; color: #fff; border-color: #8c2830; }
+.roster-mcd .recruit-row .rank-num, .roster-mcd .recruit-row .player-name, .roster-mcd .recruit-row .commit-name { color: #fff; }
+.roster-mcd .recruit-row .rank-sub, .roster-mcd .recruit-row .player-sub, .roster-mcd .recruit-row .player-meta,
+.roster-mcd .recruit-row .commit-open .commit-name, .roster-mcd .recruit-row .commit-dash { color: rgba(255, 255, 255, 0.72); opacity: 1; }
+.roster-mcd .recruit-row .stars { color: #f2c230; }
+.roster-mcd .recruit-row .badge-pos, .roster-mcd .recruit-row .rating-pill { color: #ff9a3d; background: rgba(240, 118, 31, 0.18); border-color: rgba(240, 118, 31, 0.5); }
+.roster-mcd .recruit-row .school-logo-empty { border-color: rgba(255, 255, 255, 0.4); }
+.roster-mcd .recruit-table tr.roster-gap td { border-color: #94242d; }
+
+/* ---- League awards ---- */
+.awards-page { text-align: center; padding: 0.5rem 0 2rem; }
+.awards-page h1 { font-family: 'Oswald', sans-serif; text-transform: uppercase; font-size: clamp(1.5rem, 6vw, 2.4rem); margin: 0.4rem 0; }
+.awards-page h2 { font-family: 'Oswald', sans-serif; font-size: clamp(1.05rem, 4.6vw, 1.7rem); text-transform: uppercase; margin: 2rem 0 0.9rem; }
+.awards-season { color: var(--text-muted); }
+.awards-seasons { margin-top: 0.4rem; }
+.award-top { display: flex; flex-wrap: wrap; justify-content: center; gap: 1.1rem clamp(1rem, 8vw, 7rem); margin-top: 1.4rem; }
+.award-team { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.9rem clamp(0.3rem, 3vw, 2rem); }
+.award-player { background: none; border: 0; padding: 0; color: var(--text-main); font-family: 'Barlow Semi Condensed', sans-serif; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 0.35rem; }
+.award-player:disabled { cursor: default; color: var(--text-main); }
+.award-player img { border-radius: 50%; object-fit: cover; object-position: top; background: #dadfea; border: 2px solid transparent; }
+.award-player.is-from img { border-color: var(--accent); }
+.award-player small { color: var(--text-muted); font-size: 0.82rem; }
+.award-player span { font-weight: 600; line-height: 1.15; }
+.award-lg { width: min(200px, 42vw); }
+.award-lg img { width: min(170px, 34vw); height: min(170px, 34vw); }
+.award-lg span { font-size: 1.15rem; }
+.award-sm { width: min(130px, 18vw); }
+.award-sm img { width: min(92px, 15vw); height: min(92px, 15vw); }
+.award-sm span { font-size: clamp(0.72rem, 3vw, 1rem); }
