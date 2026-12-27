@@ -211,10 +211,12 @@ function applyRecruitFlips() {
   Portal.flipsPending = false;
   moved += applyLiveRecruiting();
   moved += applySummer();
+  if (typeof defaultClassFilters === 'function') defaultClassFilters();
   if (moved && typeof filterRecruits === 'function') {
     if (typeof buildRankIndex === 'function') buildRankIndex();
     filterRecruits();
     if (typeof renderSchoolRankings === 'function') renderSchoolRankings();
+    if (typeof renderStatsDashboard === 'function') renderStatsDashboard();
     if (typeof currentActiveTab !== 'undefined' && currentActiveTab === 'profile' && typeof activeRecruit !== 'undefined' && activeRecruit) renderProfile(activeRecruit);
   }
   if (typeof currentActiveTab !== 'undefined' && currentActiveTab === 'summer') renderSummer();
@@ -367,7 +369,7 @@ function applySummerLines() {
   recruits.forEach(r => {
     if (!r._written) r._written = { aau: r.stats && r.stats.aau, fiba: r.stats && r.stats.fiba, accolades: (r.accolades || []).slice() };
     else { r.stats.aau = r._written.aau; r.stats.fiba = r._written.fiba; r.accolades = r._written.accolades.slice(); }
-    r.statsHistory = {}; r.summerGames = []; delete r.summerHonors; delete r.summerBuzz;
+    r.statsHistory = {}; r.summerGames = []; r.honorYears = {}; delete r.summerHonors; delete r.summerBuzz;
   });
   if (!sm) return 0;
   const byKey = new Map();
@@ -387,21 +389,22 @@ function applySummerLines() {
     r.statsHistory = {};
     if (x.aau) r.stats.aau = { ...summerTier(x.aau, x.t ? `${x.t}${x.ci ? ` (${x.ci})` : ''}` : ''), sim: true, label: label(sm.season, live) };
     if (x.fiba) r.stats.fiba = { ...summerTier(x.fiba, x.na ? `${x.na} ${fibaTeam}` : ''), sim: true, label: label(sm.season, live) };
-    if (x.prev) {
-      ['aau', 'fiba'].forEach(tier => {
-        const pl = x.prev[tier];
-        if (!pl) return;
-        const team = tier === 'aau' ? `${x.prev.t || ''}${x.prev.ci ? ` (${x.prev.ci})` : ''}` : `${x.prev.na || ''}`;
-        const row = { label: label(x.prev.s), team, line: summerTier(pl, team) };
-        // Nothing this summer at this level: last summer's is his line,
-        // not history under it.
-        if (!x[tier]) { r.stats[tier] = { ...row.line, sim: true, label: row.label }; return; }
-        r.statsHistory[tier] = [row].concat((r.statsHistory[tier] || []).filter(h => h.label !== row.label));
+    // Every earlier summer, newest first.
+    const older = (x.prev ? [x.prev] : []).concat(x.past || []);
+    ['aau', 'fiba'].forEach(tier => {
+      const rows = older.filter(o => o[tier]).map(o => {
+        const team = tier === 'aau' ? `${o.t || ''}${o.ci ? ` (${o.ci})` : ''}` : `${o.na || ''}`;
+        return { label: label(o.s), team, line: summerTier(o[tier], team) };
       });
-    }
+      if (!rows.length) return;
+      // Nothing this summer at this level: the last one is his line,
+      // not history under it.
+      if (!x[tier]) { const first = rows.shift(); r.stats[tier] = { ...first.line, sim: true, label: first.label }; }
+      if (rows.length) r.statsHistory[tier] = rows;
+    });
     if (x.h && x.h.length) {
       r.summerHonors = x.h;
-      r.accolades = [...new Set((r.accolades || []).concat(x.h.map(summerAccolade)))];
+      x.h.forEach(h => addHonor(r, summerAccolade(h), parseInt(h, 10)));
     }
     if (x.b) r.summerBuzz = x.b;
     r.summerGames = [];
@@ -438,7 +441,8 @@ async function loadLocalSummer() {
   if (s && s.clubSeason && s.clubSeason.view) Portal.localClub = { season: s.clubSeason.season, players: Object.values(s.clubSeason.view) };
   // The classes as this save has them, and the high-school season (prep.js).
   if (s && s.recruitingLive) Portal.localLive = s.recruitingLive;
-  if (s && s.prep && typeof PrepCore !== 'undefined') Portal.localPrep = { ...PrepCore.snapshot(s.prep, PrepCore.peopleOf(s.allRecruits, s.prep.year)), prev: s.prepPrev || null, history: s.prepHistory || [] };
+  if (s && s.prep && typeof PrepCore !== 'undefined') Portal.localPrep = { ...PrepCore.snapshot(s.prep, PrepCore.peopleOf(s.allRecruits, s.prep.year)), prev: s.prepPrev || null, history: s.prepHistory || [],
+    past: PrepCore.pastSeasons(s.prepPast, s.prepPrev, s.allRecruits) };
   if (!s || !s.summer || s.summer.v !== 2) return !!(Portal.localClub || Portal.localPrep || Portal.localLive);
   Portal.local = { P: s.summer, recruits: s.allRecruits || [], history: s.summerHistory || [], year: s.currentYear };
   // The recruits' lines for this summer, as played so far.
@@ -477,15 +481,17 @@ function applyClub() {
     if (!r) return;
     r.stats = r.stats || {};
     const team = (t, lg) => `${t || ''}${lg ? ` (${lg})` : ''}`;
-    const hist = [];
+    // Earlier seasons, newest first.
+    const rows = (x.prev ? [x.prev] : []).concat(x.past || []).filter(p => p.line)
+      .map(p => ({ label: p.lb, team: team(p.t, p.lg), line: summerTier(p.line, team(p.t, p.lg)) }));
     if (x.line) {
       r.stats.intl = { ...summerTier(x.line, team(x.t, x.lg)), sim: true, label: `${x.lb}${x.live ? ' (so far)' : ''}` };
-      if (x.prev && x.prev.line) hist.push({ label: x.prev.lb, team: team(x.prev.t, x.prev.lg), line: summerTier(x.prev.line, team(x.prev.t, x.prev.lg)) });
-    } else if (x.prev && x.prev.line) {
-      r.stats.intl = { ...summerTier(x.prev.line, team(x.prev.t, x.prev.lg)), sim: true, label: x.prev.lb };
+    } else if (rows.length) {
+      const first = rows.shift();
+      r.stats.intl = { ...first.line, sim: true, label: first.label };
     } else return;
     r.statsHistory = r.statsHistory || {};
-    if (hist.length) r.statsHistory.intl = hist;
+    if (rows.length) r.statsHistory.intl = rows;
     n++;
   });
   return n;

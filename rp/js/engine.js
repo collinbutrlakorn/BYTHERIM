@@ -235,6 +235,7 @@ window.SimEngine = {
     this.state.prep = null;
     this.state.prepPrev = null;
     this.state.prepHistory = [];
+    this.state.prepPast = [];
     this.state.classFinals = {};
     this.state.departedKeys = null;
     this.state.rosterArchive = {};
@@ -322,6 +323,7 @@ window.SimEngine = {
           this.state.prep = savedState.prep || null;
           this.state.prepPrev = savedState.prepPrev || null;
           this.state.prepHistory = savedState.prepHistory || [];
+          this.state.prepPast = savedState.prepPast || [];
           this.state.classFinals = savedState.classFinals || {};
           this.state.pendingWire = savedState.pendingWire || [];
           this.state.portalYear = savedState.portalYear || null;
@@ -485,6 +487,7 @@ window.SimEngine = {
           prep: this.state.prep || null,
           prepPrev: this.state.prepPrev || null,
           prepHistory: this.state.prepHistory || [],
+          prepPast: this.state.prepPast || [],
           classFinals: this.state.classFinals || {},
           recruitingLive: this.liveRecruitingSnapshot(),
           pendingWire: this.state.pendingWire || [],
@@ -4441,7 +4444,7 @@ window.SimEngine = {
     if (this._skipping) { this._skipDirty = true; return; }
     try {
       if (typeof db !== 'undefined' && db.leagueState && db.leagueState.update) {
-        await db.leagueState.update(1, { hsCalendar: this.state.hsCalendar || null, prep: this.state.prep || null, prepPrev: this.state.prepPrev || null, prepHistory: this.state.prepHistory || [], classFinals: this.state.classFinals || {}, recruitingLive: this.liveRecruitingSnapshot(), proPlayers: this.state.proPlayers || [], clubSeason: this.state.clubSeason || null, savedAt: this.stampSave() });
+        await db.leagueState.update(1, { hsCalendar: this.state.hsCalendar || null, prep: this.state.prep || null, prepPrev: this.state.prepPrev || null, prepHistory: this.state.prepHistory || [], prepPast: this.state.prepPast || [], classFinals: this.state.classFinals || {}, recruitingLive: this.liveRecruitingSnapshot(), proPlayers: this.state.proPlayers || [], clubSeason: this.state.clubSeason || null, savedAt: this.stampSave() });
       }
     } catch (e) { console.warn('Saving the high-school calendar:', e); }
   },
@@ -6875,13 +6878,20 @@ window.SimEngine = {
     const s = this.state, year = s.year, prog = this.seasonProgress();
     let cs = s.clubSeason;
     if (!cs || cs.season !== year) {
-      // A new season: last season's lines are kept as each player's history.
-      const prev = {};
+      // A new season: last season's lines are kept as each player's history,
+      // and the ones before it stay in `past`.
+      const prev = {}, past = (cs && cs.past) || {};
+      // Name and class, to still show them once he's gone.
+      const who = id => { const v = cs.view && cs.view[id]; return v ? { n: v.n, c: v.c } : {}; };
+      if (cs && cs.prev) Object.entries(cs.prev).forEach(([id, p]) => {
+        const row = [p.season, p.club, p.lg, ClubSeason.shortLine(p.line)];
+        past[id] = { ...who(id), ...past[id], s: ((past[id] && past[id].s) || []).filter(x => x[0] !== p.season).concat([row]) };
+      });
       if (cs && cs.recs) Object.values(cs.recs).forEach(rec => {
         const line = ClubSeason.lineOf(rec);
-        if (line) prev[rec.id] = { season: cs.season, club: rec.team || rec.club, lg: rec.lg, line };
+        if (line) prev[rec.id] = { season: cs.season, club: rec.team || rec.club, lg: rec.lg, line, ...who(rec.id) };
       });
-      cs = s.clubSeason = { season: year, recs: {}, prev };
+      cs = s.clubSeason = { season: year, recs: {}, prev, past };
     }
     const label = this.seasonLabelFor(year);
     const keep = new Set();
@@ -6897,9 +6907,10 @@ window.SimEngine = {
       const line = ClubSeason.lineOf(rec);
       const prev = cs.prev[x.id] || null;
       const old = prev ? { s: prev.season, lb: this.seasonLabelFor(prev.season), t: prev.club, lg: ClubSeason.leagueInfo(prev.lg).name, line: prev.line } : null;
-      if (line || old) {
+      const past = this.clubPast(cs, x.id);
+      if (line || old || past.length) {
         cs.view[x.id] = { n: x.name, c: Number(x.obj.recClassYear) || null, k: x.kind, t: rec.team || rec.club, lg: L.name, s: year, lb: label,
-          live: prog < 1 ? 1 : 0, line: line || null, prev: old };
+          live: prog < 1 ? 1 : 0, line: line || null, prev: old, ...(past.length ? { past } : {}) };
       }
       // A pro's stats are what the NCAA RP and the Draft RP read.
       if (x.kind === 'pro') {
@@ -6914,6 +6925,19 @@ window.SimEngine = {
       }
     });
     Object.keys(cs.recs).forEach(id => { if (!keep.has(id)) delete cs.recs[id]; });
+    // Someone who has left his club keeps the seasons he played there.
+    new Set(Object.keys(cs.prev || {}).concat(Object.keys(cs.past || {}))).forEach(id => {
+      if (keep.has(id)) return;
+      const p = (cs.prev || {})[id], was = (cs.past || {})[id], who = p && p.n ? p : was;
+      if (!who || !who.n) return;
+      cs.view[id] = { n: who.n, c: who.c, line: null,
+        prev: p ? { s: p.season, lb: this.seasonLabelFor(p.season), t: p.club, lg: ClubSeason.leagueInfo(p.lg).name, line: p.line } : null,
+        past: this.clubPast(cs, id) };
+    });
+  },
+  clubPast(cs, id) {
+    const was = cs.past && cs.past[id];
+    return was ? was.s.map(([season, club, lg, line]) => ({ s: season, lb: this.seasonLabelFor(season), t: club, lg: ClubSeason.leagueInfo(lg).name, line })).reverse() : [];
   },
 
   // The club seasons for the published universe (see updateClubSeasons).
@@ -11392,8 +11416,10 @@ window.SimEngine = {
     if (!s.prep || s.prep.year !== year || stale) {
       if (s.prep && s.prep.aw && !stale) {
         const old = PrepCore.recap(s.prep, PrepCore.peopleOf(s.allRecruits, s.prep.year));
+        // Every season stays on file for the life of the save.
+        s.prepPast = PrepCore.pastSeasons(s.prepPast, s.prepPrev, s.allRecruits).filter(x => x.year !== old.past.year).concat([old.past]);
         s.prepPrev = old.prev;
-        s.prepHistory = (s.prepHistory || []).filter(h => h.year !== old.hist.year).concat([old.hist]).slice(-20);
+        s.prepHistory = (s.prepHistory || []).filter(h => h.year !== old.hist.year).concat([old.hist]).slice(-100);
       }
       this.applyClassFinals(year);
       (s.allRecruits || []).forEach(r => { delete r.hsBuzz; });
@@ -11420,7 +11446,8 @@ window.SimEngine = {
   },
   prepSnapshot() {
     if (typeof PrepCore === 'undefined' || !this.state.prep) return null;
-    return { ...PrepCore.snapshot(this.state.prep, PrepCore.peopleOf(this.state.allRecruits, this.state.prep.year)), prev: this.state.prepPrev || null, history: this.state.prepHistory || [] };
+    return { ...PrepCore.snapshot(this.state.prep, PrepCore.peopleOf(this.state.allRecruits, this.state.prep.year)), prev: this.state.prepPrev || null, history: this.state.prepHistory || [],
+      past: PrepCore.pastSeasons(this.state.prepPast, this.state.prepPrev, this.state.allRecruits) };
   },
 
   // An event's teams: { teamName: [recruit ids] }.

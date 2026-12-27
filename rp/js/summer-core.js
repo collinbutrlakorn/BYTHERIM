@@ -842,6 +842,11 @@
   // watched left hidden), standings, awards, and each player's lines and
   // honors. recruits: the save's recruits (their summer lines and honors,
   // see applyLines and settle); history: past summers' champions.
+  // A past season's line, cut to what a profile's season table shows.
+  const SHORT_KEYS = ['gp', 'mpg', 'ppg', 'rpg', 'apg', 'spg', 'bpg', 'topg', 'fg', 'fg3', 'ft'];
+  const shortLine = l => (l ? Object.fromEntries(SHORT_KEYS.filter(k => l[k] != null).map(k => [k, l[k]])) : null);
+  const shortSummer = o => ({ season: o.season, team: o.team, circuit: o.circuit, nation: o.nation, aau: shortLine(o.aau), fiba: shortLine(o.fiba) });
+
   function snapshot(P, { recruits, history, hidden } = {}) {
     if (!P) return null;
     const sm = view(P);
@@ -862,8 +867,13 @@
         if (r.summer.fiba) x.fiba = r.summer.fiba;
         if (r.summer.buzz) x.b = r.summer.buzz;
       }
-      const pv = r.summerPrev && r.summerPrev.season !== sm.season ? r.summerPrev : null;
-      if (pv) x.prev = { s: pv.season, t: pv.team, ci: pv.circuit, na: pv.nation, aau: pv.aau || undefined, fiba: pv.fiba || undefined };
+      // Every earlier summer he played: the latest in full, the rest short.
+      const before = new Map();
+      (r.summerPast || []).concat([r.summerPrev, r.summer]).forEach(o => { if (o && o.season !== sm.season && (o.aau || o.fiba)) before.set(o.season, o); });
+      const [pv, ...older] = [...before.values()].sort((a, b) => b.season - a.season);
+      const row = o => ({ s: o.season, t: o.team, ci: o.circuit, na: o.nation, aau: o.aau || undefined, fiba: o.fiba || undefined });
+      if (pv) x.prev = row(pv);
+      if (older.length) x.past = older.map(o => row(shortSummer(o)));
       if ((r.summerHonors || []).length) x.h = r.summerHonors.filter(h => !(h.season === sm.season && spoils(h.text))).map(h => `${h.season} ${h.text}`);
       if (x.h && !x.h.length) delete x.h;
       players.push(x);
@@ -910,7 +920,9 @@
       const r = byId.get(id);
       if (!r) return;
       if (r.summer && r.summer.season !== P.season && (r.summer.aau || r.summer.fiba)) {
-        const o = r.summer;
+        const o = r.summer, was = r.summerPrev;
+        // The summer it replaces stays on file, cut to the profile's columns.
+        if (was && was.season !== o.season) r.summerPast = (r.summerPast || []).filter(x => x.season !== was.season).concat([shortSummer(was)]);
         r.summerPrev = { season: o.season, team: o.team, circuit: o.circuit, nation: o.nation, aau: o.aau, fiba: o.fiba };
       }
       const prev = r.summer && r.summer.season === P.season ? r.summer : {};

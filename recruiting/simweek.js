@@ -175,6 +175,7 @@ const SimWeek = {
     if (typeof recruits === 'undefined' || !recruits.length) return;
     applyLiveRecruiting();
     applySummer();
+    defaultClassFilters();
     buildRankIndex();
     filterRecruits();
     renderSchoolRankings();

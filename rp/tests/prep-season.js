@@ -94,6 +94,15 @@ const FIX = path.join(__dirname, 'fixtures');
   S.year = year + 1; S.hsCalendar = null; S.week = 0;
   Sim.advanceHsCalendar();
   ok(S.prep.year === year + 1 && S.prep.g.length < 200 && S.prepHistory.length === 1 && S.prepHistory[0].nationals && Object.keys(S.prepPrev.l).length > 200, 'the next season opens with last year on the books');
+  // Every season stays on file, however many go by.
+  C.advance(S.prep, C.peopleOf(S.allRecruits, S.prep.year), 1);
+  S.year = year + 2; S.hsCalendar = null; Sim.advanceHsCalendar();
+  const kept = Sim.prepSnapshot().past;
+  ok(kept.map(x => x.year).join() === `${year},${year + 1}` && kept.every(x => x.p.length > 200 && x.p.some(row => row[3])), `every season's lines and honors are kept (${kept.map(x => x.p.length).join(', ')} players)`);
+  // A save from before this change still has its last season.
+  const old = C.pastSeasons(undefined, S.prepPrev, S.allRecruits);
+  ok(old.length === 1 && old[0].year === year + 1 && old[0].p.length > 200, 'and an older save keeps the one it had');
+  S.year = year + 1;
   const grads = S.allRecruits.filter(r => last.has(r.id));
   ok(grads.length > 100 && grads.every(r => Number(r.rsci) === last.get(r.id)), 'and each graduate carries his final rank to college');
   process.exit(process.exitCode || 0);

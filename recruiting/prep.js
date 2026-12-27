@@ -96,6 +96,50 @@ function prepData() {
 }
 const prepSeason = y => `${y}-${String((y + 1) % 100).padStart(2, '0')}`;
 
+// Every past season on file, by name and class, newest first: {year, line,
+// team, honors}. A universe published before they were all kept has the one.
+function prepPast(P) {
+  const list = (P.past || []).slice();
+  if (P.prev && P.prev.l && !list.some(x => x.year === P.prev.year)) {
+    list.push({ year: P.prev.year, p: Object.entries(P.prev.l).filter(([id]) => P.who && P.who[id]).map(([id, l]) => [P.who[id][0], P.who[id][1], l]) });
+  }
+  const by = new Map();
+  list.sort((a, b) => b.year - a.year).forEach(season => (season.p || []).forEach(([name, cls, l, honors]) => {
+    const key = `${portalKey(name)}|${cls}`;
+    const [team, gp, mpg, ppg, rpg, apg, spg, bpg, topg, fg, fg3, ft] = l || [];
+    if (!by.has(key)) by.set(key, []);
+    by.get(key).push({ year: season.year, team, line: l ? { gp, mpg, ppg, rpg, apg, spg, bpg, topg, fg, fg3, ft } : null, honors: honors || [] });
+  }));
+  return by;
+}
+
+// Honors from seasons kept only as the league's winners by name.
+function prepOldHonors(P) {
+  const kept = new Set((P.past || []).filter(x => (x.p || []).some(row => row[3])).map(x => x.year));
+  const by = new Map();
+  (P.history || []).filter(h => !kept.has(h.year)).forEach(h => {
+    const give = (name, text) => {
+      const k = portalKey(name || '');
+      if (!k) return;
+      if (!by.has(k)) by.set(k, []);
+      by.get(k).push({ year: h.year, text });
+    };
+    PrepCore.LEAGUES.forEach(l => {
+      const a = h.awards && h.awards[l.key];
+      if (!a) return;
+      give(a.poy, `${l.short} Player of the Year`);
+      give(a.dpoy, `${l.short} Defensive Player of the Year`);
+      (a.first || []).forEach(n => give(n, `All-${l.short} First Team`));
+      (a.second || []).forEach(n => give(n, `All-${l.short} Second Team`));
+      (a.def || []).forEach(n => give(n, `${l.short} All-Defensive Team`));
+      (a.honor || []).forEach(n => give(n, `${l.short} Academic Honor Roll`));
+    });
+    give(h.naismith, 'Naismith Player of the Year');
+    (h.aa || []).forEach(n => give(n, 'First Team All-American'));
+  });
+  return by;
+}
+
 function applyPrep() {
   PrepUI.cache = null;
   if (typeof recruits === 'undefined' || !recruits.length) return 0;
@@ -109,26 +153,33 @@ function applyPrep() {
   const D = prepData();
   if (!D) return 0;
   const { P } = D, hon = P.hon || {}, mcd = new Set(P.mcd || []);
+  const past = prepPast(P), old = prepOldHonors(P);
+  const now = new Map();
+  D.rec.forEach((r, id) => now.set(r, id));
   let n = 0;
-  D.rec.forEach((r, id) => {
+  recruits.forEach(r => {
+    const c = Number(r.classYear), id = now.get(r);
+    const seasons = (past.get(`${portalKey(r.name)}|${c}`) || []).filter(s => s.year !== P.year);
+    // Honors count by the year they were won.
+    seasons.forEach(s => s.honors.forEach(text => addHonor(r, text, s.year + 1)));
+    (old.get(portalKey(r.name)) || []).forEach(h => { if (c > h.year && c <= h.year + 4) addHonor(r, h.text, h.year + 1); });
+    if (id != null) (hon[id] || []).concat(mcd.has(id) ? ["McDonald's All-American"] : []).forEach(text => addHonor(r, text, P.year + 1));
+    const x = id != null ? D.lines.get(id) : null;
+    const rows = seasons.filter(s => s.line && s.line.gp).map(s => ({ label: prepSeason(s.year), team: s.team, line: summerTier(s.line, s.team) }));
+    const playing = x && x.a.gp;
+    if (!playing && !rows.length) return;
     r.stats = r.stats || {};
     r.statsHistory = r.statsHistory || {};
-    const x = D.lines.get(id), hist = [];
-    const was = P.prev && P.prev.l && P.prev.l[id];
-    if (was) {
-      const [team, gp, mpg, ppg, rpg, apg, spg, bpg, topg, fg, fg3, ft] = was;
-      hist.push({ label: prepSeason(P.prev.year), team, line: summerTier({ gp, mpg, ppg, rpg, apg, spg, bpg, topg, fg, fg3, ft }, team) });
-    }
-    if (x && x.a.gp) {
+    if (playing) {
       r.stats.hs = { ...summerTier(x.line, P.teams[x.i].n), sim: true, label: `${prepSeason(P.year)}${P.aw && P.aw.nat ? '' : ' (so far)'}` };
-      if (hist.length) r.statsHistory.hs = hist;
       n++;
-    } else if (hist.length) {
-      // Nothing yet this season: last season's is his line.
-      r.stats.hs = { ...hist[0].line, sim: true, label: hist[0].label };
+    } else {
+      // Nothing yet this season (or he's done with high school): his latest.
+      const first = rows.shift();
+      r.stats.hs = { ...first.line, sim: true, label: first.label };
+      n++;
     }
-    const add = (hon[id] || []).concat(mcd.has(id) ? ["McDonald's All-American"] : []);
-    if (add.length) r.accolades = [...new Set((r.accolades || []).concat(add))];
+    if (rows.length) r.statsHistory.hs = rows;
   });
   // Games with a box score on file, for the profile.
   Object.entries(P.b || {}).forEach(([i, box]) => {
@@ -301,7 +352,7 @@ function prepAwards(D, B) {
   const hist = (P.history || []).slice().reverse();
   return `<div class="summer-grid">
     ${B.card('National', 'Players of the Year', nat, true)}${B.card('National', 'All-Americans', aa, true)}
-    ${B.card(`Class of ${P.year + 1}`, "McDonald's All-Americans", mcd, true)}
+    ${B.card(String(P.year + 1), "McDonald's All-Americans", mcd, true)}
     ${PrepCore.LEAGUES.map((l, i, all) => B.card(l.name, 'League awards', prepAwardList(B, P.aw && P.aw.lg[l.key], l), i === all.length - 1 && all.length % 2 === 1)).join('')}
     ${hist.length ? B.card('Past seasons', 'Champions', `<ul class="summer-history">${hist.map(h => `<li><b>${prepSeason(h.year)}</b>${B.esc(h.nationals)} won Nationals · Naismith: ${B.esc(h.naismith)}</li>`).join('')}</ul>`, true) : ''}
   </div>`;
@@ -339,13 +390,35 @@ function openPrepTeam(i) {
   const D = prepData();
   if (!D) return;
   const { P } = D, B = prepBits(D), t = P.teams[i];
-  const roster = t.r.map(id => ({ id, x: D.lines.get(id) })).sort((a, b) => ((b.x && b.x.a.min) || 0) - ((a.x && a.x.a.min) || 0) || ((P.who[a.id] || [])[3] || 999) - ((P.who[b.id] || [])[3] || 999));
+  const ppg = x => (x.x ? parseFloat(x.x.line.ppg) || 0 : -1);
+  const roster = t.r.map(id => ({ id, x: D.lines.get(id) })).sort((a, b) => ppg(b) - ppg(a) || ((P.who[a.id] || [])[3] || 999) - ((P.who[b.id] || [])[3] || 999));
+  const head = ['Player', 'GP', 'MIN', 'PTS', 'REB', 'AST', 'STL', 'BLK', 'TO', 'FG%', '3P%', 'FT%']
+    .map((h, k) => `<th${k ? '' : ' style="text-align:left"'}${h === 'PTS' ? ' aria-sort="descending"' : ''}><button type="button" class="th-sort" onclick="sortPrepRoster(this.parentNode)">${h}</button></th>`).join('');
   const games = B.gamesOf(g => g[3] === i || g[4] === i).reverse();
   prepSheet(`${PrepCore.leagueOf(t.lg).name} · ${t.st}`, `${t.n} ${B.wl(i)}`, `
     <p class="summer-note">No. ${D.natl.get(i)} nationally</p>
-    <div class="table-container"><table class="summer-box"><thead><tr><th style="text-align:left">Player</th><th>GP</th><th>MIN</th><th>PTS</th><th>REB</th><th>AST</th><th>STL</th><th>BLK</th><th>TO</th><th>FG%</th><th>3P%</th><th>FT%</th></tr></thead><tbody>
+    <div class="table-container"><table class="summer-box prep-roster"><thead><tr>${head}</tr></thead><tbody>
     ${roster.map(({ id, x }) => `<tr><td style="text-align:left">${B.who(id, true)}</td>${x ? `<td>${x.line.gp}</td><td>${x.line.mpg}</td><td><b>${x.line.ppg}</b></td><td>${x.line.rpg}</td><td>${x.line.apg}</td><td>${x.line.spg}</td><td>${x.line.bpg}</td><td>${x.line.topg}</td><td>${x.line.fg}</td><td>${x.line.fg3}</td><td>${x.line.ft}</td>` : '<td>0</td>' + '<td>-</td>'.repeat(10)}</tr>`).join('')}</tbody></table></div>
     <h4 class="summer-subhead">Results</h4><ul class="summer-games">${games.map(B.game).join('') || '<li class="summer-note">No games yet.</li>'}</ul>`, t.n);
+}
+
+// Tap a column to sort the roster by it; again to flip it.
+function sortPrepRoster(th) {
+  const table = th.closest('table'), k = th.cellIndex, was = th.getAttribute('aria-sort');
+  const dir = was === 'descending' ? 'ascending' : was === 'ascending' ? 'descending' : k ? 'descending' : 'ascending';
+  const val = tr => {
+    const c = tr.cells[k];
+    if (!k) return (c.querySelector('a') || c).textContent.trim();
+    const v = parseFloat(c.textContent);
+    return isNaN(v) ? -1 : v;
+  };
+  const body = table.tBodies[0];
+  [...body.rows].sort((a, b) => {
+    const x = val(a), y = val(b), d = k ? x - y : String(x).localeCompare(String(y));
+    return dir === 'ascending' ? d : -d;
+  }).forEach(tr => body.appendChild(tr));
+  table.querySelectorAll('th').forEach(h => h.removeAttribute('aria-sort'));
+  th.setAttribute('aria-sort', dir);
 }
 
 function openPrepBox(i) {

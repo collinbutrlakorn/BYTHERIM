@@ -368,7 +368,7 @@ window.onload = () => {
           status: String(row.status || ''),
           committedSchool: row.committedSchool ? String(row.committedSchool) : null,
           commitLogo: formatImagePath(row.commitLogo),
-          accolades: parseArray(row.accolades),
+          accolades: parseArray(row.accolades).filter(a => !/^(n\/a|none|-)$/i.test(a)),
           finalList: finalListOf(row),
           // What the sheet itself lists (a made-up player's lists don't count).
           _offers: /^true$/i.test(String(row.generated || '')) ? [] : parseArray(row.offers),
@@ -480,7 +480,7 @@ function applyRoute() {
       if (school) openSchoolModal(school.name, year || document.getElementById('schoolRankingsYearFilter')?.value || 'ALL', true);
     } else if (kind === 'event') {
       const acc = Object.keys(ACCOLADE_MAP).concat([...new Set(recruits.flatMap(r => r.accolades || []))]).find(a => slugify(a) === rest);
-      if (acc) { activeAccolade = acc; renderAccoladeDetail(acc, activeRecruit ? activeRecruit.classYear : undefined); switchTab('accoladeDetail', true); }
+      if (acc) { activeAccolade = acc; renderAccoladeDetail(acc, rosterUI.acc === acc ? rosterUI.year : undefined); switchTab('accoladeDetail', true); }
     } else {
       const tab = Object.keys(TAB_ROUTES).find(k => TAB_ROUTES[k] === kind) || 'rankings';
       switchTab(tab, true);
@@ -705,6 +705,37 @@ function goBack() {
   }
 }
 
+// The senior class of the season the save is in: 2035-36 is the class of 2036.
+function seniorClass() {
+  const portal = typeof Portal !== 'undefined';
+  const live = portal && typeof liveSnap === 'function' ? liveSnap() : null;
+  if (live && live.season) return live.season + 1;
+  const prep = portal && typeof prepSnap === 'function' ? prepSnap() : null;
+  if (prep && prep.year) return prep.year + 1;
+  const u = portal && Portal.universe && Portal.universe.season;
+  return u && u.year ? u.year + 1 : 2028;
+}
+// Every class menu starts on the seniors. A class picked by hand stays
+// picked until the save moves to a new season.
+const CLASS_FILTERS = ['classFilter', 'schoolRankingsYearFilter', 'statsClassFilter'];
+let shownSenior = null;
+document.addEventListener('change', e => { if (e.target && CLASS_FILTERS.includes(e.target.id)) e.target.dataset.picked = '1'; }, true);
+function defaultClassFilters() {
+  const year = String(seniorClass());
+  const moved = shownSenior !== null && shownSenior !== year;
+  shownSenior = year;
+  const render = { classFilter: filterRecruits, schoolRankingsYearFilter: renderSchoolRankings, statsClassFilter: renderStatsDashboard };
+  CLASS_FILTERS.forEach(id => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    if (moved) delete el.dataset.picked;
+    if (el.dataset.picked || el.value === year) return;
+    if (![...el.options].some(o => o.value === year)) el.add(new Option(`Class of ${year}`, year));
+    el.value = year;
+    if (recruits.length) render[id]();
+  });
+}
+
 function filterAndGoToRankings(classYr, pos = 'ALL', state = 'ALL') {
   const cFilter = document.getElementById('classFilter');
   const pFilter = document.getElementById('posFilter');
@@ -712,7 +743,7 @@ function filterAndGoToRankings(classYr, pos = 'ALL', state = 'ALL') {
   const sInput = document.getElementById('searchInput');
   const starFilter = document.getElementById('starFilter');
 
-  if (cFilter) cFilter.value = classYr || '2028';
+  if (cFilter) { cFilter.value = classYr || String(seniorClass()); cFilter.dataset.picked = '1'; }
   if (pFilter) pFilter.value = pos || 'ALL';
   if (sFilter) sFilter.value = state || 'ALL';
   if (sInput) sInput.value = '';
@@ -951,7 +982,7 @@ function getSchoolRankingsData(yearFilter = 'ALL') {
 }
 
 function renderSchoolRankings() {
-  const yearFilter = document.getElementById('schoolRankingsYearFilter')?.value || '2028';
+  const yearFilter = document.getElementById('schoolRankingsYearFilter')?.value || String(seniorClass());
   const searchTxt = (document.getElementById('schoolSearchInput')?.value || '').toLowerCase();
   let schoolList = getSchoolRankingsData(yearFilter);
   
@@ -1119,7 +1150,8 @@ function openAccoladeRoster(accoladeName, selectedYear) {
   rosterUI.from = currentActiveTab === 'profile' && activeRecruit ? activeRecruit : null;
   rosterUI.season = null;
   activeAccolade = accoladeName;
-  renderAccoladeDetail(accoladeName, selectedYear || (rosterUI.from ? rosterUI.from.classYear : undefined));
+  // From a profile: the latest year that player won it.
+  renderAccoladeDetail(accoladeName, selectedYear || (rosterUI.from ? yearsOf(rosterUI.from, accoladeName)[0] : undefined));
   switchTab('accoladeDetail');
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
@@ -1129,6 +1161,25 @@ const natRank = p => {
   return ri.national != null ? ri.national : 1000 + (ri.intlRank || 999);
 };
 const rosterOrder = (a, b) => String(a.classYear).localeCompare(String(b.classYear)) || natRank(a) - natRank(b) || b.rating - a.rating;
+
+// The all-star games: a player plays in one once, his senior year.
+const ALL_STAR_GAMES = ["McDonald's All-American", 'Jordan Brand Classic', 'Nike Hoop Summit'];
+// Adds an honor and the year it was won. A year counts once, so two
+// different summers or seasons read "2x" on his profile.
+function addHonor(r, text, year) {
+  r.accolades = r.accolades || [];
+  if (!r.accolades.includes(text)) r.accolades.push(text);
+  if (!year) return;
+  r.honorYears = r.honorYears || {};
+  (r.honorYears[text] = r.honorYears[text] || new Set()).add(year);
+}
+// The years he won it, latest first. None for an honor the sheet alone
+// gives (it doesn't say when).
+function yearsOf(r, text) {
+  if (ALL_STAR_GAMES.includes(text)) return [Number(r.classYear)];
+  const got = r.honorYears && r.honorYears[text];
+  return got ? [...got].sort((a, b) => b - a) : [];
+}
 
 // Rankings rows for a list of players, as one board or split by position.
 function rosterBoard(players, showClass) {
@@ -1155,10 +1206,15 @@ function renderAccoladeDetail(accoladeName, selectedYear) {
   const league = leagueAwardOf(accoladeName, rosterUI.from);
   if (league) { renderLeagueAwards(container, league, accoladeName); return; }
   const everyone = recruits.filter(r => r.accolades && r.accolades.includes(accoladeName));
-  const years = [...new Set(everyone.map(r => r.classYear))].sort();
-  const year = selectedYear && (selectedYear === 'ALL' || years.includes(selectedYear)) ? selectedYear : years[0] || 'ALL';
+  // One selection for each year a player won it (0: the year isn't known).
+  const won = everyone.flatMap(p => { const ys = yearsOf(p, accoladeName); return (ys.length ? ys : [0]).map(y => ({ p, y })); });
+  const years = [...new Set(won.map(w => w.y))].filter(Boolean).sort((a, b) => b - a);
+  // The year asked for; else this season's, or the latest before it.
+  const want = String(selectedYear || ''), current = seniorClass();
+  const year = want === 'ALL' || years.includes(Number(want)) ? want : years.length ? String(years.find(y => y <= current) || years[years.length - 1]) : 'ALL';
   rosterUI.year = year;
-  const picked = everyone.filter(r => year === 'ALL' || r.classYear === year).sort(rosterOrder);
+  rosterUI.acc = accoladeName;
+  const picked = won.filter(w => year === 'ALL' || String(w.y) === year);
   const teams = ALLSTAR_TEAMS[accoladeName];
   const view = teams ? rosterUI.view : 'all';
   const logoPath = ACCOLADE_MAP[accoladeName] ? ASSET_BASE_PATH + ACCOLADE_MAP[accoladeName] : '';
@@ -1169,35 +1225,45 @@ function renderAccoladeDetail(accoladeName, selectedYear) {
     <div class="school-detail-header">
       <div class="school-detail-brand">
         ${logoPath ? `<img alt="" src="${logoPath}" class="school-detail-logo" style="width: 64px; height: 64px;" onerror="this.style.display='none';">` : ''}
-        <div><h1 style="font-size: 1.8rem; text-transform: uppercase;">${accoladeName}</h1><div style="color: var(--text-muted); font-size: 0.85rem; margin-top: 4px;">${teams ? 'All-star roster selections' : 'Selections'}</div></div>
+        <div><h1 style="font-size: 1.8rem; text-transform: uppercase;">${accoladeName}</h1><div style="color: var(--text-muted); font-size: 0.85rem; margin-top: 4px;">${teams ? 'All-star roster selections' : 'Selections'}${year === 'ALL' ? '' : ` · ${year}`}</div></div>
       </div>
       <div class="school-detail-stats"><div class="school-stat-card"><div class="school-stat-val">${picked.length}</div><div class="school-stat-lbl">Selections</div></div></div>
     </div>
     <div class="roster-controls">
       ${teams ? seg('view', [['all', 'All players'], ['teams', `${teams[0]} vs ${teams[1]}`]]) : ''}
       ${seg('group', [['rank', 'By rank'], ['pos', 'Guards & forwards']])}
-      <select id="accoladeClassFilter" class="select-input" aria-label="Class" onchange="renderAccoladeDetail('${name}', this.value)">
-        <option value="ALL" ${year === 'ALL' ? 'selected' : ''}>All classes</option>
-        ${years.map(y => `<option value="${y}" ${year === y ? 'selected' : ''}>Class of ${y}</option>`).join('')}
-      </select>
+      ${years.length ? `<select id="accoladeYearFilter" class="select-input" aria-label="Year" onchange="renderAccoladeDetail('${name}', this.value)">
+        <option value="ALL" ${year === 'ALL' ? 'selected' : ''}>All years</option>
+        ${years.map(y => `<option value="${y}" ${year === String(y) ? 'selected' : ''}>${y}</option>`).join('')}
+      </select>` : ''}
     </div>
     <div id="rosterBody" class="${accoladeName === "McDonald's All-American" ? 'roster-mcd' : ''}"></div>`;
 
   const body = container.querySelector('#rosterBody');
   if (!picked.length) { body.innerHTML = `<p class="portal-empty">No players selected for ${accoladeName}.</p>`; return; }
-  if (view === 'teams') {
-    const hash = str => [...str].reduce((n, c) => (Math.imul(31, n) + c.charCodeAt(0)) | 0, 0);
-    [...new Set(picked.map(p => p.classYear))].forEach(cls => {
-      const mine = picked.filter(p => p.classYear === cls).sort((a, b) => hash(a.id) - hash(b.id));
+  const shown = year === 'ALL' ? years.concat(won.some(w => !w.y) ? [0] : []) : [Number(year)];
+  const head = text => {
+    const h = document.createElement('h3');
+    h.className = 'roster-team';
+    h.textContent = text;
+    body.appendChild(h);
+  };
+  const hash = str => [...str].reduce((n, c) => (Math.imul(31, n) + c.charCodeAt(0)) | 0, 0);
+  shown.forEach(y => {
+    const mine = picked.filter(w => w.y === y).map(w => w.p).sort(rosterOrder);
+    const of = year === 'ALL' && shown.length > 1 ? String(y || 'Year not listed') : '';
+    if (view === 'teams') {
+      const split = mine.slice().sort((a, b) => hash(a.id) - hash(b.id));
       teams.forEach((team, t) => {
-        const head = document.createElement('h3');
-        head.className = 'roster-team';
-        head.textContent = year === 'ALL' ? `${team} · Class of ${cls}` : team;
-        body.appendChild(head);
-        body.appendChild(rosterBoard(mine.filter((_, i) => i % 2 === t).sort(rosterOrder), false));
+        head(of ? `${team} · ${of}` : team);
+        body.appendChild(rosterBoard(split.filter((_, i) => i % 2 === t).sort(rosterOrder), false));
       });
-    });
-  } else body.appendChild(rosterBoard(picked, year === 'ALL'));
+    } else {
+      if (of) head(of);
+      // Several classes can win it in one year, so each row says which.
+      body.appendChild(rosterBoard(mine, !teams));
+    }
+  });
 }
 function setRoster(key, value, name) {
   rosterUI[key] = value;
@@ -1305,8 +1371,11 @@ function renderLeagueAwards(container, league, accolade) {
   const seasons = awardSeasons(league);
   const from = rosterUI.from;
   const named = a => from && [a.poy, a.dpoy, a.mvp].concat(a.first || [], a.second || [], a.def || [], a.honor || []).includes(from.name);
-  // The season he was honored in, else the latest.
-  const a = seasons.find(x => x.season === rosterUI.season) || seasons.find(named) || seasons[0];
+  // The season he last won the honor clicked, else any he was honored in,
+  // else the latest.
+  const key = Object.keys(league.names).find(k => league.names[k] && sameText(league.names[k], accolade));
+  const holds = a => from && key && [].concat(a[key] || []).includes(from.name);
+  const a = seasons.find(x => x.season === rosterUI.season) || seasons.find(holds) || seasons.find(named) || seasons[0];
   const mine = n => (from && from.name === n ? ' is-from' : '');
   const open = p => (p.r ? `onclick="openRecruitProfile(recruits.find(q => q.id === '${escAttr(p.r.id)}'))"` : '');
   const face = p => `<img src="${p.r && p.r.pfp && p.r.pfp.trim() ? p.r.pfp : EMPTY_PFP}" alt="" loading="lazy" onerror="this.src='${EMPTY_PFP}';">`;
@@ -1347,7 +1416,9 @@ function renderLeagueAwards(container, league, accolade) {
     + (a.mvp && accolade && sameText(accolade, league.names.mvp) ? feature(league.names.mvp, a.mvp, AWARD_COLS.poy) : '');
   const teams = list('First Team', a.first, AWARD_COLS.team) + list('Second Team', a.second, AWARD_COLS.team)
     + list('All-Defensive Team', a.def, AWARD_COLS.def) + list('Academic Honor Roll', a.honor, AWARD_COLS.honor);
-  const tabs = seasons.length > 1 ? `<div class="roster-controls"><div class="roster-seg">${seasons.map(x => `<button type="button" class="${x === a ? 'active' : ''}" onclick="setAwardSeason(${x.season}, '${jsName(accolade)}')">${x.label}</button>`).join('')}</div></div>` : '';
+  // A few seasons are tabs; a long save gets a menu.
+  const tabs = seasons.length > 4 ? `<div class="roster-controls"><select class="select-input award-season" aria-label="Season" onchange="setAwardSeason(Number(this.value), '${jsName(accolade)}')">${seasons.map(x => `<option value="${x.season}" ${x === a ? 'selected' : ''}>${x.label}</option>`).join('')}</select></div>`
+    : seasons.length > 1 ? `<div class="roster-controls"><div class="roster-seg">${seasons.map(x => `<button type="button" class="${x === a ? 'active' : ''}" onclick="setAwardSeason(${x.season}, '${jsName(accolade)}')">${x.label}</button>`).join('')}</div></div>` : '';
   // (Independent high schools have no league, so no logo.)
   const logo = typeof Circuits !== 'undefined' && !(league.kind === 'hs' && league.key === 'IND') ? Circuits.src(league.key) : '';
   container.innerHTML = `<div class="awards-page">
@@ -1373,7 +1444,7 @@ function sortStats(key) { if (statsSortKey === key) statsSortDir = statsSortDir 
 function renderStatsDashboard() {
   const tbody = document.getElementById('statsTableBody'); 
   const thead = document.getElementById('statsTableHeader'); 
-  const cls = document.getElementById('statsClassFilter')?.value || '2028';
+  const cls = document.getElementById('statsClassFilter')?.value || String(seniorClass());
   const searchTxt = (document.getElementById('statsSearchInput')?.value || '').toLowerCase();
 
   let filtered = recruits.filter(r => { 
@@ -1450,7 +1521,8 @@ function renderProfile(p) {
   const offersHTML = p.offers ? p.offers.map(o => `<div class="offer-pill">${schoolImg(o, 'offer-logo')}<span>${o}</span></div>`).join('') : '';
   const accoladesHTML = p.accolades && p.accolades.length > 0 ? p.accolades.map(acc => {
     const logo = ACCOLADE_MAP[acc] ? ASSET_BASE_PATH + ACCOLADE_MAP[acc] : '';
-    return `<div class="accolade-pill" onclick="openAccoladeRoster('${jsName(acc)}')">${logo ? `<img alt="" src="${logo}" class="accolade-logo">` : ''}<span>${acc}</span></div>`;
+    const times = yearsOf(p, acc).length;
+    return `<div class="accolade-pill" onclick="openAccoladeRoster('${jsName(acc)}')"${times > 1 ? ` title="${yearsOf(p, acc).slice().reverse().join(', ')}"` : ''}>${logo ? `<img alt="" src="${logo}" class="accolade-logo">` : ''}<span>${acc}${times > 1 ? ` <b class="accolade-times">${times}x</b>` : ''}</span></div>`;
   }).join('') : '<div style="color: var(--text-muted); font-size: 0.8rem;">No major accolades yet.</div>';
 
   const statsLevels = [ { key: 'hs', label: 'High School' }, { key: 'aau', label: 'AAU / Circuit' }, { key: 'fiba', label: 'FIBA / National' }, { key: 'intl', label: 'Intl / Pro' } ];

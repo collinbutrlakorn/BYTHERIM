@@ -434,7 +434,9 @@
     });
   }
 
-  const api = { LEAGUES, leagueOf, leagueInfo, OPPONENTS, clubStrength, prospectExp, buildTeam, startRecord, playTo, ledgerOf, lineOf, statsOf, gameLogOf, rngFor };
+  // An older season's line, cut to what a profile's season table shows.
+  const shortLine = l => Object.fromEntries(['gp', 'mpg', 'ppg', 'rpg', 'apg', 'spg', 'bpg', 'topg', 'fg', 'fg3', 'ft'].filter(k => l && l[k] != null).map(k => [k, l[k]]));
+  const api = { LEAGUES, leagueOf, leagueInfo, OPPONENTS, clubStrength, prospectExp, buildTeam, startRecord, playTo, ledgerOf, lineOf, statsOf, gameLogOf, rngFor, shortLine };
   root.ClubSeason = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

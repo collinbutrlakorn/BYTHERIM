@@ -626,8 +626,25 @@
         if (x) st[nm(id)] = [P.teams[at.get(id)].n, x.line.ppg, x.line.rpg, x.line.apg, x.line.spg, x.line.bpg, x.line.fg];
       });
     });
+    // Every recruit's season, kept for good: [name, class, line, honors].
+    // By name, so a profile still has it once he's left high school.
+    const hon = P.hon || {}, past = [];
+    new Set(Object.keys(l).concat(Object.keys(hon))).forEach(id => {
+      const p = L.byId.get(id);
+      if (p) past.push(hon[id] ? [p.name, p.cls, l[id] || null, hon[id]] : [p.name, p.cls, l[id]]);
+    });
     return { hist: { year: P.year, awards, st, nationals: champ('CN'), leagues: LEAGUES.filter(x => x.field).map(x => [x.short, champ(`${x.key}-T`)]),
-      palms: champ('COP'), naismith: nm(N.naismith), aa: ((N.aa || [])[0] || []).map(nm) }, prev: { year: P.year, l } };
+      palms: champ('COP'), naismith: nm(N.naismith), aa: ((N.aa || [])[0] || []).map(nm) }, prev: { year: P.year, l }, past: { year: P.year, p: past } };
+  }
+  // All the past seasons on file. A save from before they were all kept
+  // still has the last one, by id (prev): it joins them by name.
+  function pastSeasons(past, prev, recruits) {
+    const list = past || [];
+    if (!prev || !prev.l || list.some(x => x.year === prev.year)) return list;
+    const byId = new Map((recruits || []).map(r => [r.id, r]));
+    const p = [];
+    Object.entries(prev.l).forEach(([id, l]) => { const r = byId.get(id); if (r) p.push([r.name, Number(r.recClassYear), l]); });
+    return list.concat([{ year: prev.year, p }]).sort((a, b) => a.year - b.year);
   }
   const depthName = (P, id) => (isDepth(id) ? depthPlayer(P, id).name : '');
   // Everything due by this point of the NCAA season.
@@ -812,7 +829,7 @@
   const nameOf = (P, id) => (isDepth(id) ? depthPlayer(P, id).name : (P.who && P.who[id] || [''])[0]);
   const posOf = (P, id) => (isDepth(id) ? depthPlayer(P, id).pos : (P.who && P.who[id] || [])[2] || '');
 
-  const api = { VERSION, CAP, path, schoolIn, offersAt, LEAGUES, EVENTS, NATIONALS, DIVISIONS, ROUND, plan, playStep, playTo, advance, peopleOf, recap, live, lines, seasons, standings, records, ratings, buzz, selectMcd, mcdEligible,
+  const api = { VERSION, CAP, path, schoolIn, offersAt, LEAGUES, EVENTS, NATIONALS, DIVISIONS, ROUND, plan, playStep, playTo, advance, peopleOf, recap, pastSeasons, live, lines, seasons, standings, records, ratings, buzz, selectMcd, mcdEligible,
     snapshot, nameOf, posOf, isDepth, eventName, leagueOf, gpaOf, outlook, won, lost, ORDER };
   root.PrepCore = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

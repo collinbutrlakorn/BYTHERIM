@@ -1601,3 +1601,11 @@ a.query-btn { text-decoration: none; display: inline-flex; align-items: center; 
   .award-teams:has(> :nth-child(3):last-child) > :last-child { grid-column: auto; }
 }
 @media (min-width: 601px) { .prep-poy .award-stats { border-top: 0; padding-top: 0; } }
+
+/* An honor won more than once, and a roster's sortable columns. */
+.accolade-times { color: var(--accent); font-weight: 800; }
+select.award-season { max-width: 100%; }
+.prep-roster th .th-sort { background: none; border: 0; padding: 0; margin: 0; color: inherit; font: inherit; letter-spacing: inherit; text-transform: inherit; cursor: pointer; white-space: nowrap; }
+.prep-roster th[aria-sort] { color: var(--text-main); }
+.prep-roster th[aria-sort="descending"] .th-sort::after { content: ' \25BE'; }
+.prep-roster th[aria-sort="ascending"] .th-sort::after { content: ' \25B4'; }
