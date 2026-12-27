@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-26T15:52:38.221Z",
+ "updated": "2026-12-27T01:00:32.211Z",
  "source": "barttorvik.com, sports-reference.com, basketball-reference.com",
  "seasons": {
   "2022-23": {
@@ -7981,7 +7981,7 @@
      "USG%": "27.1%",
      "BPM": "2.6",
      "OBPM": "-1.1",
-     "DBPM": "3.8"
+     "DBPM": "3.7"
     }
    },
    "patrick-ngongba-ii": {
@@ -11949,22 +11949,22 @@
      "label": "2026-27",
      "team": "South East Melbourne Phoenix (NBL)",
      "stats": {
-      "G": "19",
-      "MP": "24.8",
-      "PTS": "11.6",
-      "REB": "4.9",
-      "AST": "2.5",
+      "G": "20",
+      "MP": "24.5",
+      "PTS": "11.4",
+      "REB": "4.8",
+      "AST": "2.4",
       "STL": "0.9",
       "BLK": "0.3",
       "TOV": "1.4",
       "PF": "2.7",
-      "TS%": "55.4%",
-      "eFG%": "53.4%",
-      "2P%": "56.0%",
-      "3P%": "33.3%",
+      "TS%": "55.2%",
+      "eFG%": "53.2%",
+      "2P%": "57.1%",
+      "3P%": "32.1%",
       "FT%": "63.8%",
       "3Pr": "0.44",
-      "FTr": "0.26"
+      "FTr": "0.25"
      }
     }
    ]
@@ -14409,6 +14409,6 @@
    ]
   }
  },
- "torvikUpdated": "2026-12-26T15:52:38.221Z",
+ "torvikUpdated": "2026-12-27T01:00:32.211Z",
  "torvikVia": "sheet relay"
 }
