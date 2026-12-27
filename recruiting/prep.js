@@ -272,17 +272,37 @@ function prepNationals(D, B) {
 function prepAwards(D, B) {
   const { P } = D, N = P.aw && P.aw.nat;
   const T = [['naismith', 'Naismith'], ['wootten', 'Morgan Wootten'], ['maxpreps', 'MaxPreps'], ['gatorade', 'Gatorade']];
-  const nat = N ? `<dl class="summer-awards">${T.map(([k, n]) => (N[k] ? `<dt>${n}</dt><dd>${B.who(N[k], true)}<br><small>${B.at(N[k])} · ${B.line(N[k])}</small></dd>` : '')).join('')}</dl>`
-    : '<p class="summer-note">Named after Chipotle Nationals.</p>';
-  const aa = N ? N.aa.map((ids, i) => `<h4 class="summer-subhead">${['First', 'Second', 'Third'][i]} team</h4><ul class="prep-list">${ids.map(id => `<li>${B.who(id, true)}<small>${B.line(id)}</small></li>`).join('')}</ul>`).join('')
+  // One card for each winner, with the awards he took.
+  const winners = [];
+  if (N) T.forEach(([k, n]) => {
+    if (!N[k]) return;
+    let w = winners.find(x => x.id === N[k]);
+    if (!w) winners.push(w = { id: N[k], won: [] });
+    w.won.push(n);
+  });
+  winners.sort((a, b) => b.won.length - a.won.length);
+  const poy = w => {
+    const r = D.rec.get(w.id), x = D.lines.get(w.id);
+    const stats = [['ppg', 'PPG'], ['rpg', 'RPG'], ['apg', 'APG'], ['fg', 'FG%']].map(([k, l]) => {
+      const v = x ? parseFloat(x.line[k]) : NaN;
+      return `<div><b>${isNaN(v) ? '–' : v.toFixed(1)}</b><small>${l}</small></div>`;
+    }).join('');
+    return `<article class="prep-poy">
+      <img src="${r && r.pfp && r.pfp.trim() ? r.pfp : EMPTY_PFP}" alt="" loading="lazy" onerror="this.src='${EMPTY_PFP}';">
+      <div class="prep-poy-who">${B.who(w.id)}<small>${B.at(w.id)}</small><small>${(P.who[w.id] || [])[2] || ''} · Class of ${(P.who[w.id] || [])[1] || ''}${(P.who[w.id] || [])[3] ? ` · No. ${P.who[w.id][3]}` : ''}</small>
+        <div class="prep-poy-tags">${w.won.map(n => `<span>${n}</span>`).join('')}</div></div>
+      <div class="award-stats">${stats}</div></article>`;
+  };
+  const nat = winners.length ? `<div class="prep-poys">${winners.map(poy).join('')}</div>` : '<p class="summer-note">Named after Chipotle Nationals.</p>';
+  const aa = N ? `<div class="prep-aa">${N.aa.map((ids, i) => `<div><h4 class="summer-subhead">${['First', 'Second', 'Third'][i]} team</h4><ul class="prep-list">${ids.map(id => `<li>${B.who(id, true)}<small>${B.line(id)}</small></li>`).join('')}</ul></div>`).join('')}</div>`
     : '<p class="summer-note">Named after Chipotle Nationals.</p>';
   const mcd = P.mcd && P.mcd.length ? `<ul class="prep-list prep-two">${P.mcd.map(id => `<li>${B.who(id, true)}<small>${B.at(id)}</small></li>`).join('')}</ul>`
     : '<p class="summer-note">Twenty-four seniors, named in January. A player needs half his senior season, and two to a school is the rule. The season decides it.</p>';
   const hist = (P.history || []).slice().reverse();
   return `<div class="summer-grid">
-    ${B.card('National', 'Players of the Year', nat)}${B.card('National', 'All-Americans', aa)}
+    ${B.card('National', 'Players of the Year', nat, true)}${B.card('National', 'All-Americans', aa, true)}
     ${B.card(`Class of ${P.year + 1}`, "McDonald's All-Americans", mcd, true)}
-    ${PrepCore.LEAGUES.map(l => B.card(l.name, 'League awards', prepAwardList(B, P.aw && P.aw.lg[l.key], l))).join('')}
+    ${PrepCore.LEAGUES.map((l, i, all) => B.card(l.name, 'League awards', prepAwardList(B, P.aw && P.aw.lg[l.key], l), i === all.length - 1 && all.length % 2 === 1)).join('')}
     ${hist.length ? B.card('Past seasons', 'Champions', `<ul class="summer-history">${hist.map(h => `<li><b>${prepSeason(h.year)}</b>${B.esc(h.nationals)} won Nationals · Naismith: ${B.esc(h.naismith)}</li>`).join('')}</ul>`, true) : ''}
   </div>`;
 }

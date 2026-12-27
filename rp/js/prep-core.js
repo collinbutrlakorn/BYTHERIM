@@ -617,11 +617,16 @@
     });
     const N = (P.aw && P.aw.nat) || {};
     // Each league's awards by name, for its awards page in later seasons.
-    const awards = {};
+    const awards = {}, st = {}, all = lines(P, id => (L.byId.get(id) || {}).pos);
     Object.entries((P.aw && P.aw.lg) || {}).forEach(([k, a]) => {
       awards[k] = { poy: nm(a.poy), dpoy: nm(a.dpoy), first: (a.first || []).map(nm), second: (a.second || []).map(nm), def: (a.def || []).map(nm), honor: (a.honor || []).map(nm) };
+      // The winners' lines: [team, ppg, rpg, apg, spg, bpg, fg].
+      [a.poy, a.dpoy].concat(a.first || [], a.second || [], a.def || [], a.honor || []).forEach(id => {
+        const x = all.get(id);
+        if (x) st[nm(id)] = [P.teams[at.get(id)].n, x.line.ppg, x.line.rpg, x.line.apg, x.line.spg, x.line.bpg, x.line.fg];
+      });
     });
-    return { hist: { year: P.year, awards, nationals: champ('CN'), leagues: LEAGUES.filter(x => x.field).map(x => [x.short, champ(`${x.key}-T`)]),
+    return { hist: { year: P.year, awards, st, nationals: champ('CN'), leagues: LEAGUES.filter(x => x.field).map(x => [x.short, champ(`${x.key}-T`)]),
       palms: champ('COP'), naismith: nm(N.naismith), aa: ((N.aa || [])[0] || []).map(nm) }, prev: { year: P.year, l } };
   }
   const depthName = (P, id) => (isDepth(id) ? depthPlayer(P, id).name : '');

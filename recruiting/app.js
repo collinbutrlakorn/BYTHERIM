@@ -1152,7 +1152,7 @@ function rosterBoard(players, showClass) {
 
 function renderAccoladeDetail(accoladeName, selectedYear) {
   const container = document.getElementById('accoladeDetailContainer');
-  const league = leagueAwardOf(accoladeName);
+  const league = leagueAwardOf(accoladeName, rosterUI.from);
   if (league) { renderLeagueAwards(container, league, accoladeName); return; }
   const everyone = recruits.filter(r => r.accolades && r.accolades.includes(accoladeName));
   const years = [...new Set(everyone.map(r => r.classYear))].sort();
@@ -1205,32 +1205,53 @@ function setRoster(key, value, name) {
 }
 
 // ---------- league awards ----------
-const AAU_LEAGUES = [['EYBL', 'Nike EYBL', 'Peach Jam'], ['3SSB', 'Adidas 3SSB', '3SSB Championship'], ['UAA', 'Under Armour Association', 'UAA Finals']];
+// [key, name, final event, what its all-league teams are called]
+const AAU_LEAGUES = [['EYBL', 'Nike EYBL', 'Peach Jam', 'EYBL'], ['3SSB', 'Adidas 3SSB', '3SSB Championship', '3SSB'], ['UAA', 'Under Armour Association', 'UAA Finals', 'UAA'],
+  ['PUMA', 'Puma PRO16', 'PRO16 Finals', 'PRO16'], ['IND', 'Independent circuit', 'Independent Finals', 'Independent circuit']];
 function awardLeagues() {
   const hs = typeof PrepCore === 'undefined' ? [] : PrepCore.LEAGUES.map(l => ({ kind: 'hs', key: l.key, short: l.short, title: l.short, names: {
     poy: `${l.short} Player of the Year`, dpoy: `${l.short} Defensive Player of the Year`, first: `All-${l.short} First Team`, second: `All-${l.short} Second Team`,
     def: `${l.short} All-Defensive Team`, honor: `${l.short} Academic Honor Roll`, mvp: l.event ? `${l.event} MVP` : '' } }));
-  const aau = AAU_LEAGUES.map(([key, name, event]) => ({ kind: 'aau', key, short: key, title: name, names: {
-    poy: `${name} MVP`, dpoy: `${name} Defensive Player of the Year`, first: `All-${key} First Team`, second: `All-${key} Second Team`,
-    scoring: `${key} scoring leader`, mvp: `${event} MVP`, champ: `${event} champion` } }));
+  const aau = AAU_LEAGUES.map(([key, name, event, tag]) => ({ kind: 'aau', key, short: tag, title: name, names: {
+    poy: `${name} MVP`, dpoy: `${name} Defensive Player of the Year`, first: `All-${tag} First Team`, second: `All-${tag} Second Team`,
+    def: `${tag} All-Defensive Team`, scoring: `${key === 'IND' ? 'Independent' : tag} scoring leader`, mvp: `${event} MVP`, champ: `${event} champion`,
+    // Summers already played named these like the high schools' teams.
+    ...(key === 'IND' ? { oldFirst: 'All-Independent First Team', oldSecond: 'All-Independent Second Team' } : {}) } }));
   return hs.concat(aau);
 }
 const sameText = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
-function leagueAwardOf(accolade) {
-  return awardLeagues().find(l => Object.values(l.names).some(n => n && sameText(n, accolade))) || null;
+// Which league gives an honor, for the honors its awards page shows (titles
+// and scoring crowns keep their own roster pages). Where two leagues share
+// a name, the one that honored this player.
+function leagueAwardOf(accolade, player) {
+  const hits = awardLeagues().filter(l => Object.entries(l.names).some(([k, n]) => n && k !== 'champ' && k !== 'scoring' && sameText(n, accolade)));
+  if (hits.length < 2 || !player) return hits[0] || null;
+  return hits.find(l => awardSeasons(l).some(a => [a.poy, a.dpoy, a.mvp].concat(a.first || [], a.second || [], a.def || []).includes(player.name))) || hits[0];
 }
+// A stat line kept with a past season: [team, ppg, rpg, apg, spg, bpg, fg].
+const awardKept = st => Object.fromEntries(Object.entries(st || {}).map(([n, k]) => [n, { team: k[0], s: { ppg: k[1], rpg: k[2], apg: k[3], spg: k[4], bpg: k[5], fg: k[6] } }]));
 
 // Every season of a league's awards on hand, newest first, by name.
+// info: what's known about a winner that season, where the season kept it.
 function awardSeasons(league) {
   const out = [];
   const add = (season, label, a) => { if (a && (a.poy || (a.first || []).length)) out.push({ season, label, ...a }); };
   if (league.kind === 'hs' && typeof prepData === 'function') {
     const D = prepData();
     if (D) {
-      const nm = id => (id ? PrepCore.nameOf(D.P, id) : '');
+      const info = {};
+      const nm = id => {
+        if (!id) return '';
+        const name = PrepCore.nameOf(D.P, id), x = D.lines.get(id), w = D.P.who[id] || [];
+        info[name] = { team: x && x.i != null ? D.P.teams[x.i].n : '', cls: w[1], pos: w[2], s: x ? x.line : null };
+        return name;
+      };
       const now = D.P.aw && D.P.aw.lg && D.P.aw.lg[league.key];
-      if (now) add(D.P.year, prepSeason(D.P.year), { poy: nm(now.poy), dpoy: nm(now.dpoy), first: now.first.map(nm), second: now.second.map(nm), def: now.def.map(nm), honor: now.honor.map(nm) });
-      (D.P.history || []).slice().reverse().forEach(h => add(h.year, prepSeason(h.year), h.awards && h.awards[league.key]));
+      if (now) {
+        const mvp = D.P.ev[`${league.key}-T`] && D.P.ev[`${league.key}-T`].mvp;
+        add(D.P.year, prepSeason(D.P.year), { poy: nm(now.poy), dpoy: nm(now.dpoy), first: now.first.map(nm), second: now.second.map(nm), def: now.def.map(nm), honor: now.honor.map(nm), mvp: mvp ? nm(mvp[0]) : '', info });
+      }
+      (D.P.history || []).slice().reverse().forEach(h => add(h.year, prepSeason(h.year), h.awards && h.awards[league.key] && { ...h.awards[league.key], info: awardKept(h.st) }));
     }
   }
   if (league.kind === 'aau' && typeof summerSnap === 'function') {
@@ -1238,21 +1259,47 @@ function awardSeasons(league) {
     if (sm) {
       const nm = x => (x ? x.name : '');
       const c = (sm.circuits || []).find(x => x.key === league.key);
-      if (c) add(sm.season, `Summer ${sm.season}`, { poy: nm(c.mvp), dpoy: nm(c.dpoy), first: (c.firstTeam || []).map(nm), second: (c.secondTeam || []).map(nm), mvp: nm(c.eventMvp) });
+      if (c) add(sm.season, `Summer ${sm.season}`, { poy: nm(c.mvp), dpoy: nm(c.dpoy), first: (c.firstTeam || []).map(nm), second: (c.secondTeam || []).map(nm), def: (c.def || []).map(nm), mvp: nm(c.eventMvp) });
       (sm.history || []).slice().reverse().filter(h => h.season !== sm.season).forEach(h => {
         const x = (h.champions || []).find(y => y.circuit === league.key);
-        if (x) add(h.season, `Summer ${h.season}`, { poy: x.mvp, dpoy: x.dpoy, first: x.first, second: x.second });
+        if (x) add(h.season, `Summer ${h.season}`, { poy: x.mvp, dpoy: x.dpoy, first: x.first, second: x.second, def: x.def, info: awardKept(x.st) });
       });
     }
   }
   // Nothing simulated: whoever the sheet gives these honors.
   if (!out.length) {
     const who = key => recruits.filter(r => league.names[key] && (r.accolades || []).some(a => sameText(a, league.names[key]))).sort(rosterOrder).map(r => r.name);
-    add(0, '', { poy: who('poy')[0], dpoy: who('dpoy')[0], first: who('first'), second: who('second'), def: who('def'), honor: who('honor'), mvp: who('mvp')[0] });
-    if (!out.length) out.push({ season: 0, label: '', first: who('first'), second: who('second'), def: who('def'), honor: who('honor'), mvp: who('mvp')[0] });
+    out.push({ season: 0, label: '', poy: who('poy')[0], dpoy: who('dpoy')[0], first: who('first'), second: who('second'), def: who('def'), honor: who('honor'), mvp: who('mvp')[0] });
   }
   return out;
 }
+
+// A winner as he was that season: school or program, and his line.
+function awardPlayer(league, entry, name) {
+  const all = recruits.filter(r => r.name === name);
+  const r = all.find(x => (x.accolades || []).some(y => Object.values(league.names).some(n => n && sameText(n, y)))) || all[0] || null;
+  const kept = (entry.info && entry.info[name]) || {};
+  const tier = league.kind === 'hs' ? 'hs' : 'aau';
+  let row = null;
+  if (!kept.s && r) {
+    const now = r.stats && r.stats[tier];
+    const rows = (now ? [{ label: now.label, team: now.team, line: now }] : []).concat((r.statsHistory && r.statsHistory[tier]) || []);
+    row = rows.find(x => !entry.label || String(x.label || '').startsWith(entry.label)) || null;
+  }
+  let team = kept.team || (row && row.team) || (tier === 'hs' && r ? r.hs : '') || '';
+  if (tier === 'aau') team = team.replace(/ \([^)]*\)$/, '');
+  if (team === 'N/A') team = '';
+  return { name, r, team, s: kept.s || (row && row.line) || null, pos: kept.pos || (r && r.pos) || '', cls: kept.cls || (r && r.classYear) || '' };
+}
+
+const AWARD_COLS = {
+  poy: [['ppg', 'PPG'], ['rpg', 'RPG'], ['apg', 'APG'], ['fg', 'FG%']],
+  dpoy: [['rpg', 'RPG'], ['spg', 'STL'], ['bpg', 'BLK'], ['ppg', 'PPG']],
+  team: [['ppg', 'PPG'], ['rpg', 'RPG'], ['apg', 'APG']],
+  def: [['rpg', 'RPG'], ['spg', 'STL'], ['bpg', 'BLK']],
+  honor: [['gpa', 'GPA'], ['ppg', 'PPG'], ['rpg', 'RPG']]
+};
+const AWARD_ROWS = 10;   // a longer list folds up
 
 function renderLeagueAwards(container, league, accolade) {
   const seasons = awardSeasons(league);
@@ -1260,28 +1307,60 @@ function renderLeagueAwards(container, league, accolade) {
   const named = a => from && [a.poy, a.dpoy, a.mvp].concat(a.first || [], a.second || [], a.def || [], a.honor || []).includes(from.name);
   // The season he was honored in, else the latest.
   const a = seasons.find(x => x.season === rosterUI.season) || seasons.find(named) || seasons[0];
-  const player = (nm, cls, label) => {
-    if (!nm) return '';
-    const all = recruits.filter(r => r.name === nm);
-    const r = all.find(x => (x.accolades || []).some(y => Object.values(league.names).some(n => n && sameText(n, y)))) || all[0];
-    const img = r && r.pfp && r.pfp.trim() ? r.pfp : EMPTY_PFP;
-    return `<button type="button" class="award-player ${cls}${from && from.name === nm ? ' is-from' : ''}" ${r ? `onclick="openRecruitProfile(recruits.find(p => p.id === '${escAttr(r.id)}'))"` : 'disabled'}>
-      <img src="${img}" alt="" loading="lazy" onerror="this.src='${EMPTY_PFP}';">
-      ${label ? `<small>${label}</small>` : ''}<span>${nm}</span></button>`;
+  const mine = n => (from && from.name === n ? ' is-from' : '');
+  const open = p => (p.r ? `onclick="openRecruitProfile(recruits.find(q => q.id === '${escAttr(p.r.id)}'))"` : '');
+  const face = p => `<img src="${p.r && p.r.pfp && p.r.pfp.trim() ? p.r.pfp : EMPTY_PFP}" alt="" loading="lazy" onerror="this.src='${EMPTY_PFP}';">`;
+  const school = p => (p.team ? `${league.kind === 'hs' && typeof prepLogo === 'function' ? prepLogo(p.team, league.key) : ''}${p.team}` : '');
+  const stat = (p, k) => {
+    if (k === 'gpa') return typeof PrepCore === 'undefined' ? '–' : PrepCore.gpaOf(p.name).toFixed(1);
+    const v = p.s ? parseFloat(p.s[k]) : NaN;
+    return isNaN(v) ? '–' : v.toFixed(1);
   };
-  const team = (title, list) => ((list || []).length ? `<h2>${title}</h2><div class="award-team">${list.map(n => player(n, 'award-sm')).join('')}</div>` : '');
-  const top = player(a.poy, 'award-lg', 'Player of the Year') + player(a.dpoy, 'award-lg', 'Defensive Player of the Year')
-    + (a.mvp && accolade && sameText(accolade, league.names.mvp) ? player(a.mvp, 'award-lg', league.names.mvp) : '');
-  const tabs = seasons.length > 1 ? `<div class="roster-seg awards-seasons">${seasons.map(x => `<button type="button" class="${x === a ? 'active' : ''}" onclick="setAwardSeason(${x.season}, '${jsName(accolade)}')">${x.label}</button>`).join('')}</div>` : '';
-  const body = top + team(`All-${league.short} 1st Team`, a.first) + team(`All-${league.short} 2nd Team`, a.second) + team('All-Defensive Team', a.def)
-    + (accolade && sameText(accolade, league.names.honor || '') ? team('Academic Honor Roll', a.honor) : '');
+
+  const feature = (title, name, cols) => {
+    if (!name) return '';
+    const p = awardPlayer(league, a, name);
+    return `<section class="summer-card award-feature${mine(name)}">
+      <span class="summer-kicker">${title}</span>
+      <button type="button" class="award-who" ${p.r ? open(p) : 'disabled'}>${face(p)}<span><b>${name}</b>
+        <small>${school(p)}</small><small>${[p.pos, p.cls ? `Class of ${p.cls}` : ''].filter(Boolean).join(' · ')}</small></span></button>
+      <div class="award-stats">${cols.map(([k, l]) => `<div><b>${stat(p, k)}</b><small>${l}</small></div>`).join('')}</div>
+    </section>`;
+  };
+  const list = (title, names, cols) => {
+    if (!(names || []).length) return '';
+    const rows = names.map((name, i) => {
+      const p = awardPlayer(league, a, name);
+      return `<tr class="${i >= AWARD_ROWS && !mine(name) ? 'extra' : ''}${mine(name)}" ${open(p)}>
+        <td><div class="award-cell">${face(p)}<span><b>${name}</b><small>${school(p)}</small></span></div></td>
+        ${cols.map(([k]) => `<td>${stat(p, k)}</td>`).join('')}</tr>`;
+    }).join('');
+    const more = names.length > AWARD_ROWS
+      ? `<button type="button" class="prep-more" onclick="this.textContent = this.closest('section').classList.toggle('all') ? 'Show fewer' : 'Show all ${names.length}'">Show all ${names.length}</button>` : '';
+    return `<section class="summer-card award-list">
+      <div class="summer-head"><span class="summer-kicker">${league.short}</span><h3>${title}</h3></div>
+      <table class="award-table"><thead><tr><th>Player</th>${cols.map(c => `<th>${c[1]}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table>${more}
+    </section>`;
+  };
+
+  const features = feature('Player of the Year', a.poy, AWARD_COLS.poy) + feature('Defensive Player of the Year', a.dpoy, AWARD_COLS.dpoy)
+    + (a.mvp && accolade && sameText(accolade, league.names.mvp) ? feature(league.names.mvp, a.mvp, AWARD_COLS.poy) : '');
+  const teams = list('First Team', a.first, AWARD_COLS.team) + list('Second Team', a.second, AWARD_COLS.team)
+    + list('All-Defensive Team', a.def, AWARD_COLS.def) + list('Academic Honor Roll', a.honor, AWARD_COLS.honor);
+  const tabs = seasons.length > 1 ? `<div class="roster-controls"><div class="roster-seg">${seasons.map(x => `<button type="button" class="${x === a ? 'active' : ''}" onclick="setAwardSeason(${x.season}, '${jsName(accolade)}')">${x.label}</button>`).join('')}</div></div>` : '';
+  // (Independent high schools have no league, so no logo.)
+  const logo = typeof Circuits !== 'undefined' && !(league.kind === 'hs' && league.key === 'IND') ? Circuits.src(league.key) : '';
   container.innerHTML = `<div class="awards-page">
-      <h1>${league.title} Awards</h1>
-      ${a.label && seasons.length < 2 ? `<p class="awards-season">${a.label}</p>` : ''}${tabs}
-      ${top ? `<div class="award-top">${top}</div>` : ''}
-      ${team(`All-${league.short} 1st Team`, a.first)}${team(`All-${league.short} 2nd Team`, a.second)}${team('All-Defensive Team', a.def)}
-      ${accolade && sameText(accolade, league.names.honor || '') ? team('Academic Honor Roll', a.honor) : ''}
-      ${body ? '' : '<p class="portal-empty">The awards are named when the season ends.</p>'}
+      <div class="school-detail-header">
+        <div class="school-detail-brand">
+          ${logo ? `<img alt="" src="${logo}" class="school-detail-logo award-league-logo" onerror="this.style.display='none';">` : ''}
+          <div><h1>${league.title} Awards</h1><div class="awards-season">${a.label || 'Honors'}</div></div>
+        </div>
+      </div>
+      ${tabs}
+      ${features ? `<div class="award-features">${features}</div>` : ''}
+      ${teams ? `<div class="award-teams">${teams}</div>` : ''}
+      ${features || teams ? '' : '<p class="portal-empty">The awards are named when the season ends.</p>'}
     </div>`;
 }
 function setAwardSeason(season, accolade) {

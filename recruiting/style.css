@@ -1549,22 +1549,55 @@ a.query-btn { text-decoration: none; display: inline-flex; align-items: center; 
 .roster-mcd .recruit-table tr.roster-gap td { border-color: #94242d; }
 
 /* ---- League awards ---- */
-.awards-page { text-align: center; padding: 0.5rem 0 2rem; }
-.awards-page h1 { font-family: 'Oswald', sans-serif; text-transform: uppercase; font-size: clamp(1.5rem, 6vw, 2.4rem); margin: 0.4rem 0; }
-.awards-page h2 { font-family: 'Oswald', sans-serif; font-size: clamp(1.05rem, 4.6vw, 1.7rem); text-transform: uppercase; margin: 2rem 0 0.9rem; }
-.awards-season { color: var(--text-muted); }
-.awards-seasons { margin-top: 0.4rem; }
-.award-top { display: flex; flex-wrap: wrap; justify-content: center; gap: 1.1rem clamp(1rem, 8vw, 7rem); margin-top: 1.4rem; }
-.award-team { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.9rem clamp(0.3rem, 3vw, 2rem); }
-.award-player { background: none; border: 0; padding: 0; color: var(--text-main); font-family: 'Barlow Semi Condensed', sans-serif; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 0.35rem; }
-.award-player:disabled { cursor: default; color: var(--text-main); }
-.award-player img { border-radius: 50%; object-fit: cover; object-position: top; background: #dadfea; border: 2px solid transparent; }
-.award-player.is-from img { border-color: var(--accent); }
-.award-player small { color: var(--text-muted); font-size: 0.82rem; }
-.award-player span { font-weight: 600; line-height: 1.15; }
-.award-lg { width: min(200px, 42vw); }
-.award-lg img { width: min(170px, 34vw); height: min(170px, 34vw); }
-.award-lg span { font-size: 1.15rem; }
-.award-sm { width: min(130px, 18vw); }
-.award-sm img { width: min(92px, 15vw); height: min(92px, 15vw); }
-.award-sm span { font-size: clamp(0.72rem, 3vw, 1rem); }
+.awards-page { padding-bottom: 2rem; }
+.awards-page .school-detail-header h1 { font-size: clamp(1.4rem, 6vw, 1.8rem); text-transform: uppercase; }
+.awards-season { color: var(--text-muted); font-size: 0.85rem; margin-top: 4px; }
+.award-league-logo { width: 64px; height: 64px; object-fit: contain; }
+.award-features { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 1rem; margin-bottom: 1rem; }
+.award-teams { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; align-items: start; }
+.award-feature.is-from { border-color: var(--accent); }
+.award-who { display: flex; align-items: center; gap: 0.9rem; background: none; border: 0; padding: 0.6rem 0 0.7rem; color: var(--text-main); font: inherit; text-align: left; cursor: pointer; width: 100%; }
+.award-who:disabled { cursor: default; color: var(--text-main); }
+.award-who img { width: 72px; height: 72px; border-radius: 50%; object-fit: cover; object-position: top; background: var(--bg-hover); border: 1px solid var(--border); flex: none; }
+.award-who span { display: flex; flex-direction: column; gap: 0.15rem; min-width: 0; }
+.award-who b { font-size: 1.2rem; line-height: 1.15; }
+.award-who small, .award-cell small { color: var(--text-muted); font-size: 0.8rem; }
+.award-stats { display: grid; grid-template-columns: repeat(4, 1fr); border-top: 1px solid var(--border); padding-top: 0.6rem; text-align: center; }
+.award-stats div { display: flex; flex-direction: column; }
+.award-stats b { font-size: 1.15rem; color: var(--text-main); }
+.award-stats small { color: var(--text-muted); font-size: 0.65rem; font-weight: 700; letter-spacing: 0.06em; }
+.award-table { width: 100%; table-layout: fixed; border-collapse: collapse; margin-top: 0.4rem; }
+.award-table th { background: transparent; padding: 0.4rem 0; width: 2.9rem; }
+.award-table th:first-child { width: auto; text-align: left; }
+.award-table td { padding: 0.45rem 0; font-size: 0.85rem; }
+.award-table td:first-child { text-align: left; padding-right: 0.3rem; }
+.award-table tbody tr:last-child td { border-bottom: 0; }
+.award-table tr.is-from td { background: var(--accent-soft); }
+.award-table tr.extra { display: none; }
+.award-list.all tr.extra { display: table-row; }
+.award-cell { display: flex; align-items: center; gap: 0.55rem; min-width: 0; }
+.award-cell img { width: 36px; height: 36px; border-radius: 50%; object-fit: cover; object-position: top; background: var(--bg-hover); border: 1px solid var(--border); flex: none; }
+.award-cell span { display: flex; flex-direction: column; min-width: 0; }
+.award-cell b, .award-cell small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.awards-page .hs-logo { width: 1.3em; height: 1.3em; margin-right: 0.3em; }
+@media (max-width: 760px) { .award-teams { grid-template-columns: minmax(0, 1fr); } }
+
+/* ---- National awards on the High School page ---- */
+.prep-poys { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 0.8rem; margin-top: 0.6rem; }
+.prep-poy { display: flex; flex-wrap: wrap; align-items: center; gap: 0.7rem 0.9rem; border: 1px solid var(--border); border-radius: 10px; padding: 0.8rem; }
+.prep-poy > img { width: 64px; height: 64px; border-radius: 50%; object-fit: cover; object-position: top; background: var(--bg-hover); border: 1px solid var(--border); flex: none; }
+.prep-poy-who { flex: 1 1 180px; min-width: 0; display: flex; flex-direction: column; gap: 0.2rem; color: var(--text-main); }
+.prep-poy-who > .summer-player { font-size: 1.15rem; font-weight: 700; }
+.prep-poy-who small { color: var(--text-muted); }
+.prep-poy-tags { display: flex; flex-wrap: wrap; gap: 0.3rem; margin-top: 0.15rem; }
+.prep-poy-tags span { font-size: 0.68rem; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: var(--accent); background: var(--accent-soft); border-radius: 5px; padding: 0.15rem 0.4rem; }
+.prep-poy .award-stats { flex: 1 1 220px; }
+.prep-aa { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 1.5rem; }
+.prep-aa .prep-list li > small:last-child { float: none; display: block; }
+@media (max-width: 760px) { .prep-aa { grid-template-columns: minmax(0, 1fr); } }
+.award-teams > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+@media (min-width: 1100px) {
+  .award-teams:has(> :nth-child(3):last-child) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .award-teams:has(> :nth-child(3):last-child) > :last-child { grid-column: auto; }
+}
+@media (min-width: 601px) { .prep-poy .award-stats { border-top: 0; padding-top: 0; } }

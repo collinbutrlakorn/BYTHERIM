@@ -2142,10 +2142,17 @@ window.SimEngine = {
     const breakouts = SummerCore.settle(P, this.summerPeople().all);
     P.finished = true;
     const v = SummerCore.view(P);
+    // The winners' lines, kept with the season for its awards page.
+    const byId = new Map((s.allRecruits || []).map(r => [r.id, r]));
+    const winnerLines = list => Object.fromEntries(list.map(x => {
+      const r = x && byId.get(x.id), a = r && r.summer && r.summer.aau;
+      return a ? [x.name, [x.team, a.ppg, a.rpg, a.apg, a.spg, a.bpg, a.fg]] : null;
+    }).filter(Boolean));
     s.summerHistory = (s.summerHistory || []).filter(h => h.season !== season).concat([{
       season,
       champions: v.aau.circuits.map(c => ({ event: c.event, circuit: c.key, team: c.champion, mvp: c.mvp && c.mvp.name,
-        dpoy: c.dpoy && c.dpoy.name, first: (c.firstTeam || []).map(x => x.name), second: (c.secondTeam || []).map(x => x.name) })),
+        dpoy: c.dpoy && c.dpoy.name, first: (c.firstTeam || []).map(x => x.name), second: (c.secondTeam || []).map(x => x.name),
+        def: (c.def || []).map(x => x.name), st: winnerLines([c.mvp, c.dpoy].concat(c.firstTeam || [], c.secondTeam || [], c.def || [])) })),
       fiba: v.fiba ? { name: v.fiba.name, medals: v.fiba.medals, mvp: v.fiba.mvp && v.fiba.mvp.name } : null
     }]).slice(-20);
 

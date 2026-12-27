@@ -792,9 +792,12 @@
       const champs = (P.programs.find(p => p.name === c.champion) || { roster: [] }).roster;
       champs.filter(id => !isDepth(id)).forEach(id => entry(id).honors.push(`${c.event} champion`));
       if (aw.mvp) entry(aw.mvp.id).honors.push(`${c.name} MVP`);
-      aw.firstTeam.forEach(t => entry(t.id).honors.push(`All-${c.short || c.key} First Team`));
-      aw.secondTeam.forEach(t => entry(t.id).honors.push(`All-${c.short || c.key} Second Team`));
+      // (The high schools have their own "Independent" teams.)
+      const tag = c.key === 'IND' ? c.name : c.short || c.key;
+      aw.firstTeam.forEach(t => entry(t.id).honors.push(`All-${tag} First Team`));
+      aw.secondTeam.forEach(t => entry(t.id).honors.push(`All-${tag} Second Team`));
       if (aw.dpoy) entry(aw.dpoy.id).honors.push(`${c.name} Defensive Player of the Year`);
+      aw.def.forEach(t => entry(t.id).honors.push(`${tag} All-Defensive Team`));
       if (aw.scoringLeader) entry(aw.scoringLeader.id).honors.push(`${c.short || c.key} scoring leader`);
       if (aw.eventMvp) entry(aw.eventMvp.id).honors.push(`${c.event} MVP`);
     });
@@ -879,7 +882,7 @@
         finalists: c.final ? [c.final.home, c.final.away] : null,
         final: c.final && !hide({ id: c.final.id, rd: 'Final' }) ? strip(c.final) : null,
         mvp: aw(c.mvp), eventMvp: c.final && !hide({ id: c.final.id, rd: 'Final' }) ? aw(c.eventMvp) : null, scoringLeader: aw(c.scoringLeader),
-        firstTeam: (c.firstTeam || []).map(aw), secondTeam: (c.secondTeam || []).map(aw), dpoy: aw(c.dpoy)
+        firstTeam: (c.firstTeam || []).map(aw), secondTeam: (c.secondTeam || []).map(aw), dpoy: aw(c.dpoy), def: (c.def || []).map(aw)
       })),
       fiba: sm.fiba ? {
         name: sm.fiba.name, short: sm.fiba.short, team: sm.fiba.team,
@@ -960,15 +963,17 @@
     return [...ledger.by.entries()].filter(([id, a]) => (!ids || ids.has(id)) && a.gp >= minGp)
       .map(([id, a]) => ({ id, a, v: gameScore(a) / a.gp })).sort((x, y) => y.v - x.v).slice(0, n);
   }
-  // A circuit's second team (the next five after the first) and its best
-  // defender: steals, blocks and the defensive glass, game for game.
+  // A circuit's second team (the next five after the first), its best
+  // defender and all-defensive five: steals, blocks and the defensive
+  // glass, game for game.
   function circuitExtras(ledger, ids, first, teamName) {
     const had = new Set(first.map(t => t.id));
     const next = leaders(ledger, ids, 20, 6).filter(t => !had.has(t.id)).slice(0, 5);
-    const def = [...ledger.by.entries()].filter(([id, a]) => ids.has(id) && a.gp >= 6)
-      .map(([id, a]) => ({ id, a, v: (1.6 * a.stl + 1.6 * a.blk + 0.3 * a.dreb - 0.2 * a.pf) / a.gp })).sort((x, y) => y.v - x.v)[0];
+    const stops = [...ledger.by.entries()].filter(([id, a]) => ids.has(id) && a.gp >= 6)
+      .map(([id, a]) => ({ id, a, v: (1.6 * a.stl + 1.6 * a.blk + 0.3 * a.dreb - 0.2 * a.pf) / a.gp })).sort((x, y) => y.v - x.v).slice(0, 5);
     const row = t => ({ id: t.id, name: t.a.name, team: teamName(t.id), line: statline(t.a) });
-    return { secondTeam: next.map(row), dpoy: def ? { id: def.id, name: def.a.name, team: teamName(def.id), line: `${r1(def.a.stl / def.a.gp)} spg, ${r1(def.a.blk / def.a.gp)} bpg` } : null };
+    const def = stops.map(t => ({ ...row(t), line: `${r1(t.a.stl / t.a.gp)} spg, ${r1(t.a.blk / t.a.gp)} bpg` }));
+    return { secondTeam: next.map(row), dpoy: def[0] || null, def };
   }
   const statline = a => [`${r1(a.pts / a.gp)} ppg`, a.reb / a.gp >= 5 ? `${r1(a.reb / a.gp)} rpg` : '', a.ast / a.gp >= 3.5 ? `${r1(a.ast / a.gp)} apg` : ''].filter(Boolean).join(', ');
   const gameLine = l => [`${l.pts} pts`, l.reb >= 6 ? `${l.reb} reb` : '', l.ast >= 5 ? `${l.ast} ast` : ''].filter(Boolean).join(', ');
