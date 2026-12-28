@@ -43,7 +43,7 @@ body.cs-open { overflow: hidden; }
 .cs-nav-btn:disabled { opacity: 0.25; cursor: default; }
 .cs-nav-btn[hidden] { display: none; }
 
-.cs-stage { position: relative; z-index: 1; overflow: auto; scrollbar-width: none; display: flex; flex-direction: column; justify-content: safe center; padding: 1rem clamp(16px, 4vw, 56px); text-align: left; }
+.cs-stage { position: relative; z-index: 1; touch-action: manipulation; overflow: auto; scrollbar-width: none; display: flex; flex-direction: column; justify-content: safe center; padding: 1rem clamp(16px, 4vw, 56px); text-align: left; }
 .cs-scene { width: 100%; max-width: 1240px; margin: 0 auto; }
 .cs-actions { width: 100%; max-width: 1240px; margin: 2rem auto 0; display: flex; gap: 0.7rem; flex-wrap: wrap; animation: csIn 0.5s 0.6s both; }
 @keyframes csIn { from { opacity: 0; transform: translateX(-28px); } to { opacity: 1; transform: none; } }
@@ -115,6 +115,41 @@ body.cs-open { overflow: hidden; }
   animation: csConfetti var(--dur) linear var(--delay) infinite; transform: rotate(var(--rot)); }
 @keyframes csConfetti { to { transform: translateY(110vh) rotate(calc(var(--rot) + 720deg)); } }
 
+/* A recruit's schools, side by side */
+.cs-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px; margin-top: 1.2rem; }
+.cs-tiles > div { background: #fff; color: #10131a; padding: 14px 8px 8px; text-align: center; text-shadow: none; }
+.cs-tiles img { width: 100%; height: 74px; object-fit: contain; }
+.cs-show .cs-tiles b { display: block; margin-top: 6px; color: #10131a; font-weight: 800; font-size: 1rem; line-height: 1.1; text-transform: uppercase; }
+.cs-sub strong { font-weight: 800; text-transform: uppercase; }
+@media (max-width: 700px) { .cs-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } .cs-tiles:has(> div:nth-child(7)) { grid-template-columns: repeat(3, minmax(0, 1fr)); } .cs-tiles img { height: 54px; } }
+
+/* What sits behind the scenes (Cutscene.backdrop) */
+.cs-art { position: absolute; inset: 0; z-index: 0; isolation: isolate; overflow: hidden; pointer-events: none; }
+.cs-art.photo img { width: 100%; height: 100%; object-fit: cover; object-position: var(--cs-pos, center); animation: csZoom 18s ease-out both; }
+.cs-art.photo::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(4,6,10,0.88), rgba(4,6,10,0.62) 55%, rgba(4,6,10,0.4)), linear-gradient(rgba(4,6,10,0.55), transparent 22%, transparent 70%, rgba(4,6,10,0.75)); }
+/* A champion's (or a winner's) colour washed over the celebration. */
+.cs-art.tinted img { filter: grayscale(1) contrast(1.1) brightness(0.9); }
+.cs-art.tinted.blurred img { filter: grayscale(1) contrast(1.1) brightness(0.9) blur(3px); transform: scale(1.04); animation: none; }
+.cs-art.tinted::before { content: ''; position: absolute; inset: 0; z-index: 1; background: var(--cs-tint, #1b2231); mix-blend-mode: color; }
+.cs-art.tinted::after { z-index: 2; background: linear-gradient(90deg, color-mix(in srgb, var(--cs-tint, #1b2231) 45%, rgba(4,6,10,0.86)), rgba(4,6,10,0.35)), linear-gradient(rgba(4,6,10,0.5), transparent 25%, transparent 65%, rgba(4,6,10,0.75)); }
+@keyframes csZoom { from { transform: scale(1.09); } to { transform: scale(1); } }
+.cs-art.wall, .cs-art.pairs { display: flex; flex-direction: column; justify-content: space-around; opacity: 0.17; }
+.cs-art.pairs { opacity: 0.15; }
+.cs-lane { display: flex; width: max-content; animation: csDrift var(--t, 90s) linear infinite; }
+.cs-lane.back { animation-direction: reverse; }
+.cs-lane img { width: var(--cs-cell); height: calc(var(--cs-cell) * 0.82); padding: calc(var(--cs-cell) * 0.13); object-fit: contain; flex: none; }
+.cs-lane span { display: flex; align-items: center; margin-right: var(--cs-cell); }
+.cs-lane em { font-style: normal; font-size: calc(var(--cs-cell) * 0.4); font-weight: 800; }
+@keyframes csDrift { to { transform: translateX(-50%); } }
+/* Type over a picture or a wall stays legible. */
+.cs-has-art .cs-stage, .cs-has-art .cs-top, .cs-has-art .cs-nav { text-shadow: 0 2px 4px rgba(0,0,0,0.85), 0 0 24px rgba(0,0,0,0.7); }
+.cs-has-art .cs-btn, .cs-has-art .cs-panel, .cs-has-art .cs-hero-logo { text-shadow: none; }
+.cs-has-art .cs-btn:not(.primary) { background: rgba(4,6,10,0.6); }
+/* A photo takes the place of the flat school colour. */
+.cs-show.cs-photo.cs-full { color: #fff; --cs-a2: #fff; }
+.cs-show.cs-photo.cs-full .cs-bg { background: var(--cs-base); }
+.cs-show.cs-photo.cs-full .cs-btn.primary { background: #fff; border-color: #fff; color: #10131a; }
+
 /* Selection Sunday specifics */
 .sel-autos { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 0 1.4rem; }
 .sel-auto { display: grid; grid-template-columns: 36px minmax(0, 1fr); column-gap: 10px; align-items: center; padding: 0.4rem 0; border-bottom: 1px solid rgba(255,255,255,0.16); }
@@ -159,6 +194,7 @@ body.cs-open { overflow: hidden; }
   .cs-show *, .cs-show *::after { animation: none !important; opacity: revert; }
   .cs-item, .cs-panel { opacity: 1 !important; }
   .cs-wipe, .cs-confetti { display: none; }
+  .cs-art img { transform: none !important; }
 }
 
 /* ============================================================
@@ -192,3 +228,6 @@ body.cs-open { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) {
   .rp-rise, .rp-stagger > *, .rp-toast { animation: none !important; }
 }
+
+/* The top bar is a <header>: keep a page's own header styling off it. */
+.cs-show header.cs-top { position: relative; display: block; height: auto; margin: 0; background: none; border: 0; box-shadow: none; }

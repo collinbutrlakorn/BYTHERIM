@@ -885,11 +885,11 @@ function renderClassSummary(classYr) {
   const intl = recruits.filter(r => r.classYear === classYr && isOverseas(r)).length;
   el.hidden = false;
   el.innerHTML = `
-    <div class="cs-item"><b>${list.length}</b><span>ranked${intl ? ` <em>+ ${intl} international</em>` : ''}</span></div>
-    <div class="cs-item"><b class="stars-5">${five}</b><span>five-stars</span></div>
-    <div class="cs-item"><b class="stars-4">${four}</b><span>four-stars</span></div>
-    <div class="cs-item cs-bar"><b>${Math.round(committed / list.length * 100)}%</b><span>committed</span><i style="width:${committed / list.length * 100}%"></i></div>
-    ${top ? `<button class="cs-item cs-top" onclick="openSchoolModal('${escAttr(top.name)}', '${classYr}')">
+    <div class="cls-item"><b>${list.length}</b><span>ranked${intl ? ` <em>+ ${intl} international</em>` : ''}</span></div>
+    <div class="cls-item"><b class="stars-5">${five}</b><span>five-stars</span></div>
+    <div class="cls-item"><b class="stars-4">${four}</b><span>four-stars</span></div>
+    <div class="cls-item cls-bar"><b>${Math.round(committed / list.length * 100)}%</b><span>committed</span><i style="width:${committed / list.length * 100}%"></i></div>
+    ${top ? `<button class="cls-item cls-top" onclick="openSchoolModal('${escAttr(top.name)}', '${classYr}')">
       <img src="${top.logo}" alt="" onerror="schoolLogoFallback(this, '${escAttr(top.name)}')"><span><small>Top class</small><b>${top.name}</b></span></button>` : ''}`;
 }
 
@@ -1558,6 +1558,7 @@ function renderProfile(p) {
     <div class="rx rc-profile">
       <div class="rx-top">
         ${banner}
+        ${window.RecruitMoments && RecruitMoments.notable(p) && RecruitMoments.standing(p) ? `<button type="button" class="rx-replay" onclick="RecruitMoments.replay('${escAttr(p.id)}')">▶ Watch the ${commitName ? 'commitment' : 'announcement'}</button>` : ''}
         <header class="rx-hero">
           <div class="rx-photo"><img alt="" src="${p.pfp && p.pfp.trim() !== '' ? p.pfp : EMPTY_PFP}" onerror="this.src='${EMPTY_PFP}';"></div>
           <div class="rx-id">

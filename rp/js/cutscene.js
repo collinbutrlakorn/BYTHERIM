@@ -47,7 +47,7 @@
       el.setAttribute('role', 'dialog');
       el.setAttribute('aria-modal', 'true');
       el.setAttribute('aria-label', opts.label || 'Cutscene');
-      el.innerHTML = `<div class="cs-bg"></div><div class="cs-wipe" aria-hidden="true"></div>
+      el.innerHTML = `<div class="cs-bg"></div><div class="cs-art" aria-hidden="true"></div><div class="cs-wipe" aria-hidden="true"></div>
         <header class="cs-top"><div class="cs-dots"></div>
           <div class="cs-bar"><b>${this.esc(opts.label || '')}</b><button class="cs-skip sel-skip" type="button">Skip</button></div></header>
         <div class="cs-stage" aria-live="polite"></div>
@@ -84,6 +84,7 @@
         el.style.removeProperty('--cs-fill'); el.style.removeProperty('--cs-ink');
         if (sc.school) this.paint(el, sc.school, '--cs-fill', '--cs-ink');
         if (!reduce) { wipe.classList.remove('go'); void wipe.offsetWidth; wipe.classList.add('go'); }
+        this.backdrop(el, sc.bg !== undefined ? sc.bg : opts.bg);
         stage.scrollTop = 0;
         stage.innerHTML = `<div class="cs-scene ${sc.cls || ''}">${sc.html}</div>` +
           (last ? `<div class="cs-actions">${actions.map((a, k) => `<button type="button" class="cs-btn ${a.primary ? 'primary' : ''}" data-k="${k}">${this.esc(a.label)}</button>`).join('')}</div>` : '');
@@ -128,6 +129,16 @@
       nextBtn.addEventListener('click', () => go(i + 1));
       pauseBtn.addEventListener('click', () => setPaused(!paused));
       dots.addEventListener('click', e => { const d = e.target.closest('i[data-k]'); if (d) go(+d.dataset.k); });
+      // Touch screens: a tap on the left goes back, on the right goes on.
+      // Buttons keep their own job, and a swipe to scroll isn't a tap.
+      let touch = false;
+      el.addEventListener('pointerdown', e => { touch = e.pointerType === 'touch' || e.pointerType === 'pen'; });
+      el.addEventListener('click', e => {
+        if (!touch || e.target.closest('button, a, input, select, [data-k]')) return;
+        const back = e.clientX < window.innerWidth * 0.4;
+        if (back && i > 0) go(i - 1);
+        else if (!back && i < scenes.length - 1) go(i + 1);
+      });
 
       el.querySelector('.cs-skip').addEventListener('click', () => {
         if (i < scenes.length - 1) { i = scenes.length - 1; show(); }
@@ -143,6 +154,63 @@
       document.addEventListener('keydown', this._key);
       show();
       return new Promise(res => { this._resolve = res; });
+    },
+
+    // What moves or sits behind a scene. bg is one of:
+    //   { photo, pos, tint, blur }  a photograph, dimmed so the type reads
+    //   { wall: [logo, ...] }       rows of logos drifting past
+    //   { pairs: [[from, to]] }     moves streaming by, school to school
+    // It is only rebuilt when it changes, so the motion carries across scenes.
+    PHOTOS: '../assets/cutscene/',
+    backdrop(el, bg) {
+      const art = el.querySelector('.cs-art');
+      if (!art) return;
+      const key = !bg ? '' : bg.photo ? `p|${bg.photo}|${bg.tint || ''}|${bg.blur ? 1 : 0}` : bg.wall ? `w|${bg.wall.length}|${bg.wall[0]}` : 'pairs';
+      el.classList.toggle('cs-has-art', !!bg);
+      el.classList.toggle('cs-photo', !!(bg && bg.photo));
+      if (art.dataset.key === key) return;
+      art.dataset.key = key;
+      art.className = 'cs-art';
+      art.removeAttribute('style');
+      art.innerHTML = '';
+      if (!bg) return;
+      if (bg.photo) {
+        art.classList.add('photo');
+        art.classList.toggle('tinted', !!bg.tint);
+        art.classList.toggle('blurred', !!bg.blur);
+        art.style.setProperty('--cs-pos', bg.pos || 'center');
+        if (bg.tint) this.paint(art, bg.tint, '--cs-tint', '--cs-tint-ink');
+        art.innerHTML = `<img src="${this.PHOTOS}${bg.photo}.jpg" alt="">`;
+        return;
+      }
+      const tall = window.innerWidth <= 700;
+      const cell = tall ? 66 : 104;
+      const rows = Math.max(4, Math.ceil((window.innerHeight || 800) / cell));
+      let items, repeat = 1;
+      if (bg.wall) {
+        items = this.shuffle(bg.wall).map(src => `<img src="${src}" alt="" decoding="async">`);
+      } else {
+        items = this.shuffle(bg.pairs).map(([a, b]) => `<span>${a ? `<img src="${a}" alt="">` : ''}<em>&rarr;</em><img src="${b}" alt=""></span>`);
+      }
+      if (!items.length) return;
+      // Every row needs enough to run past the edge of the screen.
+      const need = Math.ceil((window.innerWidth || 1200) / (bg.wall ? cell : cell * 2.4)) + 2;
+      const per = Math.max(need, Math.ceil(items.length / rows));
+      while (items.length * repeat < per * rows) repeat++;
+      const all = [];
+      for (let k = 0; k < repeat; k++) all.push(...items);
+      art.classList.add(bg.wall ? 'wall' : 'pairs');
+      art.style.setProperty('--cs-cell', `${cell}px`);
+      art.innerHTML = Array.from({ length: rows }, (_, r) => {
+        const line = all.slice(r * per, r * per + per).join('');
+        return `<div class="cs-lane ${r % 2 ? 'back' : ''}" style="--t:${Math.round(per * (bg.wall ? 3.2 : 7) * (1 + (r % 3) * 0.12))}s">${line}${line}</div>`;
+      }).join('');
+      art.querySelectorAll('img').forEach(img => img.addEventListener('error', () => { img.style.visibility = 'hidden'; }));
+    },
+    shuffle(list) {
+      const a = list.slice();
+      for (let k = a.length - 1; k > 0; k--) { const j = Math.floor(Math.random() * (k + 1)); [a[k], a[j]] = [a[j], a[k]]; }
+      return a;
     },
 
     close(silent, how) {

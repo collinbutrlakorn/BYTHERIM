@@ -239,3 +239,8 @@ td.pb-name { display: flex; align-items: center; gap: 0.6rem; } td.pb-name img {
 .returning-table th button { margin: 0; padding: 0; background: none; border: 0; color: inherit; font: inherit; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--border); } .returning-table th button.on { color: var(--accent); }
 .returning-table td { padding: 0.42rem 0.6rem; border-bottom: 1px solid var(--border); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .returning-table .ret-school img { width: 22px; height: 22px; object-fit: contain; vertical-align: middle; margin-right: 0.45rem; }
+@media (max-width: 420px) {
+  .rx-schools th, .rx-schools td { padding-inline: 0.2rem; }
+  .rx-schools th { letter-spacing: 0; white-space: normal; }
+  .rx .rx-schools button { gap: 0.35rem; overflow-wrap: anywhere; }
+}

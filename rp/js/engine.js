@@ -6793,7 +6793,9 @@ window.SimEngine = {
       this.openOffseason(view);
       this.syncUI();
       await this.saveStateToDB();
-      if (ran !== 'summer') this.playOffseasonScene(ran);   // the summer's scene plays when it tips off
+      // The summer's own scene plays when it tips off; once it's over, the
+      // rosters it settled get theirs.
+      this.playOffseasonScene(ran === 'summer' ? 'rosters' : ran);
       return;
     }
 
@@ -7866,79 +7868,39 @@ window.SimEngine = {
       return;
     }
 
-    let apTop25 = this.getCurrentTop25().slice(0, 25);
-    let apHtml = `
-      <div class="standings-card">
-        <div class="flex-between mb-1">
-          <h3>AP TOP 25</h3>
-        </div>
-        <div class="table-scroll">
-          <table class="data-table">
-            <thead>
-              <tr><th>AP Rank</th><th>Team</th><th>Conf</th><th>Overall</th><th>Conf W-L</th><th>Team OVR</th></tr>
-            </thead>
-            <tbody>`;
-    
-    apTop25.forEach((t, idx) => {
-      let isHidden = idx >= 10 ? 'class="ap-extra-row" style="display:none;"' : '';
-      const safeSchool = t.school.replace(/'/g, "\\'");
-      apHtml += `
-        <tr ${isHidden}>
-          <td class="rank-cell">#${idx + 1}</td>
-          <td>
-            <div class="team-cell-wrap clickable-school" onclick="SimEngine.goToTeamPage('${safeSchool}')">
-              <img alt="" src="${this.getTeamLogo(t.school)}" class="sm-logo">
-              <span class="team-name-cell">${t.school}</span>
-            </div>
-          </td>
-          <td class="sub-text">${t.conference || 'NCAA'}</td>
-          <td>${t.simData.wins}-${t.simData.losses}</td>
-          <td>${t.simData.confWins}-${t.simData.confLosses}</td>
-          <td class="sub-text">${t.simData.teamOvr.toFixed(1)}</td>
-        </tr>`;
-    });
-
-    apHtml += `
-            </tbody>
-          </table>
-        </div>
-        ${apTop25.length > 10 ? `<button class="sim-btn sim-btn-secondary w-100 mt-1" onclick="SimEngine.toggleApTop25(this)">See More (Top 25)</button>` : ''}
-      </div>`;
-
-    standingsContainer.innerHTML = apHtml + this.renderConferenceStandings();
+    standingsContainer.innerHTML = this.renderApPoster() + this.renderConferenceStandings();
   },
 
   // Projected preseason Top 25, used before any games are played.
   renderPreseasonPoll() {
-    const ranked = [...this.state.teams]
-      .filter(t => t.preseasonRank)
-      .sort((a, b) => a.preseasonRank - b.preseasonRank)
-      .slice(0, 25);
+    return this.renderApPoster();
+  },
 
-    if (ranked.length === 0) return '';
-
-    let html = `<div class="standings-card">
-      <div class="flex-between mb-1"><h3>PRESEASON AP TOP 25</h3></div>
-      <p class="sub-text-sm mb-1">Projected from roster strength and program tier — no games have been played yet.</p>
-      <table class="data-table">
-        <thead><tr><th>Rank</th><th>Team</th><th>Conf</th><th>Team OVR</th><th>SOS</th></tr></thead>
-        <tbody>`;
-    ranked.forEach((t, idx) => {
-      const hidden = idx >= 10 ? 'class="ap-extra-row" style="display:none;"' : '';
-      const safeSchool = t.school.replace(/'/g, "\\'");
-      html += `<tr ${hidden}>
-        <td class="rank-cell">#${idx + 1}</td>
-        <td><div class="team-cell-wrap clickable-school" onclick="SimEngine.goToTeamPage('${safeSchool}')">
-          <img alt="" src="${this.getTeamLogo(t.school)}" class="sm-logo"><span class="team-name-cell">${t.school}</span></div></td>
-        <td class="sub-text">${t.conference || 'NCAA'}</td>
-        <td class="sub-text">${(t.simData.teamOvr || 0).toFixed(1)}</td>
-        <td class="sub-text">${t.sosRank ? this.ordinal(t.sosRank) : '—'}</td>
-      </tr>`;
-    });
-    html += `</tbody></table>
-      ${ranked.length > 10 ? `<button class="sim-btn sim-btn-secondary w-100 mt-1" onclick="SimEngine.toggleApTop25(this)">See More (Top 25)</button>` : ''}
-      </div>`;
-    return html;
+  // The poll as a broadcast graphic: a five-wide wall of school tiles.
+  // opts.bare leaves off the masthead, for the dashboard card.
+  renderApPoster(opts = {}) {
+    const teams = this.getCurrentTop25().slice(0, 25);
+    if (!teams.length) return '';
+    const week = this.pollWeek();
+    const words = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen', 'Twenty', 'Twenty-One', 'Twenty-Two', 'Twenty-Three', 'Twenty-Four'];
+    const label = week === 0 ? 'Preseason' : this.state.ncaaDone ? 'Final' : `Week ${words[week] || week}`;
+    const tiles = teams.map((t, i) => {
+      const rank = i + 1, prev = t.prevApRank;
+      const move = week === 0 ? '' : !prev ? '<em class="new">NEW</em>' : prev > rank ? `<em class="up">▲${prev - rank}</em>` : prev < rank ? `<em class="down">▼${rank - prev}</em>` : '';
+      const under = week === 0 ? '' : `<small>${t.simData.wins}-${t.simData.losses} ${move}</small>`;
+      return `<li><button type="button" class="ap-tile" onclick="SimEngine.goToTeamPage('${this.jsArg(t.school)}')" title="${this.esc(t.school)}" aria-label="No. ${rank} ${this.esc(t.school)}">
+        <i>${rank}</i><img src="${this.getTeamLogo(t.school)}" alt="" onload="SimEngine.paintTile(this)"></button>${under}</li>`;
+    }).join('');
+    const head = opts.bare ? '' : `<div class="ap-week"><span>${label}</span></div><h3 class="ap-title">AP Poll Top 25</h3>`;
+    return `<div class="ap-poster ${opts.bare ? 'bare' : ''}">${head}<ol class="ap-grid">${tiles}</ol></div>`;
+  },
+  // Each tile takes the school's colour, or white where the logo would be
+  // lost on it (data/tile-colors.json, worked out from the logo files).
+  paintTile(img) {
+    if (typeof fetch !== 'function') return;
+    this._tileColors = this._tileColors || fetch('../data/tile-colors.json').then(r => (r.ok ? r.json() : {})).catch(() => ({}));
+    const key = decodeURIComponent(String(img.getAttribute('src') || '').split('?')[0].split('/').pop()).replace(/\.png$/i, '');
+    this._tileColors.then(all => { img.parentNode.style.background = (all && all[key]) || '#fff'; });
   },
 
   renderConferenceStandings() {
@@ -8003,13 +7965,6 @@ window.SimEngine = {
 
     confsHtml += `</div>`;
     return confsHtml;
-  },
-
-  toggleApTop25(btn) {
-    const rows = document.querySelectorAll('.ap-extra-row');
-    const isExpanded = rows[0] && rows[0].style.display !== 'none';
-    rows.forEach(r => r.style.display = isExpanded ? 'none' : 'table-row');
-    btn.innerText = isExpanded ? 'See More (Top 25)' : 'See Less';
   },
 
   toggleConfStandings(confSafeId, btn) {
@@ -8661,7 +8616,6 @@ window.SimEngine = {
       ['RSCI', player.rsci ? '#' + Math.round(player.rsci) + (player.recClassYear ? ' (' + player.recClassYear + ')' : '') : 'Unranked'],
       ['Consistency', cons != null ? PlayerCore.consistencyLabel(cons) : ''],
       ['Role', player.shotRole === 'spot' ? 'Three-point specialist' : player.shotRole === 'volume' && player.class === 'FR' ? 'Volume three-point shooter' : ''],
-      ['NIL', !departed && !player.isPro && typeof NilCore !== 'undefined' ? this.nilTier(this.nilValue(player)) : ''],
       ['Redshirt', player.redshirt && player.redshirt.year === s.year - 1 ? (player.redshirt.medical ? `Medical (${this.seasonLabelFor(player.redshirt.year)})` : this.seasonLabelFor(player.redshirt.year)) : '']
     ];
 
@@ -10516,8 +10470,6 @@ window.SimEngine = {
     const conf = `${this.getConferenceLogoImg(team.conference, 'conf-logo-sm')} ${team.conference}`;
     // A figure with where it ranks nationally.
     const ranked = key => (st.gp && st[key] !== undefined ? `${st[key]}${rk[key] ? ` <span class="ref-dim">(${this.ordinal(rk[key])} of ${this.state.teams.length})</span>` : ''}` : '');
-    const trend = team.prestigeHistory != null && team.prestige != null && Math.abs(team.prestige - team.prestigeHistory) >= 3
-      ? `, ${team.prestige > team.prestigeHistory ? 'up' : 'down'} from ${team.prestigeHistory}` : '';
     const coach = team.coach ? `<span class="ref-strong">${this.esc(team.coach.name)}</span> <span class="ref-dim">${this.coachMetaLine(team)}</span>` : '';
     const style = team.coach ? [(team.coachTags || []).join(', '), team.coach.style].filter(Boolean).join('. ') : '';
     let html = this.teamHeadHtml({
@@ -10533,8 +10485,6 @@ window.SimEngine = {
         ['ORtg', ranked('ortg')],
         ['DRtg', ranked('drtg')],
         ['SOS', team.sosRank ? `${this.ordinal(team.sosRank)} of ${this.state.teams.length}` : ''],
-        ['Prestige', team.prestige != null ? `${team.prestige}, ${Prestige.label(team.prestige, team.prestigeHistory)}${trend}` : ''],
-        ['NIL', typeof NilCore !== 'undefined' && team.prestige != null ? this.nilTier(this.nilBudget(team)) : ''],
         ['Season', this.getSeasonResultText(team)]
       ],
       actions: `<button type="button" onclick="SimEngine.setTeamPageView('gamelog')">Game log</button>
@@ -12295,26 +12245,7 @@ window.SimEngine = {
     this.renderDashTiles();
     const dashTopTeams = document.getElementById('dashTopTeams');
     if (dashTopTeams) {
-      const top25 = this.getCurrentTop25().slice(0, 25);
-      const isPreseason = this.pollWeek() === 0;
-      if (top25.length === 0) {
-        dashTopTeams.innerHTML = `<p class="sub-text">Start a save to generate rankings.</p>`;
-      } else {
-        const row = (t, i) => {
-          const rank = i + 1;
-          const prev = t.prevApRank;
-          const move = isPreseason ? '' : !prev ? '<span class="poll-move new">NEW</span>'
-            : prev > rank ? `<span class="poll-move up">▲${prev - rank}</span>` : prev < rank ? `<span class="poll-move down">▼${rank - prev}</span>` : '<span class="poll-move same">—</span>';
-          const rec = isPreseason ? (t.conference || '') : `${t.simData.wins}-${t.simData.losses}`;
-          return `<li class="poll-row" onclick="SimEngine.goToTeamPage('${this.jsArg(t.school)}')" style="--d:${i * 22}ms">
-            <span class="poll-rank">${rank}</span>
-            <img src="${this.getTeamLogo(t.school)}" class="poll-logo" alt="">
-            <span class="poll-team">${this.esc(t.school)}</span>
-            <span class="poll-rec">${rec}</span>${move}
-          </li>`;
-        };
-        dashTopTeams.innerHTML = `<ol class="poll-list">${top25.map(row).join('')}</ol>`;
-      }
+      dashTopTeams.innerHTML = this.renderApPoster({ bare: true }) || `<p class="sub-text">Start a save to generate rankings.</p>`;
     }
     const labelEl = document.getElementById('dashPollLabel');
     const pw = this.pollWeek();
@@ -12676,6 +12607,9 @@ window.SimEngine = {
 
   // ---------- Cutscenes ----------
 
+  // Every Division I logo, for the wall behind the season openers.
+  logoWall() { return { wall: this.state.teams.map(t => this.getTeamLogo(t.school)).filter(Boolean) }; },
+
   playSeasonIntro(opts = {}) {
     if (typeof Cutscene === 'undefined' || !Cutscene.enabled() || !this.state.teams.length) return;
     const C = Cutscene;
@@ -12699,7 +12633,7 @@ window.SimEngine = {
     if (fresh.length) scenes.push({ ms: 3800, html: C.heading('Freshmen to watch') +
       `<div class="cs-list">${fresh.map((p, i) => `<div class="cs-row cs-item" style="--d:${i * 150}ms">${logo(p.school)}<span class="cs-name">${this.esc(p.name)}</span><span class="cs-meta">${p.pos} · ${this.esc(p.school)}${p.rsci ? ' · No. ' + p.rsci + ' recruit' : ''}</span></div>`).join('')}</div>` });
     scenes.push({ ms: 0, html: C.titleCard('', '<span class="small">Tip-off</span>', 'Simulate a week at a time, or follow every team from the dashboard.') });
-    C.play({ id: 'seasonIntro', label: `${label} season`, scenes, actions: [{ label: "Let's play", primary: true }] });
+    C.play({ id: 'seasonIntro', label: `${label} season`, bg: this.logoWall(), scenes, actions: [{ label: "Let's play", primary: true }] });
   },
 
   playSeasonWrap() {
@@ -12718,15 +12652,18 @@ window.SimEngine = {
     let npoy = null;
     try { npoy = this.computeNationalAwards().npoy; } catch (e) { npoy = null; }
     const label = `${s.year}-${String(s.year + 1).slice(2)}`;
+    // The celebration behind the title: in full colour when the picture is
+    // the champion's own, washed in the winner's colour otherwise.
+    const party = sc => (sc === 'Michigan' ? { photo: 'champion' } : { photo: 'champion', tint: this.getTeamLogo(sc), blur: true });
     const scenes = [
-      { ms: 4600, school: this.getTeamLogo(champ), html: C.confetti(60) + C.hero({ logo: this.getTeamLogo(champ), kicker: `${label} national champions`, title: this.esc(champ),
+      { ms: 4600, school: this.getTeamLogo(champ), bg: party(champ), html: C.confetti(60) + C.hero({ logo: this.getTeamLogo(champ), kicker: `${label} national champions`, title: this.esc(champ),
         sub: team ? `${team.simData.wins}-${team.simData.losses}${(seeds[champ] || {}).seed ? ` · ${seeds[champ].seed} seed` : ''}` : '', stats: runner && score ? [[score, `over ${this.esc(runner)} in the title game`]] : [] }) },
       ff.length ? { ms: 3600, html: C.heading('The Final Four') + C.panels(ff.map(sc => ({ logo: this.getTeamLogo(sc), kicker: sc === champ ? 'Champion' : sc === runner ? 'Runner-up' : '', name: this.esc(sc), meta: (seeds[sc] || {}).seed ? `${seeds[sc].seed} seed` : '' }))) } : null,
-      (s.postseasonHonors && s.postseasonHonors.finalFour) ? (() => { const m = s.postseasonHonors.finalFour.mop; return { ms: 3400, school: this.getTeamLogo(m.school), html: C.hero({ logo: this.getTeamLogo(m.school), kicker: 'Most Outstanding Player', title: this.esc(m.name), sub: `${this.esc(m.school)} · ${this.esc(m.line)}` }) }; })() : null,
-      npoy ? { ms: 3600, school: this.getTeamLogo(npoy.school), html: C.hero({ logo: this.getTeamLogo(npoy.school), kicker: 'National Player of the Year', title: this.esc(npoy.name), sub: this.esc(npoy.school), stats: [[npoy.stats.ppg, 'points'], [npoy.stats.rpg, 'rebounds'], [npoy.stats.apg, 'assists']] }) } : null,
+      (s.postseasonHonors && s.postseasonHonors.finalFour) ? (() => { const m = s.postseasonHonors.finalFour.mop; return { ms: 3400, school: this.getTeamLogo(m.school), bg: party(m.school), html: C.hero({ logo: this.getTeamLogo(m.school), kicker: 'Most Outstanding Player', title: this.esc(m.name), sub: `${this.esc(m.school)} · ${this.esc(m.line)}` }) }; })() : null,
+      npoy ? { ms: 3600, school: this.getTeamLogo(npoy.school), bg: party(npoy.school), html: C.hero({ logo: this.getTeamLogo(npoy.school), kicker: 'National Player of the Year', title: this.esc(npoy.name), sub: this.esc(npoy.school), stats: [[npoy.stats.ppg, 'points'], [npoy.stats.rpg, 'rebounds'], [npoy.stats.apg, 'assists']] }) } : null,
       { ms: 0, html: C.titleCard('', '<span class="small">The offseason begins</span>', `${(s.draftDeclarations || []).length} players have declared for the ${this.upcomingDraftYear()} NBA Draft.`) }
     ];
-    C.play({ id: 'seasonWrap', theme: 'gold', label: 'National Champions', scenes, actions: [{ label: 'Enter the offseason', primary: true }] });
+    C.play({ id: 'seasonWrap', theme: 'gold', label: 'National Champions', bg: party(champ), scenes, actions: [{ label: 'Enter the offseason', primary: true }] });
   },
 
   // A short scene for each offseason step as it happens.
@@ -12738,7 +12675,7 @@ window.SimEngine = {
     const yr = this.upcomingDraftYear();
     if (key === 'summary') {
       const d = (s.draftDeclarations || []).slice().sort((a, b) => (a.boardRank || 999) - (b.boardRank || 999));
-      C.play({ id: 'declarationsShow', theme: 'draft', label: 'Draft declarations', scenes: [
+      C.play({ id: 'declarationsShow', theme: 'draft', label: 'Draft declarations', bg: { photo: 'draft' }, scenes: [
         { ms: 2600, html: C.titleCard(`${yr} NBA Draft`, 'Declared', `<span data-count="${d.length}">0</span> players are entering the draft.`) },
         { ms: 4200, html: C.heading('The headliners') + `<div class="cs-list">${d.slice(0, 6).map((x, i) => `<div class="cs-row cs-item" style="--d:${i * 160}ms"><span class="cs-rank">${i + 1}</span>${logo(x.school)}<span class="cs-name">${this.esc(x.name)}</span><span class="cs-meta">${x.pos} · ${x.class} · ${this.esc(x.school)}</span></div>`).join('')}</div>` },
         { ms: 0, html: C.titleCard('', '<span class="small">On to the Draft RP</span>', 'The combine, lottery, workouts and draft night happen there. The NCAA RP waits for the last pick.') }
@@ -12747,7 +12684,7 @@ window.SimEngine = {
       const picks = s.draftResults || [];
       if (!picks.length) return;
       const nba = t => t ? `<img src="../nbalogos/${encodeURIComponent(t.logo)}.png" alt="" class="cs-logo" onerror="this.remove()">` : '';
-      C.play({ id: 'draftRecapShow', theme: 'draft', label: 'Draft recap', scenes: [
+      C.play({ id: 'draftRecapShow', theme: 'draft', label: 'Draft recap', bg: { photo: 'draft' }, scenes: [
         { ms: 3200, html: `<div class="cs-kicker">${yr} NBA Draft · No. 1 pick</div><div class="cs-pick"><div class="cs-pick-name">${this.esc(picks[0].name)}</div><div class="cs-pick-team">${nba(picks[0].team)}${picks[0].team ? picks[0].team.name : ''}</div><div class="cs-pick-meta">${this.esc(picks[0].school)}</div></div>` },
         { ms: 0, html: C.titleCard('', '<span class="small">Next: the transfer portal</span>') }
       ], actions: [{ label: 'Continue', primary: true }] });
@@ -12755,7 +12692,8 @@ window.SimEngine = {
       const moves = (s.lastTransfers || []).slice().sort((a, b) => (b.rating || 0) - (a.rating || 0));
       const flips = s.lastPortalFlips || [], star = moves[0];
       const schools = typeof PortalBoard !== 'undefined' ? PortalBoard.schoolRows({ moves, recruits: this.nextFreshmen().map(r => ({ school: r.school, rank: Number(r.rsci) || null, rating: parseFloat(r.rating) || 0 })) }).sort((a, b) => a.place - b.place).slice(0, 4) : [];
-      C.play({ id: 'portalShow', label: 'Transfer portal', scenes: [
+      const trail = moves.slice(0, 70).map(t => [t.juco ? '' : this.getTeamLogo(t.from), this.getTeamLogo(t.to)]);
+      C.play({ id: 'portalShow', label: 'Transfer portal', bg: trail.length ? { pairs: trail } : null, scenes: [
         { ms: 2600, html: C.titleCard(`${s.year + 1} offseason`, 'The portal<br>is open', `<span data-count="${moves.length}">0</span> players are on the move.`) },
         star ? { ms: 3600, school: this.getTeamLogo(star.to), html: C.hero({ logo: this.getTeamLogo(star.to), kicker: `${this.esc(star.from)} to ${this.esc(star.to)}`, title: this.esc(star.name), sub: `${star.pos} · ${this.esc(star.reason || '')}`, stats: [[star.ppg, 'points'], [star.rpg || '0.0', 'rebounds'], [star.apg || '0.0', 'assists']] }) } : null,
         moves.length > 1 ? { ms: 4600, html: C.heading('Biggest names') + `<div class="cs-list">${moves.slice(1, 7).map((t, i) => `<div class="cs-row cs-item" style="--d:${i * 120}ms">${t.juco ? '' : logo(t.from)}<span class="cs-arrow">&rarr;</span>${logo(t.to)}<span class="cs-name">${this.esc(t.name)}</span><span class="cs-meta">${t.pos} · ${t.ppg} ppg · ${this.esc(t.reason || '')}</span></div>`).join('')}</div>` } : null,
@@ -12767,11 +12705,21 @@ window.SimEngine = {
       const sm = this.currentSummer();
       if (!sm || !sm.aau) return;
       const circs = sm.aau.circuits;
-      C.play({ id: 'summerShow', label: 'Summer circuit', scenes: [
+      const court = { photo: 'aau' }, cup = { photo: 'fiba' };
+      C.play({ id: 'summerShow', label: 'Summer circuit', bg: court, scenes: [
         { ms: 2600, html: C.titleCard(`Summer ${sm.season}`, 'The Summer<br>Circuit', `${sm.aau.programs.length} AAU programs${sm.fiba ? ` and the ${this.esc(sm.fiba.name)}` : ''}.`) },
-        { ms: 4200, html: C.heading('On the schedule') + `<div class="cs-list">${circs.map((c, i) => `<div class="cs-row cs-item" style="--d:${i * 170}ms"><span class="cs-name">${this.esc(c.name)}</span><span class="cs-meta">${c.programs} programs · four sessions, then the ${this.esc(c.event)}</span></div>`).join('')}${sm.fiba ? `<div class="cs-row cs-item" style="--d:${circs.length * 170}ms"><span class="cs-name">${this.esc(sm.fiba.name)}</span><span class="cs-meta">16 nations · groups, then the knockouts</span></div>` : ''}</div>` },
+        { ms: 4200, html: C.heading('AAU circuits', 'Four sessions each, then the finals.') + `<div class="cs-list">${circs.map((c, i) => `<div class="cs-row cs-item" style="--d:${i * 170}ms"><span class="cs-name">${this.esc(c.name)}</span><span class="cs-meta">${c.programs} programs · ${this.esc(c.event)}</span></div>`).join('')}</div>` },
+        sm.fiba ? { ms: 3800, bg: cup, html: C.titleCard('16 nations', `<span class="small">${this.esc(sm.fiba.name)}</span>`, 'Group play, then the knockouts.') } : null,
         { ms: 0, html: C.titleCard('', '<span class="small">Session 1 is in the books</span>') }
       ], actions: [{ label: 'See the summer', primary: true }] });
+    } else if (key === 'rosters') {
+      const up = this.nextFreshmen();
+      const top = up.slice().sort((a, b) => (Number(a.rsci) || 999) - (Number(b.rsci) || 999)).slice(0, 5);
+      C.play({ id: 'rostersShow', label: 'Final rosters', bg: this.logoWall(), scenes: [
+        { ms: 2600, html: C.titleCard(`${s.year + 1}-${String(s.year + 2).slice(2)}`, 'Final<br>Rosters', `${(s.lastTransfers || []).length} transfers and ${up.length} newcomers have found their schools.`) },
+        top.length ? { ms: 4200, html: C.heading('Top newcomers') + `<div class="cs-list">${top.map((p, i) => `<div class="cs-row cs-item" style="--d:${i * 150}ms">${logo(p.school)}<span class="cs-name">${this.esc(p.name)}</span><span class="cs-meta">${p.pos} · ${this.esc(p.school)}${p.rsci ? ' · No. ' + p.rsci + ' recruit' : ''}</span></div>`).join('')}</div>` } : null,
+        { ms: 0, html: C.titleCard('', '<span class="small">Rosters are set</span>') }
+      ], actions: [{ label: 'See final rosters', primary: true }] });
     }
   },
 

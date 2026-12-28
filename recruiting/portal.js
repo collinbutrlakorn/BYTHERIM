@@ -25,7 +25,7 @@ const Portal = {
   sheet: [],           // transfers written into the sheet
   universe: null,      // published universe, when there is one
   all: [],             // merged list
-  ready: { sheet: false, universe: false },
+  ready: { sheet: false, universe: false, local: false },
   filters: { season: null, type: 'ALL', pos: 'ALL', q: '' }
 };
 
@@ -186,7 +186,7 @@ function loadPortalData() {
     if (!changed) return;
     applyRecruitFlips();
     if (Portal.ready.sheet && Portal.ready.universe) { mergeTransfers(); Portal.filters.season = defaultPortalSeason(); renderPortal(); }
-  });
+  }).finally(() => { Portal.ready.local = true; if (typeof RecruitMoments !== 'undefined') RecruitMoments.schedule(); });
   (window.Cloud ? Cloud.universe(UNIVERSE_URL) : fetch(UNIVERSE_URL, { cache: 'no-cache' }).then(r => (r.ok ? r.json() : null)))
     .then(u => { Portal.universe = u && u.version ? u : null; applyRecruitFlips(); })
     .catch(() => { Portal.universe = null; })
@@ -382,6 +382,8 @@ function applyOfferLists() {
     r.offers = out.offers;
     r.finalList = out.list ? (out.list === list ? list : { ...out.list, filled: true }) : null;
   });
+  // The page's recruiting news may have changed.
+  if (typeof RecruitMoments !== 'undefined') RecruitMoments.schedule();
   return 1;
 }
 function applySummerLines() {

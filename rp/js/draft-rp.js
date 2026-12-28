@@ -1835,13 +1835,13 @@ const DraftRP = {
       const risers = rows.slice().sort((a, b) => b.pd.stock - a.pd.stock).slice(0, 4);
       const fallers = rows.slice().sort((a, b) => a.pd.stock - b.pd.stock).slice(0, 4);
       const vert = top('maxVert'), sprint = top('sprint', true), lane = top('lane', true);
-      C.play({ id: 'combineShow', theme: 'draft', label: 'Draft Combine', scenes: [
+      C.play({ id: 'combineShow', theme: 'draft', label: 'Draft Combine', bg: { photo: 'combine' }, scenes: [
         { ms: 2600, html: C.titleCard(`${yr} NBA Draft`, 'The<br>Combine', `${rows.length} prospects. Measured, tested, interviewed.`) },
         { ms: 4200, html: C.heading('Standouts') + `<div class="cs-cards">${[
             tile('Wingspan', wing, `${this.fmtIn(wing.pd.meas.wingspan)}`),
             vert ? tile('Max vertical', vert, `${vert.pd.tests.maxVert}"`) : '',
-            sprint ? tile('3/4 sprint', sprint, `${sprint.pd.tests.sprint}s`) : '',
-            lane ? tile('Lane agility', lane, `${lane.pd.tests.lane}s`) : ''
+            sprint ? tile('3/4 sprint', sprint, `${Number(sprint.pd.tests.sprint).toFixed(2)}s`) : '',
+            lane ? tile('Lane agility', lane, `${Number(lane.pd.tests.lane).toFixed(2)}s`) : ''
           ].filter(Boolean).map((h, i) => `<div class="cs-item" style="--d:${200 + i * 350}ms">${h}</div>`).join('')}</div>` },
         { ms: 4200, html: C.heading('Stock watch') + `<div class="cs-bubble"><div><h3>Helped themselves</h3>${risers.map((r, i) => `<div class="cs-row good cs-item" style="--d:${i * 160}ms"><span class="cs-name">${r.p.name}</span><span class="cs-meta">${r.pd.grade}</span></div>`).join('')}</div>
             <div><h3>Hurt themselves</h3>${fallers.map((r, i) => `<div class="cs-row bad cs-item" style="--d:${(i + 4) * 160}ms"><span class="cs-name">${r.p.name}</span><span class="cs-meta">${r.pd.grade}</span></div>`).join('')}</div></div>` },
@@ -1856,7 +1856,7 @@ const DraftRP = {
       const card = (f) => `<div class="cs-pick"><div class="cs-pick-no">No. ${f.pick}</div><div class="cs-pick-team">${logoNba(f)}${f.name}</div>
         <div class="cs-pick-meta">${f.wins}-${f.losses} · ${f.odds}% odds for No. 1${f.pick < f.seed ? ` · jumped from ${this.ordinal(f.seed)}` : f.pick > f.seed ? ` · fell from ${this.ordinal(f.seed)}` : ''}</div></div>`;
       const first = top4.find(f => f.pick === 1);
-      C.play({ id: 'lotteryShow', theme: 'draft', label: 'Draft Lottery', scenes: [
+      C.play({ id: 'lotteryShow', theme: 'draft', label: 'Draft Lottery', bg: { photo: 'lottery', pos: '68% center' }, scenes: [
         { ms: 2400, html: C.titleCard(`${yr} NBA Draft`, 'Draft<br>Lottery', 'Fourteen teams. Four draws.') },
         { ms: 3800, html: C.heading('Picks 14 through 5') + `<div class="cs-list">${late.map((f, i) => `<div class="cs-row cs-item" style="--d:${i * 220}ms"><span class="cs-rank">${f.pick}</span>${logoNba(f)}<span class="cs-name">${f.name}</span><span class="cs-meta">${f.wins}-${f.losses}</span></div>`).join('')}</div>` },
         ...top4.filter(f => f.pick > 1).map(f => ({ ms: 2600, html: card(f) })),
@@ -1870,7 +1870,7 @@ const DraftRP = {
       const good = onePer(visits.filter(x => x.v.grade === 'A+')).slice(0, 5);
       const bad = onePer(visits.filter(x => x.v.grade === 'C' || x.v.grade === 'D' || /intimidated|best player in the class/.test(x.v.note))).slice(0, 5);
       const row = (x, cls, i) => `<div class="cs-row ${cls} cs-item" style="--d:${i * 180}ms">${logoNba({ logo: x.v.logo, name: x.v.team })}<span class="cs-name">${x.p.name}</span><span class="cs-meta">${x.v.note.length > 96 ? x.v.note.slice(0, 94) + '…' : x.v.note}</span></div>`;
-      C.play({ id: 'workoutsShow', theme: 'draft', label: 'Team Workouts', scenes: [
+      C.play({ id: 'workoutsShow', theme: 'draft', label: 'Team Workouts', bg: { photo: 'draft' }, scenes: [
         { ms: 2400, html: C.titleCard(`${yr} NBA Draft`, 'Team<br>Workouts', `${s.cycle && s.cycle.workouts ? s.cycle.workouts.visits : visits.length} visits across the league.`) },
         good.length ? { ms: 4200, html: C.heading('Turning heads') + `<div class="cs-list">${good.map((x, i) => row(x, 'good', i)).join('')}</div>` } : null,
         bad.length ? { ms: 4200, html: C.heading('Tough days') + `<div class="cs-list">${bad.map((x, i) => row(x, 'bad', i)).join('')}</div>` } : null,
@@ -1878,7 +1878,7 @@ const DraftRP = {
       ], actions: [{ label: 'See every workout', primary: true }] });
     } else if (stage === 'deadline') {
       const back = (s.returning || []).slice().sort((a, b) => (a.boardRank || 999) - (b.boardRank || 999));
-      C.play({ id: 'deadlineShow', theme: 'draft', label: 'Withdrawal Deadline', scenes: [
+      C.play({ id: 'deadlineShow', theme: 'draft', label: 'Withdrawal Deadline', bg: { photo: 'draft' }, scenes: [
         { ms: 2400, html: C.titleCard(`${yr} NBA Draft`, 'Decision<br>Day', 'The withdrawal deadline has passed.') },
         { ms: 4400, html: C.heading(`<span data-count="${back.length}">0</span> back to school`, 'The most notable early entrants returning to college.') +
           `<div class="cs-list">${back.slice(0, 8).map((r, i) => `<div class="cs-row cs-item" style="--d:${i * 150}ms"><span class="cs-name">${r.name}</span><span class="cs-meta">${r.school}${r.boardRank < 400 ? ' · #' + r.boardRank : ''}</span></div>`).join('')}</div>` },
@@ -1913,7 +1913,7 @@ const DraftRP = {
     if (r2.length) scenes.push({ ms: 5200, html: C.heading('Round Two') + `<div class="cs-list two">${r2.map((p, i) => `<div class="cs-row cs-item" style="--d:${i * 60}ms"><span class="cs-rank">${p.pick}</span>${p.team ? `<img src="${this.nbaLogo(p.team)}" class="cs-logo" alt="" onerror="this.remove()">` : ''}<span class="cs-name">${p.name}</span><span class="cs-meta">${p.school || ''}</span></div>`).join('')}</div>` });
     scenes.push({ ms: 0, html: C.confetti(40) + C.titleCard('', '<span class="small">The draft is complete</span>', `${picks[0].name} went first overall.`) });
     const inOffseason = s.source === 'local';
-    C.play({ id: 'draftNightShow', theme: 'draft', label: 'Draft Night', scenes,
+    C.play({ id: 'draftNightShow', theme: 'draft', label: 'Draft Night', bg: { photo: 'draft' }, scenes,
       actions: inOffseason && auto
         ? [{ label: 'See every pick', run: () => {} }, { label: 'Back to the NCAA RP', primary: true, run: () => { location.href = './ncaa.html'; } }]
         : [{ label: 'See every pick', primary: true }] });

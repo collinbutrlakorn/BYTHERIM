@@ -1100,3 +1100,19 @@ td.jersey-num { display: table-cell; white-space: nowrap; }
 .tz-lists img { width: 28px; height: 28px; object-fit: contain; }
 .tz-lists b, .tz-lists small { display: block; line-height: 1.15; } .tz-lists li small { color: var(--text-muted); }
 @media (max-width: 900px) { .tz-grid2 { grid-template-columns: 1fr; } .tz-lists ul { display: grid; grid-template-columns: 1fr 1fr; gap: 0 1rem; } }
+
+/* AP Top 25 poster */
+.ap-poster { background: #000 repeating-linear-gradient(32deg, transparent 0 46px, rgba(208,45,52,0.1) 46px 52px); padding: clamp(14px, 3vw, 34px) clamp(8px, 3vw, 34px); margin-bottom: 1.5rem; max-width: 760px; margin-inline: auto; font-family: 'Barlow Semi Condensed', sans-serif; color: #fff; container-type: inline-size; }
+.ap-poster.bare { margin-bottom: 0; }
+.ap-week { display: flex; align-items: center; gap: 0.8rem; color: #e5383f; font-weight: 800; text-transform: uppercase; font-size: clamp(1rem, 5cqw, 2.1rem); line-height: 1; }
+.ap-week::before, .ap-week::after { content: ''; flex: 1; height: 3px; background: #fff; }
+.ap-poster.ap-poster .ap-title { margin: 0.1em 0 0.35em; padding: 0; border: 0; text-align: center; white-space: nowrap; text-transform: uppercase; font-family: 'Barlow Semi Condensed', sans-serif; font-weight: 800; color: #e5383f; font-size: 14.6cqw; line-height: 0.98; letter-spacing: -0.025em; }
+.ap-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: clamp(6px, 2.6cqw, 20px); }
+.ap-grid li { min-width: 0; text-align: center; }
+.ap-tile { position: relative; display: block; width: 100%; aspect-ratio: 1; padding: 13%; border: 0; border-radius: 0; background: #fff; cursor: pointer; }
+.ap-tile img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.ap-tile i { position: absolute; top: 0; left: 0; min-width: 24%; padding: 0.1em 0.2em; background: #d5353d; color: #fff; font: 800 clamp(0.8rem, 3.4cqw, 1.35rem)/1.15 'Barlow Semi Condensed', sans-serif; }
+.ap-tile:hover, .ap-tile:focus-visible { outline: 3px solid #fff; outline-offset: 0; }
+.ap-grid small { display: block; margin-top: 3px; font-size: clamp(0.72rem, 2.5cqw, 0.95rem); font-weight: 600; color: #c9ccd4; white-space: nowrap; }
+.ap-grid em { font-style: normal; margin-left: 0.2em; }
+.ap-grid em.up { color: #3ddc84; } .ap-grid em.down { color: #ff6b6b; } .ap-grid em.new { color: #ffd166; }
