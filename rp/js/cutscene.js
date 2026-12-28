@@ -285,9 +285,9 @@
 
     // The lottery machine: fourteen numbered balls blown around a drum. The
     // four in data-balls come up the tube one at a time into the slots.
-    machine(balls, first) {
-      return `<div class="cs-machine"><canvas class="cs-balls" width="560" height="620" data-balls="${balls.join(',')}" aria-hidden="true"></canvas>
-        <div class="cs-slots" aria-label="Winning combination ${balls.join(', ')}">${balls.map((b, k) => `<span class="cs-slot" data-k="${k}"><b>${b}</b></span>`).join('')}</div></div>`;
+    machine(balls, total = 14) {
+      return `<div class="cs-machine"><canvas class="cs-balls" width="560" height="620" data-balls="${balls.join(',')}" data-total="${total}" aria-hidden="true"></canvas>
+        <div class="cs-slots" aria-label="Ball drawn: ${balls.join(', ')}">${balls.map((b, k) => `<span class="cs-slot" data-k="${k}"><b>${b}</b></span>`).join('')}</div></div>`;
     },
     BALL_AT: [700, 1350, 2000, 2650],          // when each ball is drawn, ms
     runBalls(cv, still) {
@@ -296,9 +296,10 @@
       const drawn = (cv.dataset.balls || '').split(',').map(Number);
       const slot = k => { const s = root.querySelector(`.cs-slot[data-k="${k}"]`); if (s) s.classList.add('in'); };
       if (!g || still) { drawn.forEach((_, k) => slot(k)); root.classList.add('cs-drawn'); if (!g) return; }
-      const W = cv.width, cx = W / 2, cy = 370, RAD = 232, r = 33;
+      const W = cv.width, cx = W / 2, cy = 370, RAD = 232;
+      const total = Number(cv.dataset.total) || 14, r = total > 15 ? 29 : 33;
       const accent = getComputedStyle(cv).getPropertyValue('--cs-a').trim() || '#F0566F';
-      const list = Array.from({ length: 14 }, (_, k) => {
+      const list = Array.from({ length: total }, (_, k) => {
         const a = Math.random() * 6.28, d = Math.random() * (RAD - r - 10);
         return { n: k + 1, x: cx + Math.cos(a) * d, y: cy + Math.sin(a) * d, vx: (Math.random() - 0.5) * 8, vy: (Math.random() - 0.5) * 8, spin: Math.random() * 6.28, up: 0 };
       });

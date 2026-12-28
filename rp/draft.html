@@ -629,6 +629,15 @@
   .stat-toggle .theme-btn.active { color: var(--accent); border-bottom-color: var(--accent); }
   .big-games-net, .big-games-net.up, .big-games-net.down { border: 0; padding: 0; }
   .pos-badge { background: none; padding: 0; }
+
+  .pick-via { color: var(--text-muted); }
+  .logo-credit { color: var(--text-muted); font-size: 0.75rem; margin-top: 0.7rem; }
+  .trade-log { margin-top: 1.6rem; }
+  .trade-log h3 { margin: 0 0 0.4rem; }
+  .trade-log ul { list-style: none; margin: 0; padding: 0; }
+  .trade-log li { display: grid; grid-template-columns: 13rem minmax(0, 1fr); gap: 0.8rem; padding: 0.55rem 0; border-bottom: 1px solid var(--border); font-size: 0.9rem; }
+  .trade-when { color: var(--text-muted); font-size: 0.78rem; }
+  @media (max-width: 640px) { .trade-log li { grid-template-columns: 1fr; gap: 0.1rem; } .pick-table tbody tr td:nth-child(2) .pick-via { display: inline; margin-right: 0.4rem; } }
 </style>
 </head>
 <body>
@@ -688,6 +697,7 @@
 <script src="js/draft-core.js"></script>
 <script src="js/leaders-core.js"></script>
 <script src="js/player-core.js"></script>
+<script src="js/nba-picks.js"></script>
 <script src="js/nba-core.js"></script>
 <script src="js/draft-cycle.js"></script>
 <script src="js/cutscene.js"></script>

@@ -9,26 +9,26 @@ const mb = o => Buffer.byteLength(JSON.stringify(o)) / 1048576;
 
 (async () => {
   // ---- lottery odds ----
-  const league = NBACore.generateLeagueState(2029);
-  ok(league.length === 30, '30 NBA franchises');
+  const league = NBACore.generateLeagueState(2030);
+  ok(league.length === 32, '32 NBA franchises once the expansion teams play');
   ok(league.every(t => t.wins + t.losses === 82), 'every record totals 82 games');
 
   const byRecord = [...league].sort((a, b) => a.wins - b.wins);
   const counts = {};
   for (let i = 0; i < 3000; i++) {
     const l = NBACore.runLottery(league);
-    counts[l.order[0].id] = (counts[l.order[0].id] || 0) + 1;
+    counts[l.top[0]] = (counts[l.top[0]] || 0) + 1;
   }
   const worst3 = byRecord.slice(0, 3).reduce((s, t) => s + (counts[t.id] || 0), 0) / 30;
-  ok(worst3 > 32 && worst3 < 52, `bottom three win the top pick ${worst3.toFixed(1)}% of the time (real ~42%)`);
+  ok(worst3 > 10 && worst3 < 20, `bottom three win the top pick ${worst3.toFixed(1)}% of the time (3-2-1 lottery, about 15%)`);
 
-  const nonLottery = new Set(byRecord.slice(14).map(t => t.id));
+  const playoff = new Set(byRecord.slice(20).map(t => t.id));
   let jumped = 0;
   for (let i = 0; i < 300; i++) {
     const l = NBACore.runLottery(league);
-    if (l.order.slice(0, 4).some(t => nonLottery.has(t.id))) jumped++;
+    if (l.top.some(id => playoff.has(id) && !l.field.some(f => f.id === id))) jumped++;
   }
-  ok(jumped === 0, 'playoff teams never jump into the top four');
+  ok(jumped === 0, 'only teams in the draw land in the top five');
 
   // ---- mock draft shape ----
   const { Sim } = boot();
@@ -38,8 +38,8 @@ const mb = o => Buffer.byteLength(JSON.stringify(o)) / 1048576;
 
   const board = Sim.computeDraftBigBoard(200);
   const mock = NBACore.buildMockDraft(board, league);
-  ok(mock.picks.length === 60, `sixty picks (${mock.picks.length})`);
-  ok(new Set(mock.picks.map(p => p.player.id)).size === 60, 'no prospect drafted twice');
+  ok(mock.picks.length >= 62 && mock.picks.length <= 64, `two full rounds (${mock.picks.length})`);
+  ok(new Set(mock.picks.map(p => p.player.id)).size === mock.picks.length, 'no prospect drafted twice');
 
   const early = mock.picks.slice(0, 10).reduce((s, p) => s + p.boardRank, 0) / 10;
   const late = mock.picks.slice(50).reduce((s, p) => s + p.boardRank, 0) / 10;

@@ -114,7 +114,7 @@ const keep = (name, snap) => { if (OUT) fs.writeFileSync(path.join(OUT, name + '
   ok(snap.draft.stage === 'live', 'mid-season the draft stage is live');
   ok(snap.draft.year === 2029, 'the 2028-29 season feeds the 2029 draft');
   ok(snap.draft.pool.length >= 60, `in-season board has a full pool (${snap.draft.pool.length})`);
-  ok(Array.isArray(snap.draft.league) && snap.draft.league.length === 30, 'NBA season exists all year for the mock');
+  ok(Array.isArray(snap.draft.league) && snap.draft.league.length === 32, 'NBA season exists all year for the mock');
   ok(snap.draft.pool.some(p => p.name === 'Alberto Rodriguez' && p.scriptedDraft && p.scriptedDraft.overall === 1), 'published prospects carry their scripted pick for the mock');
   ok(snap.draft.pool.every(p => !p.stats || !('totPts' in p.stats)), 'season totals are left out of the published file');
   // International pros: every draft-eligible one is on the board and in

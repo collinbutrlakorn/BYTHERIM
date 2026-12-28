@@ -611,15 +611,16 @@
   // ---------- the lottery and draft night ----------
 
   function runLottery(ctx) {
-    const lot = NB.runLottery(ctx.league, ctx.rng || Math.random);
+    const lot = NB.runLottery(ctx.league, ctx.rng || Math.random, { year: ctx.draftYear, history: ctx.history });
     return {
       order: lot.order.map(t => t.id),
-      winners: lot.lotteryWinners.map(t => ({ id: t.id, name: t.name, logo: t.logo, wins: t.wins, losses: t.losses })),
-      // The 14 lottery teams, worst record first, with where each landed.
-      field: lot.byRecord.slice(0, 14).map((t, i) => ({
-        id: t.id, name: t.name, logo: t.logo, wins: t.wins, losses: t.losses, seed: i + 1,
-        odds: NB.LOTTERY_ODDS[i], pick: lot.order.findIndex(x => x.id === t.id) + 1
-      }))
+      from: lot.from,
+      firstRound: lot.firstRound,
+      top: lot.top,
+      drawSize: lot.drawSize,
+      winners: lot.lotteryWinners.map(t => ({ id: t.id, name: t.name, logo: t.logo, wins: t.wins, losses: t.losses, ...(t.via ? { via: t.via } : {}) })),
+      // Every lottery and expansion slot in the first round, in pick order.
+      field: lot.field
     };
   }
 
@@ -671,8 +672,18 @@
       else if (spec.range) { ranged.push({ entry: e, maxPick: spec.range }); }
     });
     const order = orderTeams(ctx, lottery.order);
+    const night = NB.draftNightTrades(ctx.draftYear, order, lottery.firstRound || 30);
+    const from = (lottery.from || []).slice();
+    night.swaps.forEach(([i, j]) => {
+      // The pick keeps its history; the two owners trade places.
+      const a = order[i], b = order[j];
+      from[i] = from[i] || a.id; from[j] = from[j] || b.id;
+      order[i] = b; order[j] = a;
+      if (from[i] === order[i].id) from[i] = null;
+      if (from[j] === order[j].id) from[j] = null;
+    });
     const draft = NB.buildMockDraft(board, ctx.league, rng, fixed, {
-      lottery: { order, lotteryWinners: orderTeams(ctx, lottery.winners.map(w => w.id)) },
+      lottery: { order, from, firstRound: lottery.firstRound, lotteryWinners: orderTeams(ctx, lottery.winners.map(w => w.id)) },
       interest,
       ranged
     });
@@ -688,6 +699,7 @@
         class: p.class, ppg: st.ppg || '0.0', rpg: st.rpg || '0.0', apg: st.apg || '0.0',
         team: pk.team ? { id: pk.team.id, name: pk.team.name, logo: pk.team.logo } : null,
         boardRank: pk.boardRank,
+        ...(pk.from ? { from: pk.from } : {}),
         scripted: landedScripted,
         ...keptBio(p),
         workedOut: !!(interest && pk.team && interest[pk.team.id] && interest[pk.team.id][p.id] > 0)
@@ -711,7 +723,7 @@
         ...keptBio(p)
       };
     });
-    return { picks, finalBoard };
+    return { picks, finalBoard, trades: night.trades };
   }
 
   // ---------- prospect files ----------
@@ -783,6 +795,7 @@
     const cycle = { ...(ctx.cycle || { year: ctx.draftYear, stage: 'declared', rev: 0 }) };
     const nxt = nextStage(cycle.stage);
     if (!nxt) return null;
+    if (NB.completeLeague) NB.completeLeague(ctx.league, ctx.draftYear);
     const out = { players: {}, state: {} };
     const pd = id => {
       const p = ctx.byId[id];
@@ -836,8 +849,9 @@
       out.state.returningPlayers = returning;
       cycle.deadline = { returning: returning.length, staying: staying.length };
     } else if (nxt.key === 'complete') {
-      const { picks, finalBoard } = runDraft(ctx, cycle.lottery || runLottery(ctx), cycle.interest || {});
-      const lottery = { year: ctx.draftYear, winners: (cycle.lottery || { winners: [] }).winners };
+      const drawn = cycle.lottery || (cycle.lottery = runLottery(ctx));
+      const { picks, finalBoard, trades } = runDraft(ctx, drawn, cycle.interest || {});
+      const lottery = { year: ctx.draftYear, winners: drawn.winners, ...(drawn.top ? { top: drawn.top } : {}) };
       out.state.draftResults = picks;
       out.state.draftLottery = lottery;
       // Files for every pick plus the best of the undrafted, for the 2K
@@ -845,7 +859,7 @@
       const profiles = {};
       picks.forEach(pk => { const f = prospectFile(ctx.byId[pk.id]); if (f) profiles[pk.id] = f; });
       finalBoard.filter(b => b.pick == null).slice(0, 20).forEach(b => { const f = prospectFile(ctx.byId[b.id]); if (f) profiles[b.id] = f; });
-      out.draftEntry = { year: ctx.draftYear, picks, lottery, board: finalBoard, profiles };
+      out.draftEntry = { year: ctx.draftYear, picks, lottery, board: finalBoard, profiles, trades };
       picks.forEach(pk => {
         out.draftFor = out.draftFor || {};
         out.draftFor[pk.id] = { year: ctx.draftYear, pick: pk.pick, round: pk.round, team: pk.team, teamId: pk.team ? pk.team.id : null };

@@ -5692,7 +5692,8 @@ window.SimEngine = {
     if (!this.state.nbaLeagues[draftYear]) {
       this.state.nbaLeagues[draftYear] = NBACore.generateLeagueState(draftYear);
     }
-    return this.state.nbaLeagues[draftYear];
+    // Leagues saved before conferences and expansion are brought up to date.
+    return NBACore.completeLeague(this.state.nbaLeagues[draftYear], draftYear);
   },
 
   upcomingDraftYear() { return this.state.year + 1; },
@@ -7293,6 +7294,7 @@ window.SimEngine = {
       draftYear, byId, rng: rng || Math.random,
       league: this.getNbaLeague(draftYear),
       declarations: this.state.draftDeclarations || [],
+      history: (this.state.draftHistory || []).filter(d => d.year < draftYear).sort((a, b) => a.year - b.year).map(d => d.lottery && d.lottery.top),
       cycle: this.ensureDraftCycle(),
       scriptedFor: p => this.scriptedDraftFor(p),
       fullBoard: limit => board(limit),
@@ -11176,7 +11178,7 @@ window.SimEngine = {
         cycle: cycle ? { year: cycle.year, stage: cycle.stage, lottery: cycle.lottery || null, interest: cycle.interest || null,
           combine: cycle.combine || null, workouts: cycle.workouts || null, deadline: cycle.deadline || null } : null,
         returning: cycle && ['deadline', 'complete'].includes(cycle.stage) ? (this.state.returningPlayers || []) : [],
-        history: (this.state.draftHistory || []).map(d => ({ year: d.year, picks: d.picks, lottery: d.lottery, board: d.board || null }))
+        history: (this.state.draftHistory || []).map(d => ({ year: d.year, picks: d.picks, lottery: d.lottery, board: d.board || null, trades: d.trades || [] }))
       },
       transfers: (this.state.transferHistory || []).map(t => ({
         name: t.name, pos: t.pos, class: t.class, rating: t.rating, ppg: t.ppg,
@@ -12630,7 +12632,7 @@ window.SimEngine = {
             <thead><tr><th>Pick</th><th>Team</th><th>Player</th><th>School</th></tr></thead><tbody>
             ${picks.filter(p => p.round === 1).map(d => `<tr>
               <td class="rank-cell">${d.pick}</td>
-              <td>${d.team ? `<div class="team-cell-wrap"><img src="${nbaLogo(d.team)}" class="xs-logo" alt="" onerror="this.remove()"><span>${d.team.name}</span></div>` : '—'}</td>
+              <td>${d.team ? `<div class="team-cell-wrap"><img src="${nbaLogo(d.team)}" class="xs-logo" alt="" onerror="this.remove()"><span>${d.team.name}${d.from ? ` <small class="pick-via">via ${d.from.name.replace(/^.* (?=\S+$)/, '').replace('Blazers', 'Trail Blazers')}</small>` : ''}</span></div>` : '—'}</td>
               <td><span class="clickable-player" onclick="SimEngine.openPlayerModal('${this.jsArg(d.id)}')">${this.esc(d.name)}</span></td>
               <td><div class="team-cell-wrap"><img src="${this.getTeamLogo(d.school)}" class="xs-logo" alt=""><span>${this.esc(d.school)}</span></div></td>
             </tr>`).join('')}</tbody></table></div></div>

@@ -108,8 +108,8 @@ const { boot, playSeason, ok } = require('./harness');
   // ---- lottery ----
   step();
   const lot = Sim.state.draftCycle.lottery;
-  ok(Sim.state.draftCycle.stage === 'lottery' && lot.order.length === 60 && lot.winners.length === 4, 'lottery drawn: four winners, a 60-pick order');
-  ok(lot.field.length === 14 && lot.field.every(f => f.pick >= 1 && f.pick <= 14), 'the 14 lottery teams all pick in the top 14');
+  ok(Sim.state.draftCycle.stage === 'lottery' && lot.order.length >= 62 && lot.order.length <= 64 && lot.winners.length === 4, 'lottery drawn: four winners, a 32-team order less forfeited picks');
+  ok(lot.drawSize === 16 && lot.field.filter(f => f.expansion).map(f => f.pick).join() === '4,5' && lot.field.every(f => f.pick <= 18), 'sixteen teams in the draw, the expansion teams fourth and fifth');
 
   // ---- workouts ----
   step();
@@ -136,11 +136,13 @@ const { boot, playSeason, ok } = require('./harness');
   step();
   ok(Sim.state.draftCycle.stage === 'complete' && Sim.isDraftComplete(), 'draft night held');
   const picks = Sim.state.draftResults;
-  ok(picks.length === 60 && new Set(picks.map(p => p.id)).size === 60, '60 picks, no one twice');
+  ok(picks.length === lot.order.length && new Set(picks.map(p => p.id)).size === picks.length, `${picks.length} picks, no one twice`);
   const olderFirst = picks.filter(p => p.pick <= 30 && ['JR', 'SR', 'GR'].includes(p.class));
   ok(olderFirst.length >= 2, `upperclassmen go in the first round too (${olderFirst.map(p => `#${p.pick} ${p.class}`).join(', ')})`);
   ok(picks.filter(p => p.pick <= 5).every(p => ['FR', 'SO', 'Pro'].includes(p.class)) || picks.filter(p => p.pick <= 5 && ['JR', 'SR', 'GR'].includes(p.class)).length <= 1, 'the very top of the draft stays young');
-  ok(picks.every((p, i) => p.team && p.team.id === lot.order[i]), 'picks follow the order drawn on lottery night');
+  const swapped = new Set((Sim.state.draftHistory.find(d => d.year === Sim.upcomingDraftYear()).trades || []).flatMap(t => [t.upPick, t.downPick]));
+  ok(picks.every(p => p.team && (swapped.has(p.pick) || p.team.id === lot.order[p.pick - 1])), 'picks follow the order drawn on lottery night, apart from draft-night trades');
+  ok(picks.some(p => p.from && p.from.id !== p.team.id), 'traded picks say whose they were');
   // A mid-major goes in the first round only with exceptional numbers (or
   // a combine that made scouts look again).
   {
@@ -158,12 +160,12 @@ const { boot, playSeason, ok } = require('./harness');
   ok(hist.profiles && picks.every(p => hist.profiles[p.id] && hist.profiles[p.id].stats), 'every pick\'s full profile is kept with the draft');
   const measured = picks.filter(p => (hist.profiles[p.id].predraft || {}).meas);
   ok(picks.filter(p => p.pick <= 30).every(p => (hist.profiles[p.id].predraft || {}).meas) && measured.length >= 40,
-    `with his combine measurements (every first-rounder; ${measured.length} of 60 picks were invited)`);
+    `with his combine measurements (every first-rounder; ${measured.length} of ${picks.length} picks were invited)`);
   {
     const TwoK = require('../js/twok-core.js');
     const cls = TwoK.buildClass(picks.map(p => ({ file: hist.profiles[p.id], pick: p.pick, round: p.round, team: p.team.name })), hist.year);
     const mean = (a, b) => cls.slice(a, b).reduce((s, x) => s + x.ovr, 0) / (b - a);
-    ok(cls.length === 60 && cls.slice(0, 3).every(x => x.ovr >= 76) && mean(0, 10) > mean(10, 30) && mean(10, 30) > mean(30, 60),
+    ok(cls.length === picks.length && cls.slice(0, 3).every(x => x.ovr >= 76) && mean(0, 10) > mean(10, 30) && mean(10, 30) > mean(30, 60),
       `the class converts to 2K rookies on the draft-slot curve (top 10 avg ${mean(0, 10).toFixed(1)}, 11-30 ${mean(10, 30).toFixed(1)}, 31-60 ${mean(30, 60).toFixed(1)})`);
   }
 
