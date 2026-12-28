@@ -82,6 +82,15 @@ const FIX = path.join(__dirname, 'fixtures');
   const snap = Sim.prepSnapshot();
   ok(snap && !snap.sched && Object.keys(snap.who).length > 200, 'and is published for the Recruiting page');
 
+  // Everyone else gets a line too, made from what's written or their level.
+  const played = new Set(C.lines(P).keys());
+  const out = people.filter(p => !p.intl && !played.has(p.id) && p.cls >= year + 1 && p.cls <= year + 4);
+  ok(out.length > 20 && snap.fill.length === out.length, `those outside these teams have a line too (${snap.fill.length})`);
+  ok(snap.fill.every(([, cls, l]) => l.length === 13 && l[12] === 1 && l[1] >= 10 && l.slice(2, 9).every(v => Number.isFinite(v) && v >= 0) && parseFloat(l[9]) > 20 && parseFloat(l[9]) < 75), 'each of them believable, and marked as made up');
+  ok(JSON.stringify(Sim.prepSnapshot().fill) === JSON.stringify(snap.fill), 'the same every time');
+  const big = out.filter(p => p.cls === year + 1 && p.written && p.written.hs && p.written.hs[2] >= 30);
+  ok(big.every(p => snap.fill.find(r => r[0] === p.name && r[1] === p.cls)[2][3] === p.written.hs[2]), `a written 30-a-game senior averages it (${big.length})`);
+
   // Final ranks go with him to college.
   const live = Sim.liveRecruitingSnapshot();
   ok(live.v === 2 && live.classes.length === 4 && live.players.some(x => x.c === year + 4), 'every class in high school is published as it stands today');
@@ -99,6 +108,7 @@ const FIX = path.join(__dirname, 'fixtures');
   S.year = year + 2; S.hsCalendar = null; Sim.advanceHsCalendar();
   const kept = Sim.prepSnapshot().past;
   ok(kept.map(x => x.year).join() === `${year},${year + 1}` && kept.every(x => x.p.length > 200 && x.p.some(row => row[3])), `every season's lines and honors are kept (${kept.map(x => x.p.length).join(', ')} players)`);
+  ok(kept.every(x => x.p.some(row => row[2] && row[2][12] === 1)), 'the made-up lines stay on file with the rest');
   // A save from before this change still has its last season.
   const old = C.pastSeasons(undefined, S.prepPrev, S.allRecruits);
   ok(old.length === 1 && old[0].year === year + 1 && old[0].p.length > 200, 'and an older save keeps the one it had');

@@ -600,10 +600,42 @@
     return (recruits || []).filter(r => !r.fromOthers && Number(r.recClassYear) > year && Number(r.recClassYear) <= year + 4).map(r => ({
       id: r.id, name: r.name, rank: Number(r.rsci) || null, talent: H ? H.proTalent(r) : Number(r.rating) || 72, recRating: Number(r.recRating) || 0,
       pos: r.pos || '', ht: r.height || '', cls: Number(r.recClassYear), written: r.written || null, hs: r.hs || '', state: r.state || '', hometown: r.hometown || '', dob: r.dob || '',
+      intl: !!(H && H.isInternational && H.isInternational(r)),
       // What his scouting report says of his jumper: 1 a shooter, -1 not one.
       sh: r.scout && RG().traitsOf ? RG().traitsOf(r.scout).shoot : 0
     }));
   }
+  // ---------- everyone else's season ----------
+  // A US recruit who played on none of the simulated teams still had a
+  // season: a line made from his written numbers (or his level), the same
+  // every time for him and that year. A 13th value marks it as made up, so
+  // it stays off leaderboards. [team, gp, mpg, ppg, rpg, apg, spg, bpg,
+  // topg, fg, fg3, ft, 1].
+  function filler(p, year) {
+    const yrs = clamp((p.cls || year + 1) - year - 1, 0, 3);
+    const l = SC().writtenLine(p, 'hs');
+    const rng = rngFor(`filler|${String(p.name).toLowerCase()}|${p.cls}|${year}`);
+    const exact = yrs === 0 && l.from === 'hs' && l.ppg >= BIG_SCORER;
+    const age = exact ? 1 : 1 - 0.13 * yrs;
+    const wob = () => (exact ? 1 : 1 + gauss(rng) * 0.07);
+    const n = (v, d) => r1(Math.max(0, (v == null ? d : v) * age * wob()));
+    const big = SC().isBigPos(p.pos);
+    const frac = (v, d) => (v == null || v <= 0 || v > 100 ? d : v / 100);
+    const e = { twoPPct: frac(l.fg2, big ? 0.56 : 0.48), threePPct: frac(l.fg3, 0.3), ftPct: frac(l.ft, 0.68), tov: 1, cons: 50 };
+    // Written for his last year, numbers that size are taken as they are.
+    if (!exact) SC().kidShooting(e, p, yrs, true);
+    const share = l.fga2 != null && l.fga3 != null && l.fga2 + l.fga3 > 0 ? l.fga3 / (l.fga2 + l.fga3) : SC().PAR_DEFAULT[p.pos] || 0.35;
+    const pc = v => `${(Math.round(v * 1000) / 10).toFixed(1)}%`;
+    const gp = l.from === 'hs' ? clamp(Math.round(l.gp), 10, 34) : 22 + Math.floor(rng() * 9);
+    const mpg = r1(clamp(l.mpg * (l.from === 'fiba' ? 0.8 : 1), 14, 31) * (1 - 0.07 * yrs));
+    const at = schoolIn(p, year);
+    return [(at && at.name) || '—', gp, mpg, exact ? r1(l.ppg) : n(l.ppg, 10), n(l.rpg, big ? 6 : 3), n(l.apg, big ? 1 : 2.5), n(l.spg, 1), n(l.bpg, big ? 1.1 : 0.2), r1((l.topg == null ? 2 : l.topg) * wob()),
+      pc(e.twoPPct * (1 - share) + e.threePPct * share), pc(e.threePPct), pc(e.ftPct), 1];
+  }
+  // [name, class, line] for each of them this season.
+  const fillers = (people, year, played) => (people || []).filter(p => !p.intl && !played.has(p.id) && p.cls >= year + 1 && p.cls <= year + 4)
+    .map(p => [p.name, p.cls, filler(p, year)]);
+
   // A finished season in brief: the champions, the national awards, and
   // each recruit's line, for the years after.
   function recap(P, people) {
@@ -633,6 +665,7 @@
       const p = L.byId.get(id);
       if (p) past.push(hon[id] ? [p.name, p.cls, l[id] || null, hon[id]] : [p.name, p.cls, l[id]]);
     });
+    fillers(people.filter(p => !hon[p.id]), P.year, new Set(Object.keys(l))).forEach(row => past.push(row));
     return { hist: { year: P.year, awards, st, nationals: champ('CN'), leagues: LEAGUES.filter(x => x.field).map(x => [x.short, champ(`${x.key}-T`)]),
       palms: champ('COP'), naismith: nm(N.naismith), aa: ((N.aa || [])[0] || []).map(nm) }, prev: { year: P.year, l }, past: { year: P.year, p: past } };
   }
@@ -824,7 +857,9 @@
     const who = {};
     people.forEach(p => { if (on.has(p.id)) who[p.id] = [p.name, p.cls, p.pos, p.rank || 0, gpaOf(p.name)]; });
     const { sched, ...rest } = P;
-    return { ...rest, who, next: P.done ? null : P.steps[P.step].label, up: P.done ? null : /^w\d+$/.test(P.steps[P.step].key) ? sched[Number(P.steps[P.step].key.slice(1))] : null };
+    // Once the season's over, the lines of those who weren't on these teams.
+    const fill = P.done ? fillers(people, P.year, new Set(Object.keys(P.led))) : [];
+    return { ...rest, fill, who, next: P.done ? null : P.steps[P.step].label, up: P.done ? null : /^w\d+$/.test(P.steps[P.step].key) ? sched[Number(P.steps[P.step].key.slice(1))] : null };
   }
   const nameOf = (P, id) => (isDepth(id) ? depthPlayer(P, id).name : (P.who && P.who[id] || [''])[0]);
   const posOf = (P, id) => (isDepth(id) ? depthPlayer(P, id).pos : (P.who && P.who[id] || [])[2] || '');

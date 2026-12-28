@@ -991,7 +991,7 @@
   const gameLine = l => [`${l.pts} pts`, l.reb >= 6 ? `${l.reb} reb` : '', l.ast >= 5 ? `${l.ast} ast` : ''].filter(Boolean).join(', ');
 
 
-  const api = { hash, rngFor, assignPrograms, fibaEvent, buildNations, plan, playStep, simPlay, view, lines, finish, runSummer, snapshot, applyLines, settle, profileTeam, writtenLine, fillPositions, isBigPos, GAME_MIN, LINE_KEYS, unpack, linesOf, line, Ledger, gameScore, offScore, pack, standouts, buzzFor, NATIONS, ROSTER_MIN, ROSTER_MAX, LINE };
+  const api = { hash, rngFor, assignPrograms, fibaEvent, buildNations, plan, playStep, simPlay, view, lines, finish, runSummer, snapshot, applyLines, settle, profileTeam, writtenLine, kidShooting, PAR_DEFAULT, fillPositions, isBigPos, GAME_MIN, LINE_KEYS, unpack, linesOf, line, Ledger, gameScore, offScore, pack, standouts, buzzFor, NATIONS, ROSTER_MIN, ROSTER_MAX, LINE };
   root.SummerCore = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

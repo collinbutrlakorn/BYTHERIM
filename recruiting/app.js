@@ -1451,7 +1451,7 @@ function renderStatsDashboard() {
     const matchesSearch = String(r.name || "").toLowerCase().includes(searchTxt) || String(r.hs || "").toLowerCase().includes(searchTxt);
     const matchesClass = cls === 'ALL' || r.classYear === cls; 
     const matchesPos = selectedStatsPositions.includes(r.pos); 
-    const hasStats = !!shownStats(r, currentStatLevel) && r.stats[currentStatLevel].gp > 0; 
+    const hasStats = !!shownStats(r, currentStatLevel) && r.stats[currentStatLevel].gp > 0 && !r.stats[currentStatLevel].gen; 
     return matchesSearch && matchesClass && matchesPos && hasStats && matchesQueryRules(r, currentStatLevel); 
   });
   

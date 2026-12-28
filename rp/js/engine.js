@@ -236,6 +236,8 @@ window.SimEngine = {
     this.state.prepPrev = null;
     this.state.prepHistory = [];
     this.state.prepPast = [];
+    this.state.honorsYear = null;
+    this.state.honorsKept = true;
     this.state.classFinals = {};
     this.state.departedKeys = null;
     this.state.rosterArchive = {};
@@ -328,6 +330,8 @@ window.SimEngine = {
           this.state.pendingWire = savedState.pendingWire || [];
           this.state.portalYear = savedState.portalYear || null;
           this.state.carouselYear = savedState.carouselYear || null;
+          this.state.honorsYear = savedState.honorsYear || null;
+          this.state.honorsKept = !!savedState.honorsKept;
           this.state.recruitFlips = savedState.recruitFlips || [];
           this.state.coachChanges = savedState.coachChanges || [];
           this.state.lastCoachChanges = savedState.lastCoachChanges || [];
@@ -371,6 +375,7 @@ window.SimEngine = {
             this.state.teams = savedTeams;
             this.state.activePlayers = savedPlayers;
             this.refreshPrestige();
+            this.backfillHonors();
             // Pending recruits aren't saved on their own; rebuild them from
             // the saved class list or the Recruits tab comes back empty.
             this.refreshRecruitPool();
@@ -493,6 +498,8 @@ window.SimEngine = {
           pendingWire: this.state.pendingWire || [],
           portalYear: this.state.portalYear || null,
           carouselYear: this.state.carouselYear || null,
+          honorsYear: this.state.honorsYear || null,
+          honorsKept: !!this.state.honorsKept,
           recruitFlips: this.state.recruitFlips || [],
           coachChanges: this.state.coachChanges || [],
           lastCoachChanges: this.state.lastCoachChanges || [],
@@ -3481,6 +3488,7 @@ window.SimEngine = {
         p.statsConf = this.getZeroStats();
         p.stats = p.statsFull;
         p.accolades = [];
+        if (p.honors) p.honors = p.honors.filter(h => h.year !== this.state.year);
         p.bigGameStock = 0;
         p.bigGames = [];
       });
@@ -3596,11 +3604,11 @@ window.SimEngine = {
     pool.slice(0, 15).forEach((x, i) => {
       const team = i < 5 ? '1st' : (i < 10 ? '2nd' : '3rd');
       const label = `Preseason All-American (${team} Team)`;
-      if (!x.p.accolades.includes(label)) x.p.accolades.push(label);
+      this.giveAccolade(x.p, label);
     });
-    if (pool[0] && !pool[0].p.accolades.includes('Preseason POY')) pool[0].p.accolades.push('Preseason POY');
+    if (pool[0]) this.giveAccolade(pool[0].p, 'Preseason POY');
     const fr = pool.find(x => x.p.class === 'FR');
-    if (fr && !fr.p.accolades.includes('Preseason Freshman of the Year')) fr.p.accolades.push('Preseason Freshman of the Year');
+    if (fr) this.giveAccolade(fr.p, 'Preseason Freshman of the Year');
   },
 
   generateSeasonSchedule() {
@@ -5292,6 +5300,7 @@ window.SimEngine = {
     });
     
     this.state.regularSeasonDone = true;
+    this.awardSeasonHonors();
     this.syncUI();
     this.logNews("Regular season complete. National and Conference awards calculated. Conference Championships are up next.");
   },
@@ -5833,6 +5842,7 @@ window.SimEngine = {
   archiveCompletedSeason() {
     this.track('rp_season_done');
     const year = this.state.year;
+    this.awardSeasonHonors();
 
     // Pros too, so a drafted pro's profile has his season overseas.
     this.draftPool().forEach(p => {
@@ -7940,8 +7950,7 @@ window.SimEngine = {
     const players = [...this.state.activePlayers];
     const { npoy, dpoy, froy, cousy, west, erving, malone, abdulJabbar, coyTeam } = this.computeNationalAwards();
 
-    if(npoy && !npoy.accolades.includes("National POY")) npoy.accolades.push("National POY");
-    if(dpoy && !dpoy.accolades.includes("National DPOY")) dpoy.accolades.push("National DPOY");
+    this.awardSeasonHonors();
 
     const majorAwards = [
       { title: "National Player of the Year", sub: "Naismith / Wooden Trophy", winner: npoy, major: true },
@@ -7982,8 +7991,6 @@ window.SimEngine = {
     const aa1 = sortedAll.slice(0, 5);
     const aa2 = sortedAll.slice(5, 10);
     const aa3 = sortedAll.slice(10, 15);
-
-    aa1.forEach(p => { if(!p.accolades.includes("1st Team All-American")) p.accolades.push("1st Team All-American"); });
 
     const renderAaCard = (teamName, teamList) => {
       let rows = '';
@@ -8043,36 +8050,13 @@ window.SimEngine = {
       return;
     }
 
-    const confPlayers = this.state.activePlayers.filter(p => this.matchesConfFilter(p.conference, confName));
-    if (confPlayers.length === 0) {
+    const picks = this.conferenceAwardPicks(confName);
+    if (!picks) {
       confBodyEl.innerHTML = `<p class="sub-text">No players found for conference: ${confName}</p>`;
       return;
     }
-
-    // Winners play: 20+ minutes a game (12+ for the Sixth Man).
-    const regulars = this.awardPool(confPlayers);
-    const base = regulars.length >= 10 ? regulars : confPlayers;
-    const sortedConf = [...base].sort((a,b) => b.awardScore - a.awardScore);
-    const sortedDef = [...base].sort((a,b) => b.defensiveScore - a.defensiveScore);
-    const sortedFresh = [...base].filter(p => p.class === 'FR').sort((a,b) => b.awardScore - a.awardScore);
-    const sorted6m = this.awardPool(confPlayers, 'sixth').filter(p => this.isSixthMan(p))
-      .sort((a,b) => b.awardScore - a.awardScore);
-    const sortedMip = base.map(p => ({ p, d: this.improvementOf(p) })).filter(x => x.d != null && x.d > 0)
-      .sort((a, b) => b.d - a.d).map(x => x.p);
-
-    const cpoy = sortedConf[0];
-    const cdpoy = sortedDef[0];
-    const croty = sortedFresh[0] || null;
-    const c6moy = sorted6m[0] || null;
-    const cmip = sortedMip[0] || null;
+    const { cpoy, cdpoy, croty, c6moy, cmip, conf1st, conf2nd, freshTeam: confFreshTeam, defTeam: defPool } = picks;
     const ccoy = this.coachAward(this.state.teams.filter(t => this.matchesConfFilter(t.conference, confName)), false);
-
-    if(cpoy && !cpoy.accolades.includes(`${confName} POY`)) cpoy.accolades.push(`${confName} POY`);
-    if (!cpoy) { confBodyEl.innerHTML = `<p class="sub-text">No qualifying players for ${confName}.</p>`; return; }
-    
-    const conf1st = sortedConf.slice(0, 5);
-    const conf2nd = sortedConf.slice(5, 10);
-    const confFreshTeam = sortedFresh.slice(0, 5);
 
     const safeN = p => p.name.replace(/'/g, "\\'");
     const safeI = p => String(p.id).replace(/'/g, "\\'");
@@ -8153,17 +8137,14 @@ window.SimEngine = {
       </div>
 
       <div class="all-american-container conf-teams-2x2">
-        ${this.renderConfTeamTable("1st Team All-" + confName, conf1st)}
-        ${this.renderConfTeamTable("2nd Team All-" + confName, conf2nd)}
+        ${this.renderConfTeamTable("1st Team All-" + this.confAwardName(confName), conf1st)}
+        ${this.renderConfTeamTable("2nd Team All-" + this.confAwardName(confName), conf2nd)}
         ${this.renderConfTeamTable("All-Freshman Team", confFreshTeam)}
         <!--ALLDEF-->
       </div>
     `;
 
     // All-Defensive team, picked on defensive impact rather than scoring.
-    const defPool = [...base]
-      .sort((x, y) => y.defensiveScore - x.defensiveScore)
-      .slice(0, 5);
 
     if (defPool.length) {
       html = html.replace('<!--ALLDEF-->', `<div class="award-table-card">
@@ -8409,9 +8390,6 @@ window.SimEngine = {
       .map(c => `<span class="clickable-school" onclick="SimEngine.goToTeamFromPlayer('${c.replace(/'/g, "\\'")}')">${c}</span>`)
       .join(', ');
 
-    const accolades = player.accolades || [];
-    const preseason = accolades.filter(a => /preseason/i.test(a));
-    const postseason = accolades.filter(a => !/preseason/i.test(a));
 
     // Career table: every archived season plus the one in progress.
     const seasons = [...(player.seasonHistory || [])];
@@ -8501,10 +8479,7 @@ window.SimEngine = {
         <button class="outline-btn btn-sm pp-team-btn" onclick="SimEngine.goToTeamFromPlayer('${this.jsArg(player.school || '')}')">Team page</button>
       </div>
 
-      ${(preseason.length || postseason.length) ? `<div class="player-accolade-block">
-        ${preseason.length ? `<div><span class="accolade-tag preseason">Preseason</span> ${preseason.join(' • ')}</div>` : ''}
-        ${postseason.length ? `<div><span class="accolade-tag postseason">Honors</span> ${postseason.join(' • ')}</div>` : ''}
-      </div>` : ''}
+      ${this.honorChips(player)}
 
       ${player.departed ? `<div class="card pp-left"><b>${player.leftFor === 'draft' && player.draft ? `Left for the ${player.draft.year} NBA Draft` : player.leftFor === 'undrafted' ? 'Declared for the draft and went undrafted' : 'Graduated'}</b>
         <span>after the ${this.seasonLabelFor(player.leftAfter)} season${player.isPro && player.club ? ` · played professionally for ${this.esc(player.club)}` : ''}. The numbers are from his final season.</span></div>` : ''}
@@ -9402,6 +9377,104 @@ window.SimEngine = {
     if (!player) return;
     player.accolades = player.accolades || [];
     if (!player.accolades.includes(text)) player.accolades.push(text);
+    this.recordHonor(player, this.state.year, text);
+  },
+  // Every honor of his college career as a chip with its season, newest
+  // first and the biggest first within a season.
+  honorChips(player) {
+    const seen = new Set(), list = [];
+    (player.honors || []).concat(player.departed ? [] : (player.accolades || []).map(text => ({ year: this.state.year, text }))).forEach(h => {
+      const key = `${h.year}|${h.text}`;
+      if (!seen.has(key)) { seen.add(key); list.push(h); }
+    });
+    if (!list.length) return '';
+    const weight = t => (/preseason/i.test(t) ? 9 : /^National (D?POY|Freshman)/.test(t) ? 0 : /All-American/.test(t) ? 1
+      : /Final Four|Cousy|West Award|Erving|Malone|Abdul-Jabbar/.test(t) ? 2 : /Region MOP/.test(t) ? 3 : / POY$| DPOY$/.test(t) ? 4 : /Tournament MOP|of the Year|Most Improved/.test(t) ? 5 : /^1st Team/.test(t) ? 6 : 7);
+    list.sort((a, b) => b.year - a.year || weight(a.text) - weight(b.text) || a.text.localeCompare(b.text));
+    return `<div class="pp-honors">${list.map(h => `<span class="pp-honor${/preseason/i.test(h.text) ? ' is-preseason' : ''}"><b>${this.seasonLabelFor(h.year)}</b> ${this.esc(h.text)}</span>`).join('')}</div>`;
+  },
+  // His honors for the life of the save, each with its season.
+  recordHonor(player, year, text) {
+    const list = player.honors || (player.honors = []);
+    if (!list.some(h => h.year === year && h.text === text)) list.push({ year, text });
+  },
+  // "All-American" means the national teams, so the American goes by AAC.
+  confAwardName(conf) { return conf === 'American' ? 'AAC' : conf; },
+  // Who takes each of a conference's awards. Winners play: 20+ minutes a
+  // game (12+ for the Sixth Man).
+  conferenceAwardPicks(confName) {
+    const confPlayers = this.state.activePlayers.filter(p => this.matchesConfFilter(p.conference, confName));
+    if (!confPlayers.length) return null;
+    const regulars = this.awardPool(confPlayers);
+    const base = regulars.length >= 10 ? regulars : confPlayers;
+    const sortedConf = [...base].sort((a,b) => b.awardScore - a.awardScore);
+    const sortedDef = [...base].sort((a,b) => b.defensiveScore - a.defensiveScore);
+    const sortedFresh = [...base].filter(p => p.class === 'FR').sort((a,b) => b.awardScore - a.awardScore);
+    const sorted6m = this.awardPool(confPlayers, 'sixth').filter(p => this.isSixthMan(p))
+      .sort((a,b) => b.awardScore - a.awardScore);
+    const sortedMip = base.map(p => ({ p, d: this.improvementOf(p) })).filter(x => x.d != null && x.d > 0)
+      .sort((a, b) => b.d - a.d).map(x => x.p);
+    return { base, cpoy: sortedConf[0] || null, cdpoy: sortedDef[0] || null, croty: sortedFresh[0] || null, c6moy: sorted6m[0] || null, cmip: sortedMip[0] || null,
+      conf1st: sortedConf.slice(0, 5), conf2nd: sortedConf.slice(5, 10), freshTeam: sortedFresh.slice(0, 5), defTeam: sortedDef.slice(0, 5) };
+  },
+  // Every national and conference award, handed out once when the regular
+  // season is in, whether or not anyone opens the Awards tab.
+  awardSeasonHonors() {
+    const s = this.state;
+    if (!s.regularSeasonDone || !s.activePlayers.length || s.honorsYear === s.year) return;
+    s.honorsYear = s.year;
+    const give = (p, text) => this.giveAccolade(p, text);
+    const n = this.computeNationalAwards();
+    give(n.npoy, 'National POY');
+    give(n.dpoy, 'National DPOY');
+    give(n.froy, 'National Freshman of the Year');
+    give(n.cousy, 'Bob Cousy Award');
+    give(n.west, 'Jerry West Award');
+    give(n.erving, 'Julius Erving Award');
+    give(n.malone, 'Karl Malone Award');
+    give(n.abdulJabbar, 'Kareem Abdul-Jabbar Award');
+    const all = this.awardPool([...s.activePlayers]).sort((a, b) => b.awardScore - a.awardScore);
+    ['1st', '2nd', '3rd'].forEach((t, i) => all.slice(i * 5, i * 5 + 5).forEach(p => give(p, `${t} Team All-American`)));
+    this.getAllConferences().forEach(conf => {
+      const c = this.conferenceAwardPicks(conf);
+      if (!c) return;
+      const cl = this.confAwardName(conf);
+      give(c.cpoy, `${cl} POY`);
+      give(c.cdpoy, `${cl} DPOY`);
+      give(c.croty, `${cl} Freshman of the Year`);
+      give(c.c6moy, `${cl} Sixth Man of the Year`);
+      give(c.cmip, `${cl} Most Improved`);
+      c.conf1st.forEach(p => give(p, `1st Team All-${cl}`));
+      c.conf2nd.forEach(p => give(p, `2nd Team All-${cl}`));
+      c.freshTeam.forEach(p => give(p, `${cl} All-Freshman Team`));
+      c.defTeam.forEach(p => give(p, `${cl} All-Defensive Team`));
+    });
+  },
+  // A save from before honors were kept: what this season has handed out,
+  // and the winners its season history still names.
+  backfillHonors() {
+    const s = this.state;
+    if (s.honorsKept) return;
+    s.honorsKept = true;
+    const everyone = [].concat(s.activePlayers || [], s.proPlayers || [], s.departedArchive || []);
+    // A player who's gone holds his last season's.
+    const on = new Set(s.activePlayers || []);
+    everyone.forEach(p => {
+      const last = (p.seasonHistory || []).reduce((y, h) => Math.max(y, h.year), 0);
+      const year = on.has(p) ? s.year : p.leftAfter || last;
+      if (year) (p.accolades || []).forEach(text => this.recordHonor(p, year, text));
+    });
+    const byId = new Map(everyone.map(p => [p.id, p])), byName = new Map(everyone.map(p => [p.name, p]));
+    (s.seasonHistory || []).forEach(h => {
+      const give = (x, text) => { const p = x && (byId.get(x.id) || byName.get(x.name)); if (p) this.recordHonor(p, h.year, text); };
+      give(h.npoy, 'National POY');
+      give(h.dpoy, 'National DPOY');
+      give(h.froy, 'National Freshman of the Year');
+      const ho = h.honors || {};
+      Object.entries(ho.conf || {}).forEach(([conf, e]) => give(e, `${conf} Tournament MOP`));
+      Object.entries(ho.regions || {}).forEach(([region, e]) => give(e, `NCAA ${region} Region MOP`));
+      if (ho.finalFour) { give(ho.finalFour.mop, 'Final Four Most Outstanding Player'); (ho.finalFour.team || []).forEach(e => give(e, 'NCAA All-Final Four Team')); }
+    });
   },
   ensureHonors() {
     if (!this.state.postseasonHonors || this.state.postseasonHonors.year !== this.state.year) {
@@ -11094,7 +11167,7 @@ window.SimEngine = {
       school: player.school, conference: player.conference, class: player.class, jersey: player.jersey,
       ht: player.ht, wt: player.wt, hometown: player.hometown, hs: player.hs, rsci: player.rsci || null,
       recClassYear: player.recClassYear || null, isPro: !!player.isPro, club: player.club || null,
-      accolades: player.accolades || [], bigGames: player.bigGames || [], bigGameStock: player.bigGameStock || 0,
+      accolades: player.accolades || [], honors: player.honors || [], bigGames: player.bigGames || [], bigGameStock: player.bigGameStock || 0,
       stats: last ? last.stats : null
     });
 

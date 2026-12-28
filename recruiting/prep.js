@@ -106,9 +106,9 @@ function prepPast(P) {
   const by = new Map();
   list.sort((a, b) => b.year - a.year).forEach(season => (season.p || []).forEach(([name, cls, l, honors]) => {
     const key = `${portalKey(name)}|${cls}`;
-    const [team, gp, mpg, ppg, rpg, apg, spg, bpg, topg, fg, fg3, ft] = l || [];
+    const [team, gp, mpg, ppg, rpg, apg, spg, bpg, topg, fg, fg3, ft, gen] = l || [];
     if (!by.has(key)) by.set(key, []);
-    by.get(key).push({ year: season.year, team, line: l ? { gp, mpg, ppg, rpg, apg, spg, bpg, topg, fg, fg3, ft } : null, honors: honors || [] });
+    by.get(key).push({ year: season.year, team, line: l ? { gp, mpg, ppg, rpg, apg, spg, bpg, topg, fg, fg3, ft, ...(gen ? { gen: true } : {}) } : null, honors: honors || [] });
   }));
   return by;
 }
@@ -156,6 +156,8 @@ function applyPrep() {
   const past = prepPast(P), old = prepOldHonors(P);
   const now = new Map();
   D.rec.forEach((r, id) => now.set(r, id));
+  // This season's lines for those outside the simulated teams.
+  const fill = new Map((P.fill || []).map(([name, cls, l]) => [`${portalKey(name)}|${cls}`, l]));
   let n = 0;
   recruits.forEach(r => {
     const c = Number(r.classYear), id = now.get(r);
@@ -167,11 +169,16 @@ function applyPrep() {
     const x = id != null ? D.lines.get(id) : null;
     const rows = seasons.filter(s => s.line && s.line.gp).map(s => ({ label: prepSeason(s.year), team: s.team, line: summerTier(s.line, s.team) }));
     const playing = x && x.a.gp;
-    if (!playing && !rows.length) return;
+    const made = !playing && fill.get(`${portalKey(r.name)}|${c}`);
+    if (!playing && !made && !rows.length) return;
     r.stats = r.stats || {};
     r.statsHistory = r.statsHistory || {};
     if (playing) {
       r.stats.hs = { ...summerTier(x.line, P.teams[x.i].n), sim: true, label: `${prepSeason(P.year)}${P.aw && P.aw.nat ? '' : ' (so far)'}` };
+      n++;
+    } else if (made) {
+      const [team, gp, mpg, ppg, rpg, apg, spg, bpg, topg, fg, fg3, ft] = made;
+      r.stats.hs = { ...summerTier({ gp, mpg, ppg, rpg, apg, spg, bpg, topg, fg, fg3, ft, gen: true }, team), sim: true, label: prepSeason(P.year) };
       n++;
     } else {
       // Nothing yet this season (or he's done with high school): his latest.

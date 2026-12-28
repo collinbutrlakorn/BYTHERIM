@@ -592,7 +592,10 @@ a.outline-btn { text-decoration: none; display: inline-flex; align-items: center
 .pp-chip { display: inline-flex; flex-direction: column; background: var(--bg-color); border: 1px solid var(--border); border-radius: var(--r-sm); padding: 0.3rem 0.65rem; font-weight: 600; font-size: 0.92rem; line-height: 1.2; }
 .pp-chip small { font-size: 0.62rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--text-muted); }
 .pp-team-btn { align-self: flex-start; border-radius: var(--r-pill); }
-.player-page-shell .player-accolade-block { margin-top: 0.9rem; }
+.pp-honors { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-top: 0.9rem; }
+.pp-honor { display: inline-flex; gap: 0.35rem; align-items: baseline; background: #0A6FB8; color: #fff; border-radius: var(--r-pill); padding: 0.2rem 0.6rem; font-size: 0.76rem; font-weight: 600; line-height: 1.35; }
+.pp-honor b { font-weight: 800; opacity: 0.85; font-variant-numeric: tabular-nums; }
+.pp-honor.is-preseason { background: transparent; color: var(--text-muted); border: 1px solid var(--border); }
 .pp-row { display: flex; gap: 0.9rem; margin: 0.9rem 0; flex-wrap: wrap; align-items: stretch; }
 .pp-tiles { flex: 1 1 520px; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0.6rem; }
 .pp-tile { background: var(--card-bg); border: 1px solid var(--border); border-radius: var(--r-md); padding: 0.8rem 0.6rem; text-align: center; display: flex; flex-direction: column; gap: 0.1rem; }
