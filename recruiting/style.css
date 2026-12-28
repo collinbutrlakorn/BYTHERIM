@@ -1150,7 +1150,7 @@ a.query-btn { text-decoration: none; display: inline-flex; align-items: center; 
 .summer-leaders li small { color: var(--text-muted); margin-left: 0.3rem; }
 .summer-leaders li b { float: right; }
 .summer-sheet { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.6); z-index: 1000; display: flex; align-items: flex-start; justify-content: center; padding: 4vh 16px; overflow-y: auto; }
-.summer-sheet-card { background: none; border: 0; padding: 1rem 0 1.2rem; width: min(820px, 100%); border-top: 1px solid var(--border); padding-left: 0; padding-right: 0; }
+.summer-sheet-card { background: var(--bg-color); color: var(--text-main); border: 1px solid var(--border); border-radius: var(--r-lg, 8px); box-shadow: 0 24px 60px rgba(0,0,0,0.45); padding: 1rem 1.1rem 1.2rem; width: min(820px, 100%); }
 .summer-sheet-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; }
 .summer-sheet-top h3 { margin: 0.15rem 0 0; color: var(--text-main); font-size: 1.2rem; }
 .summer-close { border: 1px solid var(--border); background: transparent; color: var(--text-main); font-size: 1.3rem; line-height: 1; width: 2rem; height: 2rem; border-radius: 50%; cursor: pointer; }
