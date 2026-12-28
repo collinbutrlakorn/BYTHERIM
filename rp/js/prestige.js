@@ -87,9 +87,10 @@
     return { history: hist, prestige: Math.round(clamp(hist + shift, 5, 100)) };
   }
 
-  // The rating level a program signs at, from its prestige. Tuned so the
-  // league's average talent matches the old conference-tier ranges.
-  const LEVEL_POINTS = [[0, 61.5], [32, 68.5], [42, 72.5], [52, 77], [64, 81.5], [74, 83.5], [86, 85.5], [100, 87.5]];
+  // The rating level a program signs at, from its prestige. Mid-majors
+  // recruit from a different pool, so there is a real step up to the
+  // high majors (a prestige of 64 and above).
+  const LEVEL_POINTS = [[0, 58], [32, 64], [42, 67.5], [52, 71.5], [60, 74.5], [64, 79], [74, 83], [80, 85], [86, 86.5], [100, 88.5]];
   function programLevel(prestige) {
     const p = clamp(prestige == null ? 42 : prestige, 0, 100);
     for (let i = 1; i < LEVEL_POINTS.length; i++) {

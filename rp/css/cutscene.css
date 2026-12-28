@@ -62,16 +62,20 @@ body.cs-open { overflow: hidden; }
 .cs-logo.big { width: 150px; height: 150px; }
 .cs-logo.mid { width: 80px; height: 80px; }
 
+/* Logos sit straight on the colour; a thin light edge keeps a dark mark
+   readable without putting it in a box. */
+.cs-show { --cs-halo: drop-shadow(0 0 1px rgba(255,255,255,0.9)) drop-shadow(0 0 7px rgba(255,255,255,0.35)) drop-shadow(0 8px 14px rgba(0,0,0,0.35)); }
+
 /* One school, filling the screen */
 .cs-hero { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); align-items: center; gap: 2rem; }
-.cs-hero-logo { grid-column: 2; grid-row: 1; width: 100%; max-height: 62vh; object-fit: contain; animation: csRise 0.7s 0.35s cubic-bezier(.2,.8,.2,1) both; background: #fff; padding: clamp(14px, 3vw, 44px); }
+.cs-hero-logo { grid-column: 2; grid-row: 1; width: 100%; max-height: 62vh; object-fit: contain; animation: csRise 0.7s 0.35s cubic-bezier(.2,.8,.2,1) both; padding: clamp(6px, 1vw, 16px); filter: var(--cs-halo); }
 .cs-hero-text { grid-column: 1; grid-row: 1; min-width: 0; }
 @keyframes csRise { from { opacity: 0; transform: translateY(60px); } to { opacity: 1; transform: none; } }
 
 /* Teams side by side, each in its colour */
 .cs-panels { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); min-height: min(54vh, 460px); }
 .cs-panel { display: flex; flex-direction: column; justify-content: space-between; gap: 1rem; padding: 1.4rem 1.1rem; background: var(--cs-fill, #1b2231); color: var(--cs-ink, #fff); opacity: 0; animation: csRise 0.5s cubic-bezier(.2,.8,.2,1) forwards; animation-delay: calc(300ms + var(--d, 0ms)); }
-.cs-panel img { width: calc(100% + 2.2rem); height: 200px; margin: -1.4rem -1.1rem 0; padding: 26px; object-fit: contain; background: #fff; }
+.cs-panel img { width: calc(100% + 2.2rem); height: 200px; margin: -1.4rem -1.1rem 0; padding: 26px; object-fit: contain; filter: var(--cs-halo); }
 .cs-panel b { display: block; font-size: clamp(1.3rem, 2.4vw, 2.1rem); font-weight: 800; line-height: 1; text-transform: uppercase; }
 .cs-panel small { display: block; margin-top: 0.25rem; font-size: 1rem; font-weight: 500; opacity: 0.85; }
 .cs-panel .cs-card-kicker { color: inherit; opacity: 0.85; }
@@ -117,9 +121,9 @@ body.cs-open { overflow: hidden; }
 
 /* A recruit's schools, side by side */
 .cs-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px; margin-top: 1.2rem; }
-.cs-tiles > div { background: #fff; color: #10131a; padding: 14px 8px 8px; text-align: center; text-shadow: none; }
-.cs-tiles img { width: 100%; height: 74px; object-fit: contain; }
-.cs-show .cs-tiles b { display: block; margin-top: 6px; color: #10131a; font-weight: 800; font-size: 1rem; line-height: 1.1; text-transform: uppercase; }
+.cs-tiles > div { padding: 14px 8px 8px; text-align: center; }
+.cs-tiles img { width: 100%; height: 74px; object-fit: contain; filter: var(--cs-halo); }
+.cs-show .cs-tiles b { display: block; margin-top: 6px; font-weight: 800; font-size: 1rem; line-height: 1.1; text-transform: uppercase; }
 .cs-sub strong { font-weight: 800; text-transform: uppercase; }
 @media (max-width: 700px) { .cs-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } .cs-tiles:has(> div:nth-child(7)) { grid-template-columns: repeat(3, minmax(0, 1fr)); } .cs-tiles img { height: 54px; } }
 

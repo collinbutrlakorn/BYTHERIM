@@ -52,12 +52,16 @@ const ScoutCore = (() => {
     const gp = v0(st, 'gp'), made = v0(st, 'threePm') * gp, att = v0(st, 'threePa') * gp;
     return (made + 0.31 * 40) / (att + 40);
   };
+  // Counting numbers go per 100 possessions, so a player on a slow team or
+  // in fewer minutes is compared fairly.
+  const per100 = (st, per40) => per40 * 100 / (v0(st, 'tempo') || 67.5);
+  const per40of = (st, perGame) => (v0(st, 'mpg') ? perGame * 40 / v0(st, 'mpg') : 0);
   const MEASURES = [
-    ['Scoring', st => v0(st, 'p40pts') + ((val(st, 'tsPct') || 0.5) - 0.55) * 40],
-    ['Shooting', st => shrunk3(st) * 100 + ((val(st, 'ftPct') || 0.65) - 0.7) * 30 + Math.min(v0(st, 'threePa'), 8) * 0.8],
-    ['Playmaking', st => v0(st, 'astPct') - v0(st, 'tovPct') * 0.4 + v0(st, 'apg') * 1.5],
+    ['Scoring', st => per100(st, v0(st, 'p40pts')) + ((val(st, 'tsPct') || 0.5) - 0.55) * 60],
+    ['Shooting', st => shrunk3(st) * 100 + ((val(st, 'ftPct') || 0.65) - 0.7) * 30 + Math.min(per100(st, per40of(st, v0(st, 'threePa'))), 14) * 0.5],
+    ['Playmaking', st => v0(st, 'astPct') - v0(st, 'tovPct') * 0.4 + per100(st, per40of(st, v0(st, 'apg')))],
     ['Rebounding', st => v0(st, 'orebPct') + v0(st, 'drebPct')],
-    ['Defense', st => v0(st, 'p40stl') * 2 + v0(st, 'p40blk') * 1.6 + v0(st, 'dbpm') * 1.2]
+    ['Defense', st => per100(st, v0(st, 'p40stl') * 2 + v0(st, 'p40blk') * 1.6) + v0(st, 'dbpm') * 1.8]
   ];
   // Percentile of each skill among the prospects at his position group.
   function percentiles(player, peers) {

@@ -676,7 +676,7 @@ function fitMinutes(boxes, total = 200, cap = 40) {
 // per-player box score for everyone who played, reconciled so each
 // team's total points exactly equals its final score.
 function simulateSingleGame(homeTeam, awayTeam, opts = {}) {
-  const { homeCourtEdge = 3.0, marginScale = 0.85, marginVarianceStd = 11, paceBase = 148, paceVarianceStd = 9 } = opts;
+  const { homeCourtEdge = 3.0, marginScale = 0.85, marginVarianceStd = 11, paceBase = 151, paceVarianceStd = 9 } = opts;
 
   const homeOvr = homeTeam.simData.teamOvr;
   const awayOvr = awayTeam.simData.teamOvr;
@@ -706,7 +706,8 @@ function simulateSingleGame(homeTeam, awayTeam, opts = {}) {
   // rather than either one dictating outright.
   const hc = homeTeam.coachProfile || {};
   const ac = awayTeam.coachProfile || {};
-  const paceMult = ((hc.pace || 1) + (ac.pace || 1)) / 2;
+  const paceOf = t => (t.simData && t.simData.tempo ? t.simData.tempo / 67.5 : (t.coachProfile || {}).pace || 1);
+  const paceMult = (paceOf(homeTeam) + paceOf(awayTeam)) / 2;
 
   // A caller that knows what these two rosters score (the summer circuit,
   // where lines come from what each player is written to have done) passes

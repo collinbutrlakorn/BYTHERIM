@@ -3625,13 +3625,24 @@ window.SimEngine = {
       }))
       .sort((a, b) => b.score - a.score);
 
+    // Voters spread the honors around: one player a school on the first
+    // team, two at most across all three.
+    const picks = [], count = {};
+    const take = (size, cap) => pool.forEach(x => {
+      if (picks.length >= size || picks.includes(x) || (count[x.p.school] || 0) >= cap) return;
+      picks.push(x);
+      count[x.p.school] = (count[x.p.school] || 0) + 1;
+    });
+    take(5, 1);
+    take(15, 2);
+
     this.state.preseasonAwards = {
       poy: pool[0] ? pool[0].p : null,
       froy: (pool.find(x => x.p.class === 'FR') || {}).p || null,
-      allAmericans: pool.slice(0, 15).map(x => x.p)
+      allAmericans: picks.map(x => x.p)
     };
 
-    pool.slice(0, 15).forEach((x, i) => {
+    picks.forEach((x, i) => {
       const team = i < 5 ? '1st' : (i < 10 ? '2nd' : '3rd');
       const label = `Preseason All-American (${team} Team)`;
       this.giveAccolade(x.p, label);
@@ -4896,6 +4907,19 @@ window.SimEngine = {
     const c = (t && t.coach) || {}, rng = typeof HSCore !== 'undefined' ? HSCore.rngFor(`tempo|${c.id || c.name || (t && t.school)}`) : () => 0.5;
     return Math.round((1 + (rng() + rng() + rng() - 1.5) * 0.075) * 1000) / 1000;
   },
+  // Possessions a game. The coach's style is only part of it: every team
+  // also has its own lean from the roster it has, and it moves a little
+  // from one season to the next.
+  teamTempo(t) {
+    const c = (t && t.coach) || {};
+    const bell = key => {
+      const rng = typeof HSCore !== 'undefined' ? HSCore.rngFor(key) : () => 0.5;
+      return Math.sqrt(-2 * Math.log(Math.max(1e-6, rng()))) * Math.cos(2 * Math.PI * rng());
+    };
+    const own = bell(`lean|${t && t.school}|${c.id || c.name || ''}`), year = bell(`lean|${t && t.school}|${this.state.year}`);
+    const tempo = 67.5 + (this.coachPace(t) - 1) * 36 + own * 2.4 + year * 1.1;
+    return Math.round(Math.max(60, Math.min(76, tempo)) * 10) / 10;
+  },
   // Every team's net rating (adjusted for opponents) and tempo, for the
   // Trapezoid of Excellence (trapezoid.js). Once the NCAA field is set it's
   // the picture on Selection Sunday, before the tournament changes it.
@@ -4903,7 +4927,7 @@ window.SimEngine = {
     const s = this.state, kept = s.trapezoid;
     if (kept && kept.year === s.year && s.ncaaTournament) return kept.rows;
     return s.teams.filter(t => t.simData && t.simData.adjEM != null)
-      .map(t => ({ school: t.school, net: t.simData.adjEM, tempo: Math.round((Trapezoid.TEMPO + (this.coachPace(t) - 1) * 52) * 10) / 10 }));
+      .map(t => ({ school: t.school, net: t.simData.adjEM, tempo: this.teamTempo(t) }));
   },
   trapezoid() {
     const s = this.state, key = `${s.year}|${s.week}|${s.confTourneyStep || 0}|${s.ncaaTournament ? 1 : 0}`;
@@ -4942,6 +4966,8 @@ window.SimEngine = {
       return p => (typeof base === 'function' ? base(p) : base) * (hurt.has(p.id) ? hurt.get(p.id).r.leftAt : 1);
     };
     const hm = rollSide(homeAvail), am = rollSide(awayAvail);
+    home.simData.tempo = this.teamTempo(home);
+    away.simData.tempo = this.teamTempo(away);
     home.simData.rosterRef = homeAvail.available;
     away.simData.rosterRef = awayAvail.available;
     if (this.state.effNorm == null && (opts.homeCourtEdge !== 0 || opts.calibrated)) this.updateEfficiencyNorm();
@@ -5146,6 +5172,12 @@ window.SimEngine = {
     });
     this.state.activePlayers.forEach(p => this.recalculateAverages(p));
     this.applyTorvikBpm();
+    // What a player's team averages in possessions, so he can be compared
+    // per 100 of them: its own tempo, met halfway by its opponents'.
+    const tempo = new Map(this.state.teams.map(t => [t.school, (this.teamTempo(t) + 67.5) / 2]));
+    this.state.activePlayers.forEach(p => [p.stats, p.statsFull, p.statsConf].forEach(st => {
+      if (st && tempo.has(p.school)) st.tempo = tempo.get(p.school);
+    }));
   },
 
   // BPM, OBPM and DBPM from what each player actually did, computed the
@@ -12129,6 +12161,11 @@ window.SimEngine = {
     const noSaveMsg = document.getElementById('noSaveMessage');
     const meta = document.getElementById('homeSaveMeta');
     if (home) home.classList.toggle('has-save', hasSave);
+    // Every school's logo drifting behind the title, much slower than in
+    // the cutscenes.
+    if (home && typeof Cutscene !== 'undefined' && typeof TeamsMaster !== 'undefined') {
+      Cutscene.backdrop(home, { wall: TeamsMaster.map(t => this.getTeamLogo(t.name)).filter(Boolean), slow: 4 });
+    }
     if (loadBtn) loadBtn.disabled = !hasSave;
     if (newBtn) newBtn.textContent = hasSave ? 'Start a new save' : 'Start a New Save';
     if (noSaveMsg) noSaveMsg.style.display = hasSave ? 'none' : 'block';
@@ -12617,7 +12654,9 @@ window.SimEngine = {
     const label = `${s.year}-${String(s.year + 1).slice(2)}`;
     const top = this.getCurrentTop25().slice(0, 5);
     const pa = s.preseasonAwards || this.restorePreseasonAwards() || {};
-    const stars = (pa.allAmericans || []).slice(0, 5);
+    // One to a school, also for a save whose honors were handed out before
+    // that was the rule.
+    const stars = (pa.allAmericans || []).filter((p, i, all) => all.findIndex(q => q.school === p.school) === i).slice(0, 5);
     const fresh = s.activePlayers.filter(p => p.class === 'FR').sort((a, b) => (parseFloat(a.rsci) || 999) - (parseFloat(b.rsci) || 999) || b.rating - a.rating).slice(0, 5);
     const logo = sc => `<img src="${this.getTeamLogo(sc)}" alt="" class="cs-logo">`;
     const scenes = [];

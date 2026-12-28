@@ -165,7 +165,7 @@
     backdrop(el, bg) {
       const art = el.querySelector('.cs-art');
       if (!art) return;
-      const key = !bg ? '' : bg.photo ? `p|${bg.photo}|${bg.tint || ''}|${bg.blur ? 1 : 0}` : bg.wall ? `w|${bg.wall.length}|${bg.wall[0]}` : 'pairs';
+      const key = !bg ? '' : bg.photo ? `p|${bg.photo}|${bg.tint || ''}|${bg.blur ? 1 : 0}` : bg.wall ? `w|${bg.wall.length}|${bg.wall[0]}|${bg.slow || 1}` : 'pairs';
       el.classList.toggle('cs-has-art', !!bg);
       el.classList.toggle('cs-photo', !!(bg && bg.photo));
       if (art.dataset.key === key) return;
@@ -203,7 +203,7 @@
       art.style.setProperty('--cs-cell', `${cell}px`);
       art.innerHTML = Array.from({ length: rows }, (_, r) => {
         const line = all.slice(r * per, r * per + per).join('');
-        return `<div class="cs-lane ${r % 2 ? 'back' : ''}" style="--t:${Math.round(per * (bg.wall ? 3.2 : 7) * (1 + (r % 3) * 0.12))}s">${line}${line}</div>`;
+        return `<div class="cs-lane ${r % 2 ? 'back' : ''}" style="--t:${Math.round(per * (bg.wall ? 3.2 : 7) * (bg.slow || 1) * (1 + (r % 3) * 0.12))}s">${line}${line}</div>`;
       }).join('');
       art.querySelectorAll('img').forEach(img => img.addEventListener('error', () => { img.style.visibility = 'hidden'; }));
     },

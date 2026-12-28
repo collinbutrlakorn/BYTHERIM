@@ -205,7 +205,7 @@ const RPProfile = (() => {
     if (!r) return `${head}${d.predraftHtml || ''}${bigGames(d)}${projections(d)}${d.draftActions || ''}` || '<p class="pf-empty">No draft information for him.</p>';
     const tiles = [['Role', r.role], ['Range', r.range], ['Ceiling', r.ceiling], ['Floor', r.floor]];
     const bars = r.percentiles.length ? card(`Where he ranks among ${GROUP[r.group]}`, `<div class="pf-bars">${r.percentiles.map(p => `<div class="pf-bar${p.pct >= 50 ? ' on' : ''}"><span>${p.label}</span><i><u style="width:${Math.max(3, p.pct)}%"></u></i><b>${p.pct}</b></div>`).join('')}</div>
-      <p class="pf-note">Percentiles against the draft prospects at his position.</p>`) : '';
+      <p class="pf-note">Percentiles against the draft prospects at his position, on a per-100-possessions basis.</p>`) : '';
     const list = (items, cls, sign) => items.map(t => `<li class="${cls}"><b>${sign}</b><span>${esc(t)}</span></li>`).join('');
     const notes = r.notes;
     return `${head}

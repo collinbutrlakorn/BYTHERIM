@@ -100,3 +100,36 @@
   .rp-band.is-draft .rp-nav > button, .rp-band.is-draft .rp-nav > a { padding-left: 5px; padding-right: 5px; letter-spacing: 0; font-size: 12.5px; }
 }
 .rp-band .rp-more, .rp-band .rp-bar .rp-action.quiet { border-color: transparent; }
+
+/* Sim Week: the one button that moves the season along. A cut-corner plate
+   with fast-forward chevrons and a glint that crosses it now and then. The
+   label is set by script, so everything else is drawn in pseudo-elements. */
+.rp-band .rp-bar #simWeekBtn, .rp-band .rp-bar #simWeekGo {
+  position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 9px; overflow: hidden;
+  height: 40px; padding: 0 18px 0 20px; border: 0; border-radius: 0; cursor: pointer;
+  font-size: 15px; font-weight: 800; letter-spacing: 0.9px; text-transform: uppercase; color: var(--accent-contrast);
+  background: linear-gradient(100deg, var(--accent) 55%, color-mix(in srgb, var(--accent) 62%, #7a5cff));
+  clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+  transition: filter 0.15s ease, transform 0.1s ease;
+}
+.rp-band .rp-bar #simWeekBtn::after, .rp-band .rp-bar #simWeekGo::after {
+  content: ''; width: 18px; height: 12px; flex: none; background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 12'%3E%3Cpath d='M0 0h3.6L9 6l-5.4 6H0l5.4-6zM9 0h3.6L18 6l-5.4 6H9l5.4-6z'/%3E%3C/svg%3E") center / contain no-repeat;
+          mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 12'%3E%3Cpath d='M0 0h3.6L9 6l-5.4 6H0l5.4-6zM9 0h3.6L18 6l-5.4 6H9l5.4-6z'/%3E%3C/svg%3E") center / contain no-repeat;
+  transition: transform 0.18s ease;
+}
+.rp-band .rp-bar #simWeekBtn::before, .rp-band .rp-bar #simWeekGo::before {
+  content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 36px; pointer-events: none;
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,0.5), transparent);
+  transform: translateX(-60px) skewX(-22deg); animation: simGlint 5s ease-in-out infinite;
+}
+@keyframes simGlint { 0%, 74% { transform: translateX(-60px) skewX(-22deg); } 96%, 100% { transform: translateX(260px) skewX(-22deg); } }
+.rp-band .rp-bar #simWeekBtn:hover:not(:disabled), .rp-band .rp-bar #simWeekGo:hover:not(:disabled) { filter: brightness(1.12); }
+.rp-band .rp-bar #simWeekBtn:hover:not(:disabled)::after, .rp-band .rp-bar #simWeekGo:hover:not(:disabled)::after { transform: translateX(3px); }
+.rp-band .rp-bar #simWeekBtn:active:not(:disabled), .rp-band .rp-bar #simWeekGo:active:not(:disabled) { transform: translateY(1px) scale(0.98); }
+.rp-band .rp-bar #simWeekBtn:focus-visible, .rp-band .rp-bar #simWeekGo:focus-visible { outline: 2px solid var(--accent-contrast); outline-offset: -5px; }
+.rp-band .rp-bar #simWeekBtn:disabled::before, .rp-band .rp-bar #simWeekGo:disabled::before { animation: none; }
+/* While a week plays, the chevrons run. */
+.rp-band .rp-bar #simWeekBtn.busy::after { animation: simRun 0.6s linear infinite; }
+@keyframes simRun { 0% { transform: translateX(-4px); opacity: 0.3; } 50% { opacity: 1; } 100% { transform: translateX(4px); opacity: 0.3; } }
+@media (prefers-reduced-motion: reduce) { .rp-band .rp-bar #simWeekBtn::before, .rp-band .rp-bar #simWeekGo::before { display: none; } }

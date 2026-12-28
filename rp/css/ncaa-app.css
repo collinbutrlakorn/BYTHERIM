@@ -262,6 +262,10 @@ h3.section-title { font-size: 1.02rem; }
 }
 :root[data-theme="light"] .home-art { background: var(--home-art, none) center / cover no-repeat, radial-gradient(90% 70% at 50% 0%, #cfe6fb 0%, transparent 70%), #f4f7fb; }
 :root[data-theme="light"] .home-art::after { background: linear-gradient(180deg, transparent 50%, var(--bg-color) 100%); }
+/* The logo wall sits over the court art, faded out behind the title. */
+.home-screen > .cs-art { z-index: -1; -webkit-mask-image: radial-gradient(60% 55% at 50% 45%, rgba(0,0,0,0.3), #000 100%); mask-image: radial-gradient(60% 55% at 50% 45%, rgba(0,0,0,0.3), #000 100%); }
+.home-screen > .cs-art.wall { opacity: 0.16; }
+@media (prefers-reduced-motion: reduce) { .home-screen > .cs-art .cs-lane { animation: none; } }
 /* A half court, drawn in lines, drifting slowly behind the title. */
 .home-court {
   position: absolute;
@@ -306,6 +310,12 @@ h3.section-title { font-size: 1.02rem; }
   font-weight: 700; transition: transform 0.15s ease;
 }
 .home-new:hover {}
+/* The way in is the same cut-corner plate as Sim Week. */
+.home-screen .home-continue, .home-screen:not(.has-save) .home-new {
+  background: linear-gradient(100deg, var(--accent) 55%, color-mix(in srgb, var(--accent) 62%, #7a5cff));
+  clip-path: polygon(12px 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%, 0 12px);
+}
+.home-screen .home-continue:hover, .home-screen:not(.has-save) .home-new:hover { filter: brightness(1.1); }
 /* With a save, starting over is the quiet option. */
 .home-screen.has-save .home-new {
   background: transparent; box-shadow: none;
