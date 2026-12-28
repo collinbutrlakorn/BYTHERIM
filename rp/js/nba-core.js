@@ -316,6 +316,9 @@ function fitBonus(team, prospect) {
 // What being ready to play now is worth to a team picking after the lottery.
 const READY_NOW = { JR: 6, SR: 13, GR: 13 };
 
+const DCore = typeof module !== 'undefined' && typeof require === 'function' ? require('./draft-core.js')
+  : (typeof window !== 'undefined' ? window.DraftCore : null);
+
 function buildMockDraft(board, league, rng = Math.random, fixed = {}, opts = {}) {
   const r = rngPick(rng);
   const lottery = opts.lottery || runLottery(league, r, { history: opts.history });
@@ -370,6 +373,11 @@ function buildMockDraft(board, league, rng = Math.random, fixed = {}, opts = {})
     const inRange = e => !e.floorPick || pickNum >= (e.floorPick > 15 ? 27 : 15);
     let shortlist = available.filter(inRange).slice(0, Math.min((opts.interest ? 8 : 6) + (late ? 6 : 0), available.length));
     if (!shortlist.length) shortlist = available.slice(0, 1);
+    // Now and then a team swings on tools: it looks past the flaws of a
+    // young, gifted player a little further down the board.
+    const swing = r() < (pickNum <= 3 ? 0 : 0.22);
+    const raw = e => swing && !!DCore && DCore.flawedUpside(e);
+    if (swing) available.filter(inRange).slice(0, shortlist.length + 10).forEach(e => { if (raw(e) && !shortlist.includes(e)) shortlist.push(e); });
     // Still-open ranged locks are weighed by every team inside their
     // window, even if their raw score wouldn't put them in the natural
     // shortlist.
@@ -381,7 +389,7 @@ function buildMockDraft(board, league, rng = Math.random, fixed = {}, opts = {})
       const liked = (interest[team.id] || {})[entry.player.id] || 0;
       const cls = entry.player.isPro ? '' : String(entry.player.class || '').toUpperCase();
       const ready = late ? (READY_NOW[cls] || 0) : 0;
-      const score = entry.score + fitBonus(team, entry.player) + liked + ready + (r() - 0.5) * 2.5;
+      const score = entry.score + fitBonus(team, entry.player) + liked + ready + (raw(entry) ? 7 : 0) + (r() - 0.5) * 2.5;
       if (score > bestScore) { bestScore = score; best = entry; }
     });
     const idx = available.indexOf(best);

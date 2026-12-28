@@ -552,7 +552,7 @@ const DraftRP = {
     const invites = Math.min(78, c.pool ? c.pool.length : 0);
     const onClock = s.lottery && s.lottery.winners && s.lottery.winners[0] ? s.lottery.winners[0].name : null;
     const copy = {
-      combine: ['The Draft Combine', `The top ${invites} declared prospects measure, test, shoot and interview in front of all 30 teams.`],
+      combine: ['The Draft Combine', `The top ${invites} declared prospects measure, test, shoot and interview in front of every team.`],
       lottery: ['The Draft Lottery', 'The 3-2-1 lottery: every lottery pick is drawn. Find out who picks first.'],
       workouts: ['Team Workouts', 'Prospects visit the teams picking near them — and every front office runs its workouts differently.'],
       deadline: ['The Withdrawal Deadline', 'Early entrants weigh what they heard at the combine and in workouts: stay in the draft, or go back to school.'],
@@ -1442,11 +1442,6 @@ const DraftRP = {
     ['FR', 'Freshmen', p => !p.isPro && (p.draftClass || p.class) === 'FR'],
     ['INTL', 'International', p => !!p.isPro]
   ],
-  TIERS: [
-    [3, 'Tier 1', 'Franchise talent'], [14, 'Tier 2', 'Lottery'], [30, 'Tier 3', 'First round'],
-    [60, 'Tier 4', 'Second round'], [Infinity, 'Watch list', 'Outside the top 60']
-  ],
-
   // His school's logo, or his club's if he's a pro.
   logoFor(p) {
     if (p.isPro) return p.club && typeof ProLogos !== 'undefined' ? ProLogos.path(p.club, '../') : '';
@@ -1516,12 +1511,16 @@ const DraftRP = {
     const s = this.state;
     const filter = this.BOARD_FILTERS.find(f => f[0] === s.boardFilter) || this.BOARD_FILTERS[0];
     const list = s.prospects.map((e, i) => ({ e, rank: i + 1 })).filter(x => filter[2](x.e.player)).slice(0, this.BOARD_SIZE);
-    let from = 0;
-    const tiers = this.TIERS.map(([to, label, name]) => {
-      const inTier = list.filter(x => x.rank > from && x.rank <= to);
-      from = to;
-      return inTier.length ? `<section class="tier-card"><h3><span>${label} · ${name}</span></h3>${inTier.map(x => this.boardRow(x.e, x.rank)).join('')}</section>` : '';
-    }).join('');
+    // Tiers are set on the whole board, so a filter doesn't reshuffle them.
+    const groups = [];
+    const all = DraftCore.boardTiers(s.prospects);
+    list.forEach(x => {
+      const t = all[x.rank - 1];
+      let g = groups[groups.length - 1];
+      if (!g || g.name !== t.name) groups.push(g = { name: t.name, label: t.label, rows: [] });
+      g.rows.push(x);
+    });
+    const tiers = groups.map(g => `<section class="tier-card"><h3><span>${g.label ? g.label + ' · ' : ''}${g.name}</span></h3>${g.rows.map(x => this.boardRow(x.e, x.rank)).join('')}</section>`).join('');
     return `${this.boardTiles()}
       <div class="board-chips" role="group" aria-label="Show">${this.BOARD_FILTERS.map(([key, label]) => `<button type="button" class="${s.boardFilter === key ? 'active' : ''}" onclick="DraftRP.setBoardFilter('${key}')">${label}</button>`).join('')}</div>
       ${tiers || '<p class="empty-table-msg">No prospects match.</p>'}`;

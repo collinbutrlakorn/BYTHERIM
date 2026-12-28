@@ -281,7 +281,7 @@
     parts.sort((a, b) => b[0] - a[0]);
     return { score: s, parts: parts.map(x => x[1]) };
   }
-  const STANDOUT_K = 4.4, STANDOUT_CAP = 11;
+  const STANDOUT_K = 3.3, STANDOUT_CAP = 8;
 
   // Two five-on-five games. The testing is required of everyone; playing is
   // not, and most of the projected first round sits out.
@@ -378,7 +378,9 @@
       Object.keys(f).forEach(k => { f[k] = +f[k].toFixed(2); });
       // A week has its limits: the parts add up, with less from each as they do.
       const week = Object.values(f).reduce((a, b) => a + b, 0);
-      const stock = +(7 * Math.tanh(week / 7) + standout).toFixed(2);
+      // A bad week costs less than a great one earns: teams have a season of
+      // tape to weigh against it.
+      const stock = +((week < 0 ? 4 : 6) * Math.tanh(week / 7) + standout).toFixed(2);
 
       const words = combineWords({ r, p, f, gap, athletic, length, shooting, med, iv, pers, standout, so, stock });
       return {
@@ -565,7 +567,7 @@
       });
       const graded = visits.filter(v => v.grade);
       const avg = graded.length ? graded.reduce((a, v) => a + GRADE_VALUE[v.grade], 0) / graded.length : 0;
-      const stock = +(avg * 1.7 * volatility(rank)).toFixed(2);
+      const stock = +(avg * (avg < 0 ? 1 : 1.45) * volatility(rank)).toFixed(2);
       out.push({ id: p.id, name: p.name, school: p.school, pos: p.pos, rank, personality: pers, visits, stock,
         avgGrade: graded.length ? letter(56 + avg * 16, WORKOUT_GRADES) : null });
     });

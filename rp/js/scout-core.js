@@ -82,6 +82,12 @@ const ScoutCore = (() => {
 
   // ---------- what he is ----------
 
+  // Assist rate or assists a game that only a real passing big reaches.
+  function passingBig(player) {
+    const st = player.stats || {};
+    return groupOf(player.pos) === 'bigs' && !!v0(st, 'gp') && (v0(st, 'astPct') >= 16 || v0(st, 'apg') >= 3);
+  }
+
   function roleOf(player) {
     const st = player.stats || {};
     const g = groupOf(player.pos);
@@ -104,9 +110,10 @@ const ScoutCore = (() => {
       if (dbpm >= 2) return 'Defensive wing';
       return 'Two-way wing';
     }
+    // A big who passes this much is a playmaking big before anything else.
+    if (passingBig(player)) return 'Playmaking big';
     if (threePa >= 2.5 && three >= 0.33) return 'Stretch big';
     if (v0(st, 'blkPct') >= 6) return 'Rim protector';
-    if (ast >= 18) return 'Playmaking big';
     if ((val(st, 'rimRate') || 0) >= 0.6 && v0(st, 'blkPct') >= 2) return 'Rim-running big';
     if (v0(st, 'orebPct') >= 11) return 'Energy big';
     return 'Interior big';
@@ -414,7 +421,7 @@ const ScoutCore = (() => {
     };
   }
 
-  return { report, percentiles, roleOf, rangeOf, groupOf, heightInches, seasonTier };
+  return { report, percentiles, roleOf, passingBig, rangeOf, groupOf, heightInches, seasonTier };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = ScoutCore;

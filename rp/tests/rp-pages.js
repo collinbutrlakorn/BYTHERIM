@@ -113,7 +113,7 @@ function bootRecruiting(universe) {
     ok(d.getElementById('draftCycleBar').textContent.trim() === '', 'draft rp: nothing to run from the official universe mid-season');
     ok(d.querySelector('.draft-view-btn[data-view="mock"]').textContent === 'Mock Draft', 'draft rp: third tab is the mock draft before draft night');
     ok(d.querySelectorAll('#draftBody .prospect-row').length === 30, 'draft rp: big board shows the top 30');
-    ok(d.querySelectorAll('#draftBody .tier-card').length === 3 && /Franchise talent/.test(d.getElementById('draftBody').textContent), 'draft rp: the board opens in tiers');
+    ok(d.querySelectorAll('#draftBody .tier-card').length >= 1 && /Tier 1 · |Second round|First round/.test(d.getElementById('draftBody').textContent), 'draft rp: the board opens in tiers');
     ok(/Preseason top 30/.test(d.getElementById('draftBody').textContent), 'draft rp: preseason board explains it is ranked on talent until games are played');
     ok(d.getElementById('draftSource').innerHTML.trim() === '', 'draft rp: no source switch without a local save');
 

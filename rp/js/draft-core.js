@@ -132,9 +132,14 @@ function smallGuardPenalty(player, cls, evidence, measured) {
   const made = smallGuardCase(player, evidence);
   // An international's stat line already works against him.
   const base = ((SMALL_GUARD[cls] || 11) + Math.max(0, 73 - h) * 2.5) * (player.isPro ? 0.4 : 1);
+  // Listed at 6'2" or better but measuring a shade under at the combine is a
+  // smaller surprise than being listed small: the penalty ramps in with how
+  // far short he came up.
+  const surprise = measured && !isSmallGuard(player) ? Math.min(1, 0.35 + Math.max(0, 73.25 - measured) * 0.45) : 1;
+  const floorPick = made >= SMALL_GUARD_BAR.lottery ? 0 : made >= SMALL_GUARD_BAR.first ? 15 : 31;
   return {
-    penalty: base * Math.max(0, 1 - made * 1.1),
-    floorPick: made >= SMALL_GUARD_BAR.lottery ? 0 : made >= SMALL_GUARD_BAR.first ? 15 : 31
+    penalty: base * Math.max(0, 1 - made * 1.1) * surprise,
+    floorPick: surprise < 0.7 ? Math.min(floorPick, 15) : floorPick
   };
 }
 
@@ -377,9 +382,70 @@ function buildBigBoard(players, winPctFor, limit = 60, opts = {}) {
     .sort((a, b) => b.score - a.score)
     .map(stashPlacement(opts.draftYear))
     .sort((a, b) => b.score - a.score)
+    .map(pedigreePlacement(opts.draftYear))
+    .sort((a, b) => b.score - a.score)
     .map(smallGuardPlacement())
     .sort((a, b) => b.score - a.score)
     .slice(0, limit);
+}
+
+// A top recruit who was only decent as a freshman is still talked about near
+// where he came in: scouts don't drop a top-ten name to the second round
+// over a quiet but respectable season. [RSCI up to, board spot he holds]
+const PEDIGREE_SPOTS = [[5, 12], [8, 16], [12, 19], [16, 24], [20, 28]];
+function pedigreePlacement(draftYear) {
+  let scores = null;
+  return (x, i, all) => {
+    if (!scores) scores = all.map(e => e.score);
+    const p = x.player, st = p.stats || {};
+    const rsci = num(p.rsci, 0);
+    const spot = rsci > 0 && PEDIGREE_SPOTS.find(s => rsci <= s[0]);
+    if (!spot || p.isPro || x.floorPick || (p.draftClass || p.class) !== 'FR') return x;
+    // Decent means a real role and numbers that don't argue against him.
+    if (!(num(st.gp) >= 15 && num(st.mpg) >= 22 && num(st.ppg) >= 9 && num(st.bpm) >= 1.5)) return x;
+    if (all.length < spot[1] + 5) return x;
+    // A bad pre-draft process can still cost him some of that.
+    const pd = p.predraft && (!draftYear || p.predraft.year === draftYear) ? p.predraft : null;
+    const score = scores[spot[1] - 1] - 0.05 - rsci * 0.01 + Math.min(0, pd ? num(pd.stock) : 0) * 0.5;
+    return score > x.score ? { ...x, score, pedigreeLift: score - x.score } : x;
+  };
+}
+
+// Board tiers follow the talent in the class, not fixed spots: how far a
+// prospect stands above the 30th name decides his tier, so one year has
+// several franchise players and another has none.
+const TIER_GAPS = [[27, 'Franchise talent', 4], [19, 'All-Star upside', 8], [11, 'Starter upside', 20]];
+function boardTiers(entries) {
+  const list = entries.map((e, i) => ({ e, rank: i + 1 }));
+  const has = list.length >= 30 && list.every(x => Number.isFinite(x.e.score));
+  const ref = has ? list[29].e.score : 0;
+  const names = [];
+  let level = 0, count = 0;
+  return list.map(x => {
+    let name;
+    if (x.rank > 60) name = 'Watch list';
+    else if (x.rank > 30) name = 'Second round';
+    else {
+      // Never climbs back up: a tier closes once someone falls short of it.
+      while (level < TIER_GAPS.length && (!has || x.e.score - ref < TIER_GAPS[level][0] || count >= TIER_GAPS[level][2])) { level++; count = 0; }
+      count++;
+      name = level < TIER_GAPS.length ? TIER_GAPS[level][1] : x.rank <= 14 ? 'Rest of the lottery' : 'First round';
+    }
+    if (name !== 'Watch list' && !names.includes(name)) names.push(name);
+    return { rank: x.rank, name, label: name === 'Watch list' ? '' : 'Tier ' + (names.indexOf(name) + 1) };
+  });
+}
+
+// Raw but gifted: young, long or explosive, and not yet an efficient player.
+// Some team will talk itself into him on draft night.
+function flawedUpside(entry) {
+  const p = entry.player, st = p.stats || {};
+  const cls = p.draftClass || p.class;
+  if (p.isPro || (cls !== 'FR' && cls !== 'SO') || num(st.gp) < 15) return false;
+  const ht = parseHeightInches(p.ht), ws = parseHeightInches(p.wingspan);
+  const gifted = entry.tools > 0 || num(p.athleticism) >= 82 || (ht && ws && ws - ht >= 3);
+  const ts = num(st.tsPct);
+  return !!gifted && num(st.ppg) >= 9 && ts > 0 && ts < 0.53;
 }
 
 // A small guard who hasn't made his case sits no higher than the end of
@@ -425,8 +491,10 @@ function scoutingTags(entry) {
   else if (entry.smallGuard > 0 || isSmallGuard(p)) tags.push(entry.floorPick ? 'Small guard' : 'Small guard, elite production');
   else if (entry.sizeEdge <= -3) tags.push('Undersized for position');
   if (num(st.gp) >= 5) {
+    if (/^(PF|C|F\/C)$/i.test(String(p.pos || '')) && (num(st.astPct) >= 16 || num(st.apg) >= 3)) tags.push('Playmaking big');
+    if (flawedUpside(entry)) tags.push('Raw, high ceiling');
     if (num(st.bpm) >= 10) tags.push('Dominant two-way impact');
-    if (num(st.p40ast) >= 6) tags.push('Advanced playmaker');
+    if (num(st.p40ast) >= 6 && !tags.includes('Playmaking big')) tags.push('Advanced playmaker');
     if (num(st.p40blk) >= 2.5) tags.push('Rim protector');
     if (num(st.threePPct) >= 0.38 && num(st.threePa) >= 3) tags.push('Knockdown shooter');
     if (num(st.p40stl) >= 2.5) tags.push('Disruptive defender');
@@ -443,7 +511,7 @@ function scoutingTags(entry) {
   return tags.slice(0, 4);
 }
 
-const DraftCore = { isSmallGuard, smallGuardCase, physicalTools, midMajorDiscount, consistencyOf, internationalUpside, birthYear, ageEligible, PRO_LEVEL, parseHeightInches, scoreProspect, competitionFactor, POWER_SIX, STRONG_MID, buildBigBoard, scoutingTags, CLASS_YOUTH, POS_SIZE_TARGET };
+const DraftCore = { boardTiers, flawedUpside, isSmallGuard, smallGuardCase, physicalTools, midMajorDiscount, consistencyOf, internationalUpside, birthYear, ageEligible, PRO_LEVEL, parseHeightInches, scoreProspect, competitionFactor, POWER_SIX, STRONG_MID, buildBigBoard, scoutingTags, CLASS_YOUTH, POS_SIZE_TARGET };
 
 if (typeof module !== 'undefined' && module.exports) module.exports = DraftCore;
 else if (typeof window !== 'undefined') window.DraftCore = DraftCore;
