@@ -63,13 +63,13 @@
     const m = String(ht || '').match(/(\d+)\s*['’-]\s*(\d+(?:\.\d+)?)?/);
     return m ? parseInt(m[1], 10) * 12 + parseFloat(m[2] || '0') : null;
   }
-  // 80.25 -> 6' 8.25"
+  // 80.25 -> 6'8.25"
   function fmtIn(v) {
     if (v == null || isNaN(v)) return '—';
     const ft = Math.floor(v / 12);
     let rest = Math.round((v - ft * 12) * 4) / 4;
     const txt = rest % 1 === 0 ? String(rest) : rest.toFixed(2).replace(/0$/, '');
-    return `${ft}' ${txt}"`;
+    return `${ft}'${txt}"`;
   }
 
   function group(pos) {
@@ -176,11 +176,17 @@
     const g = group(p.pos);
     const text = scoutText(p);
     const listed = inches(p.ht) || (g === 'big' ? 82 : g === 'guard' ? 75 : 79);
-    // Listings run generous; the combine measures barefoot.
-    const barefoot = r2(listed - 0.6 - rng() * 1.1, 0.25);
+    // Most listings are honest to within half an inch. About one in ten is
+    // generous by an inch or more, and a few players have grown past theirs.
+    // His body is his own: measured again next year, it comes out the same.
+    const own = seeded(`body|${p.id || p.name}`);
+    const roll = own();
+    const gap = roll < 0.09 ? -(1.2 + own() * 1.6) : roll > 0.93 ? 1 + own() * 1.1 : clamp(gauss(own) * 0.45 - 0.15, -0.95, 0.9);
+    const barefoot = r2(listed + gap - 1.25, 0.25);
     let wingspan = inches(p.wingspan);
+    if (wingspan) wingspan = clamp(wingspan + gauss(own) * 0.8, barefoot - 2, barefoot + 9.5);
     if (!wingspan) {
-      let ape = APE_NORM[g] + gauss(rng) * 1.9;
+      let ape = APE_NORM[g] + gauss(own) * 1.9;
       if (has(text, 'length', 'long arms', 'wingspan', 'long', 'reach')) ape += 1.6;
       if (has(text, 'rim protect', 'shot block')) ape += 0.8;
       if (has(text, 'short arms', 'undersized') || has(weakText(p), 'length', 'wingspan')) ape -= 1.8;
@@ -249,31 +255,69 @@
   // little to prove, a fringe prospect everything.
   function volatility(rank) { return rank <= 10 ? 0.45 : rank <= 30 ? 1.0 : rank <= 60 ? 1.35 : 1.6; }
 
-  // A combine standout: elite testing, length, shooting, or measuring
-  // bigger than his listing. Teams already know the projected top picks;
-  // for a prospect few have watched (outside the first round, a mid-major,
-  // no national recruiting rank) a standout week is how he gets noticed,
-  // and it can carry him a long way up the board.
+  // How little teams have seen of a prospect. The projected top picks have
+  // nothing left to reveal; for one few have watched (outside the first
+  // round, a mid-major, no national recruiting rank) a great week is how he
+  // gets noticed, and it can carry him a long way: Jalen Williams of Santa
+  // Clara came to the 2022 combine as a second-rounder and went twelfth.
   const POWER = new Set(['ACC', 'Big Ten', 'Big 12', 'SEC', 'Big East', 'Pac-12']);
   function obscurity(p, rank) {
-    let o = rank <= 10 ? 0.15 : rank <= 20 ? 0.4 : rank <= 30 ? 0.7 : rank <= 45 ? 1.0 : 1.3;
-    if (rank > 10 && !p.isPro && p.conference && !POWER.has(p.conference)) o += 0.3;
+    let o = rank <= 10 ? 0.1 : rank <= 20 ? 0.4 : rank <= 30 ? 0.7 : rank <= 45 ? 1.0 : 1.3;
+    if (rank > 10 && !p.isPro && p.conference && !POWER.has(p.conference)) o += 0.35;
     const rsci = num(p.rsci, 0);
     if (rank > 10 && (!rsci || rsci > 100)) o += 0.2;
     return o;
   }
-  function standoutOf(r, athletic, length, shooting) {
+  function standoutOf(r, athletic, length, shooting, scrim) {
     const parts = [];
     let s = 0;
-    const add = (v, why) => { if (v > 0.05) { s += v; parts.push(why); } };
-    if (athletic != null) add(Math.max(0, (athletic - 72) / 28), 'athletic testing');
-    if (r.tests) add(['maxVert', 'sprint', 'lane'].some(k => r.pct[k] >= 97) ? 0.25 : 0, 'a top result in his group');
-    add(Math.max(0, (length - 82) / 18) * 0.6, 'length');
-    if (shooting != null) add(Math.max(0, (shooting - 80) / 20) * 0.7, 'shooting');
+    const add = (v, why) => { if (v > 0.05) { s += v; parts.push([v, why]); } };
+    add(Math.max(0, (athletic - 70) / 28), 'athletic testing');
+    add(['maxVert', 'sprint', 'lane'].some(k => r.pct[k] >= 97) ? 0.2 : 0, 'a top result in his group');
+    add(Math.max(0, (length - 80) / 20) * 0.6, 'length');
+    add(Math.max(0, (shooting - 80) / 20) * 0.6, 'shooting');
     add(Math.max(0, Math.min(1, (r.m.shoes - r.m.listed) / 1.5)) * 0.5, 'measuring bigger than listed');
-    return { score: s, parts };
+    if (scrim) add(Math.max(0, (scrim.score - 74) / 26) * 1.2, 'the scrimmages');
+    parts.sort((a, b) => b[0] - a[0]);
+    return { score: s, parts: parts.map(x => x[1]) };
   }
-  const STANDOUT_K = 5, STANDOUT_CAP = 9;
+  const STANDOUT_K = 4.4, STANDOUT_CAP = 11;
+
+  // Two five-on-five games. The testing is required of everyone; playing is
+  // not, and most of the projected first round sits out.
+  function scrimmage(p, prof, rank, rng) {
+    if (rng() < (rank <= 14 ? 0.92 : rank <= 25 ? 0.6 : rank <= 35 ? 0.2 : 0.04)) return null;
+    const st = p.stats || {}, g = group(p.pos);
+    // How he plays comes mostly from how good he is, not where he's ranked.
+    const form = gauss(rng) * 0.95 + (num(p.rating, 76) - 78) * 0.07 + (prof.motor - 55) * 0.012 + (p.isPro ? 0 : (num(st.bpm, 6) - 7) * 0.06);
+    const min = 20 + Math.round(rng() * 8);
+    const share = min / 40;
+    const at = (v, lo) => Math.max(lo, v);
+    const mult = clamp(1 + form * 0.28, 0.35, 1.9);
+    const pts = at(clamp(num(st.p40pts, 18), 13, 26) * share * mult + gauss(rng), 1);
+    const reb = at(clamp(num(st.p40reb, g === 'big' ? 10 : g === 'wing' ? 7 : 4), 2, 14) * share * (0.85 + mult * 0.15) + gauss(rng) * 0.8, 0);
+    const ast = at(clamp(num(st.p40ast, g === 'guard' ? 5 : 2), 0.8, 9) * share * (0.6 + mult * 0.4) + gauss(rng) * 0.5, 0);
+    const fga = Math.max(4, Math.round(pts * 0.78 + 2 - form));
+    const pct = clamp(0.44 + form * 0.07, 0.2, 0.75);
+    const r1 = v => Math.round(v * 2) / 2;     // an average of two games
+    return { min, pts: r1(pts), reb: r1(reb), ast: r1(ast), fgPct: Math.round(pct * 100), fga,
+      stl: r1(clamp(num(st.p40stl, 1) * share + gauss(rng) * 0.4, 0, 4)), blk: r1(clamp(num(st.p40blk, 0.6) * share + gauss(rng) * 0.4, 0, 4)),
+      score: Math.round(clamp(50 + form * 19, 1, 99)) };
+  }
+
+  // The doctors. Past injuries follow a player here, and now and then
+  // something nobody knew about turns up.
+  const FLAGS = ['a knee several teams want re-imaged', 'a back issue that worried two medical staffs', 'an old stress reaction in his foot', 'a hip that showed more wear than expected', 'an ankle that never fully healed', 'a wrist that may need a procedure this summer'];
+  const MINOR = ['some tendinitis in the knees', 'a sprained ankle from the spring', 'a sore shooting wrist', 'a mild hamstring strain'];
+  function medicalOf(p, draftYear) {
+    const med = (p.injuries || []).filter(x => num(x.severity) >= 3 && num(x.year) >= num(draftYear) - 2);
+    const worst = med.reduce((m, x) => (num(x.severity) > num(m && m.severity) ? x : m), null);
+    if (worst) return { status: num(worst.severity) >= 4 ? 'flag' : 'monitor', text: `his recovery from ${worst.type}`, cost: num(worst.severity) >= 4 ? 2.6 : 1.1 };
+    const own = seeded(`medical|${p.id || p.name}|${draftYear}`), roll = own();
+    if (roll < 0.045) return { status: 'flag', text: FLAGS[Math.floor(own() * FLAGS.length)], cost: 1.8 + own() * 1.6 };
+    if (roll < 0.14) return { status: 'monitor', text: MINOR[Math.floor(own() * MINOR.length)], cost: 0.5 };
+    return { status: 'clear', text: '', cost: 0 };
+  }
 
   function runCombine(ctx) {
     const rng = ctx.rng || Math.random;
@@ -282,74 +326,126 @@
     // Anyone the sheet has going in this draft is always invited.
     board.forEach(e => { if (!invited.includes(e) && ctx.scriptedFor(e.player)) invited.push(e); });
 
+    // Since 2024 every invited prospect has to do all of it: measurements,
+    // strength and agility, shooting, medicals and interviews.
     const rows = invited.map((e, i) => {
       const p = e.player;
       const prof = athleteProfile(p);
       const m = measure(p, rng);
-      // A handful of projected top picks only measure and interview.
-      const skips = i < 6 && rng() < (i < 3 ? 0.6 : 0.35);
-      const tests = skips ? null : testAthlete(p, prof, m, rng);
-      const shots = skips && rng() < 0.7 ? null : shoot(p, rng);
-      return { entry: e, p, rank: i + 1, group: group(p.pos), prof, m, tests, shots, pct: {} };
+      return { entry: e, p, rank: i + 1, group: group(p.pos), prof, m, tests: testAthlete(p, prof, m, rng), shots: shoot(p, rng), scrim: scrimmage(p, prof, i + 1, rng), pct: {} };
     });
 
-    ['lane', 'shuttle', 'sprint', 'standVert', 'maxVert', 'bench'].forEach(k => percentiles(rows, k, r => r.tests ? r.tests[k] : null));
+    ['lane', 'shuttle', 'sprint', 'standVert', 'maxVert', 'bench'].forEach(k => percentiles(rows, k, r => r.tests[k]));
     percentiles(rows, 'ape', r => r.m.ape);
     percentiles(rows, 'reach', r => r.m.reach);
-    percentiles(rows, 'shooting', r => r.shots ? r.shots.spotUp + r.shots.offDribble + r.shots.star : null);
+    percentiles(rows, 'shooting', r => r.shots.spotUp + r.shots.offDribble + r.shots.star);
 
-    const results = rows.map(r => {
+    // A handful of prospects own the week; a good week from anyone else helps
+    // him without rewriting the board.
+    const lift = new Map();
+    rows.map(r => {
+      const so = standoutOf(r, (r.pct.maxVert + r.pct.standVert + r.pct.lane + r.pct.shuttle + r.pct.sprint) / 5, (r.pct.ape + r.pct.reach) / 2, r.pct.shooting, r.scrim);
+      return { r, so, v: so.score >= 0.4 ? Math.min(STANDOUT_CAP, so.score * STANDOUT_K * obscurity(r.p, r.rank)) : 0 };
+    }).sort((a, b) => b.v - a.v).forEach((x, i) => lift.set(x.r, { so: x.so, v: +(i < 6 ? x.v : Math.min(2.6, x.v * 0.4)).toFixed(2) }));
+
+    return rows.map(r => {
       const p = r.p;
-      const athletic = r.tests ? (r.pct.maxVert + r.pct.standVert + r.pct.lane + r.pct.shuttle + r.pct.sprint) / 5 : null;
+      const athletic = (r.pct.maxVert + r.pct.standVert + r.pct.lane + r.pct.shuttle + r.pct.sprint) / 5;
       const length = (r.pct.ape + r.pct.reach) / 2;
-      const shooting = r.shots ? r.pct.shooting : null;
-      const parts = [[athletic, 0.45], [length, 0.25], [shooting, 0.30]].filter(x => x[0] != null);
+      const shooting = r.pct.shooting;
+      const parts = [[athletic, 0.38], [length, 0.22], [shooting, 0.22], [r.scrim ? r.scrim.score : null, 0.18]].filter(x => x[0] != null);
       const w = parts.reduce((a, x) => a + x[1], 0);
       const composite = parts.reduce((a, x) => a + x[0] * x[1], 0) / w;
       const pers = personality(p);
       // Interviews: the room reads personality.
-      const iv = pers === 'coachable' ? 1.0 : pers === 'steady' ? 0.5 : pers === 'confident' ? 0.4
-        : pers === 'brash' ? (rng() < 0.45 ? -1.6 : 0.3) : pers === 'reserved' ? -0.2 : 0.3;
-      const listedGap = r.m.listed - r.m.shoes;
+      const iv = pers === 'coachable' ? (rng() < 0.7 ? 1.2 : 0.4) : pers === 'steady' ? 0.5 : pers === 'confident' ? (rng() < 0.3 ? 1.1 : 0.3)
+        : pers === 'brash' ? (rng() < 0.45 ? -1.8 : 0.3) : pers === 'reserved' ? (rng() < 0.25 ? -1.1 : -0.1) : 0.3;
       const vol = volatility(r.rank);
-      let stock = ((composite - 50) / 50) * 2.6 * vol + iv * 0.8;
-      if (listedGap >= 1.5) stock -= 0.6 * vol;          // measured well short of his listing
-      // Medicals: a serious injury in the last two seasons worries teams,
-      // a torn ACL or Achilles most of all.
-      const med = (p.injuries || []).filter(x => num(x.severity) >= 3 && num(x.year) >= num(ctx.draftYear) - 2);
-      const worst = med.reduce((m, x) => Math.max(m, num(x.severity)), 0);
-      if (worst) stock -= (worst >= 4 ? 1.4 : 0.6) * vol;
-      const so = standoutOf(r, athletic, length, shooting);
-      const standout = so.score >= 0.35 ? +Math.min(STANDOUT_CAP, so.score * STANDOUT_K * obscurity(p, r.rank)).toFixed(2) : 0;
-      stock += standout;
-      stock = +stock.toFixed(2);
+      const gap = r.m.shoes - r.m.listed;
+      const med = medicalOf(p, ctx.draftYear);
+      const half = v => (v - 50) / 50;
 
-      const notes = [];
-      notes.push(`${fmtIn(r.m.barefoot)} barefoot, ${fmtIn(r.m.wingspan)} wingspan (${r.m.ape >= 0 ? '+' : ''}${r.m.ape.toFixed(2).replace(/\.?0+$/, '')}), ${fmtIn(r.m.reach)} standing reach.`);
-      if (!r.tests) notes.push('Measured and interviewed only — skipped athletic testing.');
-      else {
-        if (r.pct.maxVert >= 90) notes.push(`${r.tests.maxVert}" max vertical — near the top of the ${GROUP_LABEL[r.group]}.`);
-        if (r.pct.sprint >= 90) notes.push(`${r.tests.sprint}s three-quarter sprint, among the fastest ${GROUP_LABEL[r.group]} tested.`);
-        if (r.pct.lane >= 90) notes.push(`${r.tests.lane}s lane agility — elite change of direction.`);
-        if (athletic != null && athletic < 22) notes.push('Athletic testing lagged well behind his position group.');
-      }
-      if (r.pct.ape >= 90) notes.push('Length stood out: one of the best wingspan-to-height ratios in his group.');
-      if (listedGap >= 1.5) notes.push(`Measured about ${listedGap.toFixed(1)}" shorter in shoes than his listed ${fmtIn(r.m.listed)}.`);
-      if (r.shots && r.pct.shooting >= 85) notes.push(`Lit up the shooting drills (${r.shots.spotUp}/25 spot-up).`);
-      else if (r.shots && r.pct.shooting <= 15) notes.push('Shooting drills were a struggle.');
-      if (worst) notes.push(`Medicals: teams looked closely at his recovery from ${med[med.length - 1].type}.`);
-      if (standout >= 3) notes.push(`Combine standout: ${so.parts.slice(0, 3).join(', ')} put him on boards that hadn't had him${r.rank > 30 ? ' — one of the biggest risers of the week' : ''}.`);
-      if (iv <= -1) notes.push('Some teams came away from interviews unconvinced.');
-      else if (iv >= 1) notes.push('Interviewed as well as anyone in the class.');
+      // What each part of the week did for him, in points of board score.
+      const f = {
+        measurements: (gap <= -1 ? (gap + 0.5) * 1.1 : gap >= 0.75 ? (gap - 0.4) * 1.3 : 0) * Math.max(0.8, vol) + half(length) * 1.2 * vol,
+        testing: half(athletic) * 1.9 * vol,
+        shooting: half(shooting) * 1.3 * vol,
+        scrimmages: r.scrim ? half(r.scrim.score) * 2.2 * vol : 0,
+        interviews: iv * 0.8,
+        medical: -med.cost * (r.rank <= 10 ? 0.7 : 1)
+      };
+      const { so, v: standout } = lift.get(r);
+      Object.keys(f).forEach(k => { f[k] = +f[k].toFixed(2); });
+      // A week has its limits: the parts add up, with less from each as they do.
+      const week = Object.values(f).reduce((a, b) => a + b, 0);
+      const stock = +(7 * Math.tanh(week / 7) + standout).toFixed(2);
 
+      const words = combineWords({ r, p, f, gap, athletic, length, shooting, med, iv, pers, standout, so, stock });
       return {
         id: p.id, name: p.name, school: p.school, pos: p.pos, group: r.group, rank: r.rank,
-        meas: r.m, tests: r.tests, shooting: r.shots ? { spotUp: r.shots.spotUp, offDribble: r.shots.offDribble, star: r.shots.star } : null,
-        pct: r.pct, athletic: athletic == null ? null : Math.round(athletic), composite: Math.round(composite),
-        grade: letter(composite), personality: pers, interview: iv, profile: r.prof, stock, standout, notes
+        meas: r.m, tests: r.tests, shooting: { spotUp: r.shots.spotUp, offDribble: r.shots.offDribble, star: r.shots.star },
+        scrimmage: r.scrim, medical: { status: med.status, text: med.text }, factors: f,
+        pct: r.pct, athletic: Math.round(athletic), composite: Math.round(composite),
+        grade: letter(composite), personality: pers, interview: iv, profile: r.prof, stock, standout, notes: words.notes, headline: words.headline
       };
     });
-    return results;
+  }
+
+  // The write-up: a paragraph's worth of notes, part by part, and one line
+  // that says why he moved.
+  function combineWords({ r, p, f, gap, athletic, length, shooting, med, iv, pers, standout, so, stock }) {
+    const t = r.tests, g = GROUP_LABEL[r.group];
+    const say = (key, list) => list[Math.floor(hash01(`${p.id}|${key}`) * list.length)];
+    const nth = n => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th'}`;
+    const ape = `${r.m.ape >= 0 ? '+' : ''}${r.m.ape.toFixed(2).replace(/\.?0+$/, '')}`;
+    const notes = [`${fmtIn(r.m.barefoot)} barefoot, ${fmtIn(r.m.wingspan)} wingspan (${ape}), ${fmtIn(r.m.reach)} standing reach.`];
+
+    if (gap <= -1) notes.push(say('short', [`Measured ${Math.abs(gap).toFixed(2).replace(/\.?0+$/, '')}" shorter in shoes than his listed ${fmtIn(r.m.listed)}, and teams noticed.`, `The listing said ${fmtIn(r.m.listed)}. The combine said ${fmtIn(r.m.shoes)} in shoes.`]));
+    else if (gap >= 0.75) notes.push(say('tall', [`Came in taller than advertised: ${fmtIn(r.m.shoes)} in shoes against a listed ${fmtIn(r.m.listed)}.`, `Bigger than his listing by ${gap.toFixed(2).replace(/\.?0+$/, '')}", which opens up another position for him.`]));
+    if (r.pct.ape >= 90) notes.push(`Length stood out: one of the best wingspan-to-height ratios among the ${g}.`);
+    else if (r.pct.ape <= 10) notes.push(`Short arms for his height, which caps the positions he can guard.`);
+
+    const feats = [];
+    if (r.pct.maxVert >= 88) feats.push(`a ${t.maxVert}" max vertical`);
+    if (r.pct.sprint >= 88) feats.push(`a ${t.sprint.toFixed(2)}s three-quarter sprint`);
+    if (r.pct.lane >= 88) feats.push(`a ${t.lane.toFixed(2)}s lane agility run`);
+    if (r.pct.bench >= 92) feats.push(`${t.bench} reps on the bench`);
+    if (feats.length) notes.push(`Tested near the top of the ${g} with ${feats.length > 1 ? feats.slice(0, -1).join(', ') + ' and ' + feats[feats.length - 1] : feats[0]}.`);
+    if (athletic >= 75) notes.push(say('ath', ['One of the best all-around athletes in the building.', 'The testing backed up everything on tape about his athleticism.']));
+    else if (athletic <= 22) notes.push(say('unath', ['Athletic testing lagged well behind his position group.', `Near the bottom of the ${g} in most of the testing; his game has to win with skill.`]));
+    else if (!feats.length) notes.push(`Tested about where teams expected (${nth(Math.round(athletic))} percentile among ${g}).`);
+
+    if (shooting >= 85) notes.push(`Lit up the shooting drills: ${r.shots.spotUp}/25 spot-up, ${r.shots.star}/25 on the star drill.`);
+    else if (shooting <= 15) notes.push(`Shooting drills were a struggle (${r.shots.spotUp}/25 spot-up).`);
+    else notes.push(`${r.shots.spotUp}/25 in the spot-up drill and ${r.shots.offDribble}/15 off the dribble.`);
+
+    const s = r.scrim;
+    if (s) {
+      const line = `${s.pts} points, ${s.reb} rebound${s.reb === 1 ? '' : 's'} and ${s.ast} assist${s.ast === 1 ? '' : 's'} a game in the scrimmages on ${s.fgPct}% shooting`;
+      notes.push(s.score >= 85 ? `${say('hot', ['The best player on the floor', 'Took over the five-on-five'])}: ${line}.`
+        : s.score >= 65 ? `Helped himself in the live games with ${line}.`
+        : s.score <= 20 ? `Never found a rhythm in the five-on-five: ${line}.`
+        : `Averaged ${line}.`);
+    } else notes.push('Did the full testing and sat out the five-on-five, as most projected first-rounders do.');
+
+    if (iv <= -1) notes.push(pers === 'reserved' ? 'Teams found him hard to read in interviews.' : 'Some teams came away from interviews unconvinced.');
+    else if (iv >= 1) notes.push(say('iv', ['Interviewed as well as anyone in the class.', 'Front offices raved about the interview.', 'Broke down his own film in detail; teams loved it.']));
+    if (med.status !== 'clear') notes.push(`Medicals: teams looked closely at ${med.text}.`);
+    if (standout >= 3) notes.push(`Combine standout: ${so.parts.slice(0, 3).join(', ')} put him on boards that hadn't had him${r.rank > 30 ? ', one of the biggest risers of the week' : ''}.`);
+
+    // The one line: what moved him most in the direction he moved.
+    const why = {
+      measurements: f.measurements > 0 ? (gap >= 0.75 ? `measured ${fmtIn(r.m.shoes)} in shoes, bigger than listed` : `${fmtIn(r.m.wingspan)} wingspan`) : (gap <= -1 ? `measured only ${fmtIn(r.m.shoes)} in shoes, listed ${fmtIn(r.m.listed)}` : 'short on length'),
+      testing: f.testing > 0 ? (r.pct.maxVert >= 85 ? `elite testing, ${t.maxVert}" vertical` : 'tested like an elite athlete') : 'tested poorly',
+      shooting: f.shooting > 0 ? 'shot it well in drills' : 'struggled in shooting drills',
+      scrimmages: f.scrimmages > 0 ? `${s && s.pts} points a game in the scrimmages` : 'quiet scrimmages',
+      interviews: f.interviews > 0 ? 'strong interviews' : 'interviews fell flat',
+      medical: `medical concerns over ${med.text}`
+    };
+    const up = stock >= 0;
+    const top = Object.entries(f).filter(x => (up ? x[1] > 0.3 : x[1] < -0.3)).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).slice(0, 2).map(x => why[x[0]]);
+    const line = top.length ? top.join('; ') : 'a week about as expected';
+    return { notes, headline: line.charAt(0).toUpperCase() + line.slice(1) };
   }
 
   // ---------- workouts ----------
@@ -469,7 +565,7 @@
       });
       const graded = visits.filter(v => v.grade);
       const avg = graded.length ? graded.reduce((a, v) => a + GRADE_VALUE[v.grade], 0) / graded.length : 0;
-      const stock = +(avg * 0.9 * volatility(rank)).toFixed(2);
+      const stock = +(avg * 1.7 * volatility(rank)).toFixed(2);
       out.push({ id: p.id, name: p.name, school: p.school, pos: p.pos, rank, personality: pers, visits, stock,
         avgGrade: graded.length ? letter(56 + avg * 16, WORKOUT_GRADES) : null });
     });
@@ -605,6 +701,7 @@
       const pd = p.predraft && p.predraft.year === ctx.draftYear ? p.predraft : null;
       const tags = DC && DC.scoutingTags ? DC.scoutingTags(e) : [];
       return {
+        ...(pd && pd.headline ? { headline: pd.headline } : {}),
         rank: i + 1, id: p.id, name: p.name, school: p.school, pos: p.pos, class: p.class, ht: p.ht,
         ppg: st.ppg, rpg: st.rpg, apg: st.apg, bpm: st.bpm, tsPct: st.tsPct,
         score: +e.score.toFixed(1), tags,
@@ -653,6 +750,23 @@
     };
   }
 
+  // How many places each prospect really moved: the declared board before
+  // the step against the same board with what the step did to him.
+  function noteMoves(ctx, patches, key) {
+    const place = () => { const r = {}; ctx.board().forEach((e, i) => { r[e.player.id] = i + 1; }); return r; };
+    const before = place();
+    const old = {};
+    Object.keys(patches).forEach(id => { const p = ctx.byId[id]; if (p) { old[id] = p.predraft; p.predraft = patches[id]; } });
+    const after = place();
+    Object.keys(old).forEach(id => { ctx.byId[id].predraft = old[id]; });
+    Object.keys(patches).forEach(id => {
+      const x = patches[id];
+      if (!before[id] || !after[id]) return;
+      x[key] = before[id] - after[id];
+      x.move = (key === 'combineMove' ? 0 : x.combineMove || 0) + x[key];
+    });
+  }
+
   // ---------- one step at a time ----------
 
   // ctx:
@@ -682,17 +796,20 @@
         Object.assign(pd(r.id), {
           invited: true, meas: r.meas, tests: r.tests, shooting: r.shooting, pct: r.pct, athletic: r.athletic,
           composite: r.composite, grade: r.grade, personality: r.personality, interview: r.interview,
-          profile: r.profile, combineStock: r.stock, standout: r.standout, notes: r.notes, stock: r.stock, combineRank: r.rank
+          profile: r.profile, combineStock: r.stock, standout: r.standout, notes: r.notes, stock: r.stock, combineRank: r.rank,
+          scrimmage: r.scrimmage, medical: r.medical, factors: r.factors, headline: r.headline
         });
       });
+      noteMoves(ctx, out.players, 'combineMove');
       cycle.combine = {
         invited: results.length,
         tested: results.filter(r => r.tests).length
       };
       // The legacy risers / fallers list the sim's offseason screen reads.
-      out.state.combineResults = results.filter(r => Math.abs(r.stock) >= 1)
-        .sort((a, b) => Math.abs(b.stock) - Math.abs(a.stock)).slice(0, 40)
-        .map(r => ({ id: r.id, name: r.name, school: r.school, direction: r.stock > 0 ? 'rose' : 'fell', amount: Math.max(1, Math.round(Math.abs(r.stock) * 1.6)) }));
+      out.state.combineResults = results.map(r => ({ r, move: (out.players[r.id] || {}).combineMove || 0 }))
+        .filter(x => x.move && (x.r.rank <= 75))
+        .sort((a, b) => Math.abs(b.move) - Math.abs(a.move)).slice(0, 40)
+        .map(({ r, move }) => ({ id: r.id, name: r.name, school: r.school, direction: move > 0 ? 'rose' : 'fell', amount: Math.abs(move), why: r.headline }));
     } else if (nxt.key === 'lottery') {
       cycle.lottery = runLottery(ctx);
     } else if (nxt.key === 'workouts') {
@@ -710,6 +827,7 @@
         if (!x.personality) x.personality = r.personality;
         x.stock = +((x.combineStock || 0) + r.stock).toFixed(2);
       });
+      noteMoves(ctx, out.players, 'workoutMove');
       cycle.interest = interest;
       cycle.workouts = { prospects: results.length, visits: results.reduce((a, r) => a + r.visits.length, 0) };
     } else if (nxt.key === 'deadline') {

@@ -10,7 +10,7 @@ const d1=new JSDOM(html,{url:"http://localhost/recruiting/",runScripts:"outside-
 const w1=d1.window,c1=d1.getInternalVMContext();
 w1.Papa={parse:(url,opts)=>{ opts.error(new Error("network")); }};
 w1.alert=()=>{};
-vm.runInContext(fs.readFileSync(path.join(RECRUITING,'app.js'),'utf8'),c1,{filename:'app.js'});
+vm.runInContext(fs.readFileSync(path.join(__dirname,'../js/player-core.js'),'utf8'),c1); vm.runInContext(fs.readFileSync(path.join(RECRUITING,'app.js'),'utf8'),c1,{filename:'app.js'});
 w1.onload();
 const ls=w1.document.getElementById('loadState');
 ok(!!ls,'a load-state element is created');
@@ -22,7 +22,7 @@ const d2=new JSDOM(html,{url:"http://localhost/recruiting/",runScripts:"outside-
 const w2=d2.window,c2=d2.getInternalVMContext();
 w2.Papa={parse:(url,opts)=>{ opts.complete({data:[]}); }};
 w2.alert=()=>{};
-vm.runInContext(fs.readFileSync(path.join(RECRUITING,'app.js'),'utf8'),c2,{filename:'app.js'});
+vm.runInContext(fs.readFileSync(path.join(__dirname,'../js/player-core.js'),'utf8'),c2); vm.runInContext(fs.readFileSync(path.join(RECRUITING,'app.js'),'utf8'),c2,{filename:'app.js'});
 w2.onload();
 ok(/contained no rows/.test(w2.document.getElementById('loadState').innerHTML),'empty sheet is reported clearly');
 
@@ -38,7 +38,7 @@ for(let i=0;i<40;i++) rows.push({id:"r"+i,rank:String(i+1),classYear:"2029",name
   aau_gp:"20",aau_ppg:String(15-i*0.15),aau_rpg:"7",aau_apg:"2.5",aau_usg:"22%"});
 w3.Papa={parse:(url,opts)=>{ opts.complete({data:rows}); }};
 w3.alert=()=>{};
-vm.runInContext(fs.readFileSync(path.join(RECRUITING,'app.js'),'utf8'),c3,{filename:'app.js'});
+vm.runInContext(fs.readFileSync(path.join(__dirname,'../js/player-core.js'),'utf8'),c3); vm.runInContext(fs.readFileSync(path.join(RECRUITING,'app.js'),'utf8'),c3,{filename:'app.js'});
 const t0=Date.now(); w3.onload(); const ms=Date.now()-t0;
 ok(w3.document.getElementById('loadState').style.display==='none','load state clears on success');
 const ev=(expr)=>vm.runInContext(expr,c3);

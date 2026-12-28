@@ -104,7 +104,7 @@
     const sc = (s, cls) => `<span class="portal-school ${cls}">${h.cfg.logo(s)}<span>${esc(s)}</span></span>`;
     const n = v => (num(v) == null ? '—' : esc(v));
     return `<div class="pb-scroll"><table class="pb-table pb-players"><thead>${head(h, PLAYER_COLS, 'rating')}</thead><tbody>${rows.slice(0, h.shown).map(m => `<tr class="portal-row">
-      <td class="pb-name">${h.cfg.face ? h.cfg.face(m) : ''}<span>${link(h, m.name, m.id)}<small>${[m.pos, m.class, m.ht].filter(Boolean).map(esc).join(' · ')}</small></span></td>
+      <td class="pb-name">${h.cfg.face ? h.cfg.face(m) : ''}<span>${link(h, m.name, m.id)}<small>${[m.pos, m.class, typeof PlayerCore !== 'undefined' ? PlayerCore.fmtHt(m.ht) : m.ht].filter(Boolean).map(esc).join(' · ')}</small></span></td>
       <td><b>${m.rating ? Math.round(m.rating) : '—'}</b></td><td>${n(m.ppg)}</td><td>${n(m.rpg)}</td><td>${n(m.apg)}</td><td>${n(m.bpm)}</td>
       <td class="pb-t">${m.juco ? `<span class="portal-school from"><span>${esc(m.from)}</span></span>` : sc(m.from, 'from')}</td><td class="pb-t">${sc(m.to, 'to')}</td>
       <td class="pb-t pb-why">${h.cfg.badges ? h.cfg.badges(m) : ''}${esc(m.reason || '')}${tags(m).filter(t => t !== 'JUCO').map(t => `<small class="${t === 'Sits out a year' ? 'warn' : ''}">${t}</small>`).join('')}</td></tr>`).join('')}</tbody></table></div>${more(h, rows.length)}`;

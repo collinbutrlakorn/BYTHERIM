@@ -182,7 +182,11 @@ function buildMockDraft(board, league, rng = Math.random, fixed = {}, opts = {})
     // being ready (as in real drafts, where the back of the first round
     // and the second round are full of juniors and seniors).
     const late = pickNum > 14;
-    const shortlist = available.slice(0, Math.min((opts.interest ? 8 : 6) + (late ? 6 : 0), available.length));
+    // A small guard who hasn't made his case isn't taken before his range
+    // (draft-core.js), whatever a team needs.
+    const inRange = e => !e.floorPick || pickNum >= (e.floorPick > 15 ? 27 : 15);
+    let shortlist = available.filter(inRange).slice(0, Math.min((opts.interest ? 8 : 6) + (late ? 6 : 0), available.length));
+    if (!shortlist.length) shortlist = available.slice(0, 1);
     // Still-open ranged locks are weighed by every team inside their
     // window, even if their raw score wouldn't put them in the natural
     // shortlist.

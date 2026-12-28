@@ -726,12 +726,12 @@ const DraftRP = {
           <div class="player-cell">
             <span class="player-name">${p.player.name}${liked ? ' <span class="liked-tag" title="Impressed this team in a workout">Worked out</span>' : ''}</span>
             <span class="player-archetype">${p.player.school || ''}</span>
-            <span class="player-archetype pick-meta">${[p.player.pos, p.player.class, p.player.ht, `${this.ppg(p.player)} ppg`, `board #${p.boardRank}`].filter(Boolean).join(' · ')}</span>
+            <span class="player-archetype pick-meta">${[p.player.pos, p.player.class, PlayerCore.fmtHt(p.player.ht), `${this.ppg(p.player)} ppg`, `board #${p.boardRank}`].filter(Boolean).join(' · ')}</span>
           </div>
         </td>
-        <td><span class="pos-badge">${p.player.pos || '-'}</span></td>
-        <td class="sub-text">${p.player.class || '-'}</td>
-        <td class="sub-text">${p.player.ht || '-'}</td>
+        <td><span class="pos-badge">${p.player.pos || '—'}</span></td>
+        <td class="sub-text">${p.player.class || '—'}</td>
+        <td class="sub-text">${PlayerCore.fmtHt(p.player.ht) || '—'}</td>
         <td class="sub-text">${this.ppg(p.player)}</td>
         <td class="sub-text-sm">#${p.boardRank} ${reachTag}</td>
         <td class="board-controls">
@@ -796,10 +796,10 @@ const DraftRP = {
         <td>${d.team ? `<div class="player-cell nba-team-cell">
             <img src="${this.nbaLogo(d.team)}" class="nba-logo-sm" alt="" onerror="this.remove()">
             <span class="player-name">${d.team.name}</span></div>` : '<span class="sub-text">—</span>'}</td>
-        <td><div class="player-cell"><span class="player-name">${d.name}${d.workedOut ? ' <span class="liked-tag" title="Impressed this team in a workout">Worked out</span>' : ''}</span><span class="player-archetype">${d.school || ''}</span><span class="player-archetype pick-meta">${[d.pos, d.class, d.ht, d.ppg != null ? `${d.ppg} ppg` : '', d.boardRank ? `board #${d.boardRank}` : ''].filter(Boolean).join(' · ')}</span></div></td>
-        <td><span class="pos-badge">${d.pos || '-'}</span></td>
-        <td class="sub-text">${d.class || '-'}</td>
-        <td class="sub-text">${d.ht || '-'}</td>
+        <td><div class="player-cell"><span class="player-name">${d.name}${d.workedOut ? ' <span class="liked-tag" title="Impressed this team in a workout">Worked out</span>' : ''}</span><span class="player-archetype">${d.school || ''}</span><span class="player-archetype pick-meta">${[d.pos, d.class, PlayerCore.fmtHt(d.ht), d.ppg != null ? `${d.ppg} ppg` : '', d.boardRank ? `board #${d.boardRank}` : ''].filter(Boolean).join(' · ')}</span></div></td>
+        <td><span class="pos-badge">${d.pos || '—'}</span></td>
+        <td class="sub-text">${d.class || '—'}</td>
+        <td class="sub-text">${PlayerCore.fmtHt(d.ht) || '—'}</td>
         <td class="sub-text">${d.ppg != null ? d.ppg : '—'}</td>
         <td class="sub-text-sm">${d.boardRank ? '#' + d.boardRank : '—'}</td>
       </tr>
@@ -1028,9 +1028,9 @@ const DraftRP = {
     const lw = parseFloat(p.wt);
     if (m && m.shoes) {
       return { measured: true, htIn: m.shoes, ht: this.fmtIn(m.shoes), barefoot: this.fmtIn(m.barefoot), wtNum: m.weight || (isNaN(lw) ? null : lw),
-        wt: m.weight ? String(m.weight) : (isNaN(lw) ? '' : String(lw)), listedHt: p.ht || '', listedWt: isNaN(lw) ? '' : String(lw) };
+        wt: m.weight ? String(m.weight) : (isNaN(lw) ? '' : String(lw)), listedHt: PlayerCore.fmtHt(p.ht), listedWt: isNaN(lw) ? '' : String(lw) };
     }
-    return { measured: false, htIn: listedIn, ht: p.ht || '', wtNum: isNaN(lw) ? null : lw, wt: isNaN(lw) ? '' : String(lw) };
+    return { measured: false, htIn: listedIn, ht: PlayerCore.fmtHt(p.ht), wtNum: isNaN(lw) ? null : lw, wt: isNaN(lw) ? '' : String(lw) };
   },
   draftNight() { return `${this.state.draftYear || new Date().getFullYear()}-06-25`; },
   birthday(p) {
@@ -1161,7 +1161,7 @@ const DraftRP = {
           <span><b>${this.fmtIn(m.shoes)}</b>In shoes</span>
           <span><b>${this.fmtIn(m.wingspan)}</b>Wingspan (${m.ape >= 0 ? '+' : ''}${m.ape})</span>
           <span><b>${this.fmtIn(m.reach)}</b>Standing reach</span>
-          <span><b>${m.weight}</b>Weight (lb)</span>
+          <span><b>${m.weight}</b>Weight (lbs)</span>
           <span><b>${m.bodyFat}%</b>Body fat</span>
           <span><b>${m.handLength}" × ${m.handWidth}"</b>Hands (L × W)</span>
         </div>
@@ -1172,18 +1172,32 @@ const DraftRP = {
             this.pctBar('Lane agility', t.lane, pc.lane, 's'),
             this.pctBar('Shuttle', t.shuttle, pc.shuttle, 's'),
             this.pctBar('3/4 sprint', t.sprint, pc.sprint, 's'),
-            this.pctBar('Bench (185 lb)', t.bench, pc.bench, ' reps')
+            this.pctBar('Bench (185 lbs)', t.bench, pc.bench, ' reps')
           ].join('') : '<p class="sub-text">Skipped athletic testing.</p>'}
           ${pd.shooting ? `<p class="sub-text-sm mt-1">Shooting drills: spot-up ${pd.shooting.spotUp}/25 · off the dribble ${pd.shooting.offDribble}/15 · 3-point star ${pd.shooting.star}/25</p>` : ''}
-          <p class="sub-text-sm">Percentiles are within his position group.</p></div>
+          <p class="sub-text-sm">Percentiles are within his position group.</p>
+          ${pd.scrimmage ? `<h6 class="pd-sub">Scrimmages</h6><p class="pd-line"><b>${pd.scrimmage.pts}</b> pts <b>${pd.scrimmage.reb}</b> reb <b>${pd.scrimmage.ast}</b> ast <b>${pd.scrimmage.stl}</b> stl <b>${pd.scrimmage.blk}</b> blk <span>${pd.scrimmage.fgPct}% FG, ${pd.scrimmage.min} min a game</span></p>` : ''}
+          ${pd.medical ? `<h6 class="pd-sub">Medical</h6><p class="pd-line med-${pd.medical.status}">${{ clear: 'Cleared, nothing to report', monitor: 'Cleared; teams will monitor ' + pd.medical.text, flag: 'Red flag: ' + pd.medical.text }[pd.medical.status]}</p>` : ''}</div>
           <ul class="predraft-notes">${(pd.notes || []).map(n => `<li>${n}</li>`).join('')}</ul>
-        </div>`;
+        </div>${this.factorBars(pd)}`;
     }
     if (pd.workouts && pd.workouts.length) {
       html += `<h5 class="detail-stat-title">Team workouts${pd.workoutGrade ? ` <span class="grade-badge ${this.gradeClass(pd.workoutGrade)}">${pd.workoutGrade} avg</span>` : ''}</h5>
         <div class="visit-list">${pd.workouts.map(v => this.visitRow(v, S)).join('')}</div>`;
     }
     return html + `</div>`;
+  },
+
+  // What moved him: each part of the process, up or down.
+  factorBars(pd) {
+    if (!pd.factors) return '';
+    const F = [['Measurements', pd.factors.measurements], ['Athletic testing', pd.factors.testing], ['Shooting', pd.factors.shooting], ['Scrimmages', pd.scrimmage ? pd.factors.scrimmages : null],
+      ['Interviews', pd.factors.interviews], ['Medical', pd.factors.medical], ['Breakout week', pd.standout || null], ['Team workouts', pd.workoutStock != null ? pd.workoutStock : null]].filter(f => f[1] != null && (f[0] !== 'Medical' || f[1]));
+    const max = Math.max(3, ...F.map(f => Math.abs(f[1])));
+    const mv = pd.move, total = F.reduce((n, f) => n + f[1], 0);
+    return `<h6 class="pd-sub">What moved him${mv ? `: ${mv > 0 ? 'up' : 'down'} ${Math.abs(mv)} ${Math.abs(mv) === 1 ? 'spot' : 'spots'}` : mv === 0 ? ': held his place' : ''}</h6>
+      <div class="factor-bars">${F.map(([n, v]) => `<div class="factor ${v > 0.15 ? 'up' : v < -0.15 ? 'down' : ''}"><span>${n}</span><i><u style="${v >= 0 ? 'left:50%' : 'right:50%'};width:${Math.min(50, Math.abs(v) / max * 50).toFixed(1)}%"></u></i><b>${v > 0.15 ? 'Helped' : v < -0.15 ? 'Hurt' : 'Even'}</b></div>`).join('')}</div>
+      ${mv && total * mv < 0 ? `<p class="sub-text-sm">${mv < 0 ? 'He helped himself, but the players around him helped themselves more.' : 'A rough week, but the players around him had rougher ones.'}</p>` : ''}`;
   },
 
   visitRow(v, S) {
@@ -1230,10 +1244,9 @@ const DraftRP = {
       ['Born', bday ? `${PlayerCore.birthdayLabel(bday)}${age != null ? ` · ${age.toFixed(1)} on draft night` : ''}` : ''],
       ['Hometown', p.hometown && p.hometown !== 'N/A' ? p.hometown : ''],
       ['High school', p.hs],
-      ['Wingspan', p.wingspan && p.wingspan !== 'N/A' ? p.wingspan : ''],
+      ['Wingspan', PlayerCore.fmtHt(p.wingspan)],
       ['Listed', size.measured ? [size.listedHt, size.listedWt ? size.listedWt + ' lbs' : ''].filter(Boolean).join(', ') : ''],
       ['RSCI', p.rsci ? '#' + Math.round(p.rsci) : ''],
-      ['Consistency', cons != null && typeof PlayerCore !== 'undefined' ? PlayerCore.consistencyLabel(cons) : ''],
       ['Role', p.shotRole === 'spot' ? 'Three-point specialist' : p.shotRole === 'volume' && p.class === 'FR' ? 'Volume three-point shooter' : '']
     ];
 
@@ -1319,7 +1332,7 @@ const DraftRP = {
       </td>`;
     }
 
-    const move = pd && pd.stock ? Math.round(pd.stock * 1.6) : 0;
+    const move = this.stockMove(p);
     const moveTag = move >= 1 ? `<span class="stock-tag up" title="Pre-draft process">▲${move}</span>` : move <= -1 ? `<span class="stock-tag down" title="Pre-draft process">▼${-move}</span>` : '';
     const rankCell = opts.showModelRank
       ? `<td class="rank-cell">${rank}<span class="model-rank">model ${entry.modelRank}</span></td>`
@@ -1331,15 +1344,15 @@ const DraftRP = {
         <td class="prospect-col">
           <div class="player-cell">
             <span class="player-name">${p.name}${pd && pd.grade ? ` <span class="grade-badge sm ${this.gradeClass(pd.grade)}" title="Combine grade">${pd.grade}</span>` : ''}</span>
-            <span class="player-archetype">${(entry.tags && entry.tags[0]) || p.pos}</span>
+            <span class="player-archetype">${this.blurb(entry)}</span>
           </div>
         </td>
-        <td><span class="pos-badge">${p.pos || '-'}</span></td>
-        <td class="sub-text">${p.class || '-'}</td>
+        <td><span class="pos-badge">${p.pos || '—'}</span></td>
+        <td class="sub-text">${p.class || '—'}</td>
         <td class="sub-text">${age != null ? age.toFixed(1) : '-'}</td>
         <td class="sub-text"${size.measured ? ` title="Combine, in shoes (listed ${size.listedHt || '—'})"` : ''}>${size.ht || '-'}${size.measured ? '<sup class="meas-mark">C</sup>' : ''}</td>
-        <td class="sub-text"${size.measured ? ` title="Combine (listed ${size.listedWt || '—'})"` : ''}>${size.wt || '-'}</td>
-        <td class="school-col">${p.school || '-'}</td>
+        <td class="sub-text"${size.measured ? ` title="Combine (listed ${size.listedWt || '—'})"` : ''}>${size.wt || '—'}</td>
+        <td class="school-col">${p.school || '—'}</td>
         ${cols.map(c => `<td>${st[c[0]] !== undefined && (st.gp !== 0 || c[0] === 'gp') ? st[c[0]] : '—'}</td>`).join('')}
         ${controls}
       </tr>
@@ -1424,8 +1437,21 @@ const DraftRP = {
       const prev = p.prevRank || (trail && trail.year === s.seasonYear && trail.prev ? trail.prev[p.id] : null);
       return prev && rank ? prev - rank : 0;
     }
+    return this.stockMove(p);
+  },
+  // Places the pre-draft process moved him, as recorded when each step was
+  // held (older drafts only kept the size of it).
+  stockMove(p) {
     const pd = this.pd(p);
-    return pd && pd.stock ? Math.round(pd.stock * 1.6) : 0;
+    return !pd ? 0 : pd.move != null ? pd.move : pd.stock ? Math.round(pd.stock * 1.6) : 0;
+  },
+  // What he is and what stands out about him, in a few words.
+  blurb(entry) {
+    const p = entry.player, tags = entry.tags || [];
+    const role = typeof ScoutCore !== 'undefined' && ScoutCore.roleOf ? ScoutCore.roleOf(p) : p.pos;
+    const same = t => t.toLowerCase().split(' ').some(w => w.length > 4 && role.toLowerCase().includes(w));
+    const tag = tags.find(t => !same(t) && t !== 'Young for the class') || tags.find(t => !same(t));
+    return [role, tag ? tag.charAt(0).toLowerCase() + tag.slice(1) : ''].filter(Boolean).join(', ');
   },
 
   boardTiles() {
@@ -1455,7 +1481,7 @@ const DraftRP = {
       <span class="br-rank"><b>${rank}</b>${move ? `<small class="${move > 0 ? 'up' : 'down'}">${move > 0 ? '▲' : '▼'}${Math.abs(move)}</small>` : ''}</span>
       <span class="br-logo">${logo ? `<img src="${logo}" alt="" ${p.isPro ? '' : 'onerror="this.remove()"'}>` : ''}</span>
       <span class="br-who"><b>${p.name}${pd && pd.grade ? ` <span class="grade-badge sm ${this.gradeClass(pd.grade)}" title="Combine grade">${pd.grade}</span>` : ''}</b>
-        <small>${meta}</small><small>${p.isPro ? p.club || p.school || 'International' : p.school || ''}</small></span>
+        <small>${meta}</small><small>${p.isPro ? p.club || p.school || 'International' : p.school || ''}</small><small class="br-blurb">${this.blurb(entry)}</small>${pd && pd.headline && move ? `<small class="br-why ${move > 0 ? 'up' : 'down'}">${pd.headline}</small>` : ''}</span>
       <span class="br-stats">${stat('PTS', st.ppg)}${stat('REB', st.rpg)}${stat('AST', st.apg)}${stat('3P%', st.threePPct)}</span>
     </button>`;
   },
@@ -1499,7 +1525,7 @@ const DraftRP = {
       : s.stage === 'live'
       ? `Top ${this.BOARD_SIZE} NBA prospects in the ${s.seasonLabel} season so far, ranked by the scouting model. It updates as games are played.`
       : stageAtLeast(s.stage, 'combine')
-      ? `Top ${this.BOARD_SIZE} declared prospects. The combine${stageAtLeast(s.stage, 'workouts') ? ' and team workouts have' : ' has'} moved players — arrows show how far.`
+      ? `Top ${this.BOARD_SIZE} declared prospects. The combine${stageAtLeast(s.stage, 'workouts') ? ' and team workouts have' : ' has'} moved players; arrows show how far.`
       : `Top ${this.BOARD_SIZE} declared prospects, ranked by the scouting model.`;
 
     const tiers = s.boardLayout === 'tiers';
@@ -1544,10 +1570,10 @@ const DraftRP = {
         <td class="rank-cell">${b.rank}</td>
         <td><div class="player-cell"><span class="player-name">${b.name}${b.combineGrade ? ` <span class="grade-badge sm ${this.gradeClass(b.combineGrade)}">${b.combineGrade}</span>` : ''}</span>
           <span class="player-archetype">${(b.tags && b.tags[0]) || b.school || ''}</span></div></td>
-        <td><span class="pos-badge">${b.pos || '-'}</span></td>
-        <td class="sub-text">${b.class || '-'}</td>
-        <td class="sub-text">${b.ht || '-'}</td>
-        <td class="school-col">${b.school || '-'}</td>
+        <td><span class="pos-badge">${b.pos || '—'}</span></td>
+        <td class="sub-text">${b.class || '—'}</td>
+        <td class="sub-text">${PlayerCore.fmtHt(b.ht) || '—'}</td>
+        <td class="school-col">${b.school || '—'}</td>
         <td>${b.ppg != null ? b.ppg : '—'}</td><td>${b.rpg != null ? b.rpg : '—'}</td><td>${b.apg != null ? b.apg : '—'}</td>
         <td>${b.pick ? `<div class="player-cell nba-team-cell">${b.team ? `<img src="${this.nbaLogo(b.team)}" class="nba-logo-sm" alt="" onerror="this.remove()">` : ''}<span class="player-name">#${b.pick}</span></div>` : '<span class="sub-text">Undrafted</span>'}</td>
       </tr>`).join('');
@@ -1726,7 +1752,7 @@ const DraftRP = {
       <div class="draft-section-head">
         <div>
           <h2 class="draft-section-title">${s.draftYear} Draft Combine</h2>
-          <p class="sub-text">${all.length} invited · ${all.filter(r => r.pd.tests).length} tested. Measurements are barefoot unless noted; highlighted numbers are top-15% (green) or bottom-15% (red) for the player's position group. Click a prospect for his full combine and workouts.</p>
+          <p class="sub-text">${all.length} invited, and every one of them has to do all of it: measurements, testing, shooting, medicals and interviews. Measurements are barefoot unless noted; highlighted numbers are top-15% (green) or bottom-15% (red) for the player's position group. Click a prospect for his full combine and workouts.</p>
         </div>
         <div class="board-actions">
           <select class="filter-select" aria-label="Position group" onchange="DraftRP.setCombineGroup(this.value)">
@@ -1736,6 +1762,7 @@ const DraftRP = {
       </div>
       <div class="combine-tiles rp-stagger">${tiles.map(([label, b]) => `
         <button class="combine-tile" onclick="DraftRP.toggleDetail('${this.esc(b.r.p.id)}')"><span>${label}</span><b>${b.v}</b><small>${b.r.p.name} · ${b.r.p.pos}</small></button>`).join('')}</div>
+      ${this.stockWatch(all)}
       <div class="table-wrapper">
         <table class="draft-table data-table combine-table">
           <thead><tr>
@@ -1747,6 +1774,19 @@ const DraftRP = {
           <tbody class="rp-stagger">${body || '<tr><td colspan="18" class="empty-table-msg">No prospects in this group.</td></tr>'}</tbody>
         </table>
       </div>`;
+  },
+
+  // Who the combine moved most, and why.
+  stockWatch(all) {
+    const at = r => (r.pd.combineMove != null ? r.pd.combineMove : this.stockMove(r.p));
+    const near = all.filter(r => (r.pd.combineRank || 99) <= 75);
+    const list = (dir, title) => {
+      const rows = near.filter(r => at(r) * dir > 0).sort((a, b) => (at(b) - at(a)) * dir).slice(0, 6);
+      return rows.length ? `<section class="stock-col ${dir > 0 ? 'up' : 'down'}"><h3>${title}</h3>${rows.map(r => `<button type="button" onclick="DraftRP.toggleDetail('${this.esc(r.p.id)}')">
+        <b class="stock-move">${dir > 0 ? '▲' : '▼'}${Math.abs(at(r))}</b><span><strong>${r.p.name}</strong><small>${r.p.pos} · ${r.p.school || ''} · ${this.ordinal(r.pd.combineRank)} to ${this.ordinal(r.pd.combineRank - at(r))}</small>${r.pd.headline ? `<em>${r.pd.headline}</em>` : ''}</span></button>`).join('')}</section>` : '';
+    };
+    const up = list(1, 'Risers'), down = list(-1, 'Fallers');
+    return up || down ? `<div class="stock-watch">${up}${down}</div>` : '';
   },
 
   // ---------- Workouts ----------
@@ -1832,8 +1872,12 @@ const DraftRP = {
       const tile = (label, r, v) => r ? `<div class="cs-card"><div class="cs-card-kicker">${label}</div><div class="cs-card-big">${v}</div><div class="cs-card-name">${r.p.name}</div><div class="cs-card-meta">${r.p.pos} · ${r.p.school}</div></div>` : '';
       const top = (k, lower) => rows.filter(r => r.pd.tests && r.pd.tests[k] != null).sort((a, b) => lower ? a.pd.tests[k] - b.pd.tests[k] : b.pd.tests[k] - a.pd.tests[k])[0];
       const wing = rows.slice().sort((a, b) => b.pd.meas.ape - a.pd.meas.ape)[0];
-      const risers = rows.slice().sort((a, b) => b.pd.stock - a.pd.stock).slice(0, 4);
-      const fallers = rows.slice().sort((a, b) => a.pd.stock - b.pd.stock).slice(0, 4);
+      const at = r => (r.pd.combineMove != null ? r.pd.combineMove : r.pd.stock);
+      const near = rows.filter(r => (r.pd.combineRank || 99) <= 75);
+      const risers = near.filter(r => at(r) > 0).sort((a, b) => at(b) - at(a)).slice(0, 4);
+      const fallers = near.filter(r => at(r) < 0).sort((a, b) => at(a) - at(b)).slice(0, 4);
+      const story = r => `${r.pd.combineMove != null ? `${this.ordinal(r.pd.combineRank)} to ${this.ordinal(r.pd.combineRank - r.pd.combineMove)}` : r.pd.grade}${r.pd.headline ? ` · ${r.pd.headline}` : ''}`;
+      const star = near.filter(r => (r.pd.combineRank || 0) > 14 && r.pd.scrimmage && r.pd.scrimmage.score >= 70).sort((a, b) => b.pd.stock - a.pd.stock)[0];
       const vert = top('maxVert'), sprint = top('sprint', true), lane = top('lane', true);
       C.play({ id: 'combineShow', theme: 'draft', label: 'Draft Combine', bg: { photo: 'combine' }, scenes: [
         { ms: 2600, html: C.titleCard(`${yr} NBA Draft`, 'The<br>Combine', `${rows.length} prospects. Measured, tested, interviewed.`) },
@@ -1843,8 +1887,10 @@ const DraftRP = {
             sprint ? tile('3/4 sprint', sprint, `${Number(sprint.pd.tests.sprint).toFixed(2)}s`) : '',
             lane ? tile('Lane agility', lane, `${Number(lane.pd.tests.lane).toFixed(2)}s`) : ''
           ].filter(Boolean).map((h, i) => `<div class="cs-item" style="--d:${200 + i * 350}ms">${h}</div>`).join('')}</div>` },
-        { ms: 4200, html: C.heading('Stock watch') + `<div class="cs-bubble"><div><h3>Helped themselves</h3>${risers.map((r, i) => `<div class="cs-row good cs-item" style="--d:${i * 160}ms"><span class="cs-name">${r.p.name}</span><span class="cs-meta">${r.pd.grade}</span></div>`).join('')}</div>
-            <div><h3>Hurt themselves</h3>${fallers.map((r, i) => `<div class="cs-row bad cs-item" style="--d:${(i + 4) * 160}ms"><span class="cs-name">${r.p.name}</span><span class="cs-meta">${r.pd.grade}</span></div>`).join('')}</div></div>` },
+        star ? { ms: 4400, school: this.logoFor(star.p) || null, bg: { photo: 'combine', tint: this.logoFor(star.p) || undefined }, html: C.hero({ logo: this.logoFor(star.p) || '../emptypfpicon.png', kicker: 'The name everyone left with', title: star.p.name,
+          sub: `${star.p.pos} · ${star.p.school || ''} · ${story(star)}`, stats: [[star.pd.scrimmage.pts, 'points'], [star.pd.scrimmage.reb, 'rebounds'], [star.pd.scrimmage.ast, 'assists a game in the scrimmages']] }) } : null,
+        risers.length ? { ms: 5200, bg: { photo: 'combine', blur: true }, html: C.heading('Risers') + `<div class="cs-list">${risers.map((r, i) => `<div class="cs-row good cs-item" style="--d:${i * 200}ms"><span class="cs-rank">▲${Math.abs(Math.round(at(r)))}</span><span class="cs-name">${r.p.name}</span><span class="cs-meta">${story(r)}</span></div>`).join('')}</div>` } : null,
+        fallers.length ? { ms: 5200, bg: { photo: 'combine', blur: true }, html: C.heading('Fallers') + `<div class="cs-list">${fallers.map((r, i) => `<div class="cs-row bad cs-item" style="--d:${i * 200}ms"><span class="cs-rank">▼${Math.abs(Math.round(at(r)))}</span><span class="cs-name">${r.p.name}</span><span class="cs-meta">${story(r)}</span></div>`).join('')}</div>` } : null,
         { ms: 0, html: C.titleCard('', '<span class="small">Combine results are in</span>') }
       ], actions: [{ label: 'See the full combine', primary: true }] });
     } else if (stage === 'lottery') {
@@ -1856,11 +1902,18 @@ const DraftRP = {
       const card = (f) => `<div class="cs-pick"><div class="cs-pick-no">No. ${f.pick}</div><div class="cs-pick-team">${logoNba(f)}${f.name}</div>
         <div class="cs-pick-meta">${f.wins}-${f.losses} · ${f.odds}% odds for No. 1${f.pick < f.seed ? ` · jumped from ${this.ordinal(f.seed)}` : f.pick > f.seed ? ` · fell from ${this.ordinal(f.seed)}` : ''}</div></div>`;
       const first = top4.find(f => f.pick === 1);
+      // Four of fourteen balls make a combination; the one shown for each
+      // pick stays the same whenever the lottery is watched again.
+      const balls = f => {
+        const rng = this.seededRng(`${yr}|${f.id}|${f.pick}`), all = Array.from({ length: 14 }, (_, k) => k + 1);
+        return Array.from({ length: 4 }, () => all.splice(Math.floor(rng() * all.length), 1)[0]);
+      };
+      const draw = f => `<div class="cs-draw">${C.machine(balls(f))}<div class="cs-draw-result"><div class="cs-draw-wait">${f.pick === 1 ? 'The No. 1 pick' : `The No. ${f.pick} pick`}<small>goes to…</small></div>${card(f)}</div></div>`;
       C.play({ id: 'lotteryShow', theme: 'draft', label: 'Draft Lottery', bg: { photo: 'lottery', pos: '68% center' }, scenes: [
         { ms: 2400, html: C.titleCard(`${yr} NBA Draft`, 'Draft<br>Lottery', 'Fourteen teams. Four draws.') },
         { ms: 3800, html: C.heading('Picks 14 through 5') + `<div class="cs-list">${late.map((f, i) => `<div class="cs-row cs-item" style="--d:${i * 220}ms"><span class="cs-rank">${f.pick}</span>${logoNba(f)}<span class="cs-name">${f.name}</span><span class="cs-meta">${f.wins}-${f.losses}</span></div>`).join('')}</div>` },
-        ...top4.filter(f => f.pick > 1).map(f => ({ ms: 2600, html: card(f) })),
-        { ms: 0, html: (first && first.pick < first.seed ? C.confetti(50) : '') + `<div class="cs-kicker">The No. 1 pick goes to…</div>` + card(first) }
+        ...top4.filter(f => f.pick > 1).map(f => ({ ms: 4300, html: draw(f) })),
+        { ms: 0, html: draw(first) }
       ], actions: [{ label: 'See the order', primary: true }] });
     } else if (stage === 'workouts') {
       const visits = [];

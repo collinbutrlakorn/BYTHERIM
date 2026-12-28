@@ -935,7 +935,7 @@
   // the rows as evenly as they go (5 in a four-wide grid become 3 and 2),
   // and each row fills the width. [selector, narrowest item, most per row]
   const EVEN = [['.awards-grid', 230, 5], ['.mop-grid', 230, 6], ['.conf-team-grid', 100, 12], ['.offseason-panel .wrap-list-grid', 300, 2], ['.dash-perf .perf-list', 200, 6],
-    ['.rc-accolades', 220, 4], ['.schedule-pill-list', 270, 6], ['.season-track:not(.offseason-track)', 120, 9]];
+    ['.rc-accolades', 220, 4], ['.schedule-pill-list', 270, 6], ['.season-track:not(.offseason-track)', 120, 9], ['.meas-chips', 120, 7], ['.combine-tiles', 150, 6]];
   const gcd = (a, b) => (b ? gcd(b, a % b) : a);
   function evenGrid(el, min, max) {
     const items = [...el.children].filter(c => c.nodeType === 1 && c.offsetParent !== null);
@@ -945,7 +945,8 @@
     const fit = phone ? 3 : Math.max(1, Math.min(max, Math.floor((w + 10) / (min + 10))));
     const rows = Math.ceil(n / fit), base = Math.floor(n / rows), extra = n % rows;
     const key = `${n}|${fit}`;
-    if (el._even === key && el.style.gridTemplateColumns) return;
+    // Redrawn with as many items as before: the new ones still need their widths.
+    if (el._even === key && el.style.gridTemplateColumns && items.every(c => c.style.gridColumn)) return;
     el._even = key;
     const sizes = Array.from({ length: rows }, (_, r) => base + (r < extra ? 1 : 0));
     const cols = sizes.reduce((l, x) => l * x / gcd(l, x), 1);
@@ -954,11 +955,40 @@
     let at = 0;
     sizes.forEach(x => { for (let k = 0; k < x; k++) items[at++].style.gridColumn = `span ${cols / x}`; });
   }
+  // A long name is set a little smaller instead of being cut off or broken
+  // in the middle; the names around it keep their size. One-line names
+  // shrink as a whole, headline names a word at a time.
+  const FIT_LINE = '.player-text .player-name, .br-who b, .bt-name, .dw-name b, .spot-name, .award-cell b, .poll-team, .bracket-team-name';
+  const FIT_HEAD = '.pf-name, .rx-name';
+  function fitNames() {
+    document.querySelectorAll(FIT_LINE).forEach(el => {
+      const w = el.clientWidth, key = `${w}|${el.textContent}`;
+      if (!w || el._fit === key) return;
+      el.style.fontSize = '';
+      if (el.scrollWidth > w + 1) el.style.fontSize = `${(parseFloat(getComputedStyle(el).fontSize) * Math.max(0.72, w / el.scrollWidth * 0.98)).toFixed(1)}px`;
+      el._fit = `${el.clientWidth}|${el.textContent}`;
+    });
+    document.querySelectorAll(FIT_HEAD).forEach(el => {
+      const w = el.clientWidth, key = `${w}|${el.textContent}`;
+      if (!w || el._fit === key) return;
+      if (!el.querySelector('.fit-w')) [...el.childNodes].filter(n => n.nodeType === 3 && n.textContent.trim()).forEach(n => {
+        const f = document.createDocumentFragment();
+        n.textContent.split(/(\s+)/).forEach(x => {
+          if (!x.trim()) { if (x) f.appendChild(document.createTextNode(' ')); return; }
+          const s = document.createElement('span'); s.className = 'fit-w'; s.style.cssText = 'display:inline-block;white-space:nowrap;color:inherit'; s.textContent = x; f.appendChild(s);
+        });
+        n.replaceWith(f);
+      });
+      el.querySelectorAll('.fit-w').forEach(s => { s.style.fontSize = ''; if (s.offsetWidth > w) s.style.fontSize = `${Math.floor(w / s.offsetWidth * 98)}%`; });
+      el._fit = `${el.clientWidth}|${el.textContent}`;
+    });
+  }
   let evenQueued = false;
   function evenAll() {
     evenQueued = false;
     if (typeof document === 'undefined' || !document.defaultView) return;
     EVEN.forEach(([sel, min, max]) => document.querySelectorAll(sel).forEach(el => evenGrid(el, min, max)));
+    fitNames();
   }
   const queueEven = () => { if (!evenQueued) { evenQueued = true; setTimeout(evenAll, 16); } };
   if (typeof MutationObserver === 'function') {

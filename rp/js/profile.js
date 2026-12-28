@@ -128,7 +128,7 @@ const RPProfile = (() => {
   // "2028-29 1st Team All-American" as a small chip: "28-29 · 1st Team AA".
   function shortAward(text) {
     return String(text)
-      .replace(/All-American/g, 'AA').replace(/^Preseason /, 'Pre. ').replace(/Freshman of the Year/g, 'Freshman of Yr')
+      .replace(/^(1st|2nd|3rd|First|Second|Third) Team All-American/, 'Naismith $1 Team AA').replace(/All-American/g, 'AA').replace(/^National POY$/, 'Naismith POY').replace(/^National DPOY$/, 'Naismith DPOY').replace(/^Preseason /, 'Pre. ').replace(/Freshman of the Year/g, 'Freshman of Yr')
       .replace(/Defensive Player of the Year/g, 'DPOY').replace(/Player of the Year/g, 'POY').replace(/ Tournament /g, ' Tourney ');
   }
   function awards(list) {

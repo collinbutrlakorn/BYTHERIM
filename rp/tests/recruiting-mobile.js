@@ -33,7 +33,7 @@ const d=new JSDOM(html,{url:"http://localhost/recruiting/",runScripts:"outside-o
 const w=d.window,c=d.getInternalVMContext();
 Object.defineProperty(w,'localStorage',{value:{getItem:()=>null,setItem:()=>{},removeItem:()=>{}},configurable:true});
 w.Papa={parse:(u,o)=>o.complete({data:rows})}; w.alert=()=>{}; w.scrollTo=()=>{};
-vm.runInContext(fs.readFileSync(R+'app.js','utf8'),c,{filename:'app.js'});
+vm.runInContext(fs.readFileSync(require('path').join(__dirname,'../js/player-core.js'),'utf8'),c); vm.runInContext(fs.readFileSync(R+'app.js','utf8'),c,{filename:'app.js'});
 w.onload();
 const ev=x=>vm.runInContext(x,c), $=q=>w.document.querySelector(q), $$=q=>[...w.document.querySelectorAll(q)];
 const setF=(id,v)=>{$('#'+id).value=v; ev('filterRecruits()');};

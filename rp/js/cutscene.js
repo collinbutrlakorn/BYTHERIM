@@ -80,9 +80,11 @@
         const sc = scenes[i];
         const last = i === scenes.length - 1;
         // A scene can take over the whole screen in a school's colour.
-        el.classList.toggle('cs-full', !!sc.school);
+        el.classList.toggle('cs-full', !!(sc.school || sc.fill));
         el.style.removeProperty('--cs-fill'); el.style.removeProperty('--cs-ink');
         if (sc.school) this.paint(el, sc.school, '--cs-fill', '--cs-ink');
+        // Or in an award's own colours: { fill, ink }.
+        if (sc.fill) { el.style.setProperty('--cs-fill', sc.fill); el.style.setProperty('--cs-ink', sc.ink || '#fff'); }
         if (!reduce) { wipe.classList.remove('go'); void wipe.offsetWidth; wipe.classList.add('go'); }
         this.backdrop(el, sc.bg !== undefined ? sc.bg : opts.bg);
         stage.scrollTop = 0;
@@ -103,6 +105,8 @@
         stage.querySelectorAll('.cs-panel').forEach(n => { const img = n.querySelector('img'); if (img) this.paint(n, img.getAttribute('src'), '--cs-fill', '--cs-ink'); });
         dots.querySelectorAll('i').forEach((d, k) => { d.classList.toggle('on', k < i || (k === i && last)); d.classList.toggle('cur', k === i && !last); });
         prevBtn.disabled = i === 0; nextBtn.disabled = last; pauseBtn.hidden = last;
+        this.fit(stage);
+        stage.querySelectorAll('canvas.cs-balls').forEach(cv => this.runBalls(cv, reduce));
         this.countUp(stage);
         schedule();
       };
@@ -244,6 +248,122 @@
       });
     },
 
+    // Long names shrink to fit instead of breaking across lines. Each word
+    // of a big title is sized on its own, so "Darren" stays full size over a
+    // smaller "Augustine"; a name in a list shrinks before it's cut off.
+    fit(stage) {
+      stage.querySelectorAll('.cs-title, .cs-pick-name, .cs-h').forEach(el => {
+        const walk = node => [...node.childNodes].forEach(n => {
+          if (n.nodeType === 1) { if (!n.classList.contains('cs-w') && !n.hasAttribute('data-count')) walk(n); return; }
+          if (n.nodeType !== 3 || !n.textContent.trim()) return;
+          const f = document.createDocumentFragment();
+          n.textContent.split(/(\s+)/).forEach(t => {
+            if (!t.trim()) { if (t) f.appendChild(document.createTextNode(' ')); return; }
+            const w = document.createElement('span'); w.className = 'cs-w'; w.textContent = t; f.appendChild(w);
+          });
+          n.replaceWith(f);
+        });
+        walk(el);
+      });
+      const size = () => {
+        if (!document.body.contains(stage)) return;
+        stage.querySelectorAll('.cs-w').forEach(w => {
+          w.style.fontSize = '';
+          const box = w.closest('.cs-title, .cs-pick-name, .cs-h').clientWidth;
+          if (box && w.offsetWidth > box) w.style.fontSize = `${Math.floor(box / w.offsetWidth * 98)}%`;
+        });
+        stage.querySelectorAll('.cs-name').forEach(n => {
+          n.style.fontSize = '';
+          if (n.clientWidth && n.scrollWidth > n.clientWidth + 1) n.style.fontSize = `${Math.max(12, Math.floor(parseFloat(getComputedStyle(n).fontSize) * Math.max(0.62, n.clientWidth / n.scrollWidth * 0.98)))}px`;
+        });
+      };
+      size();
+      if (document.fonts && document.fonts.ready) document.fonts.ready.then(size);
+      if (!this._onResize) { this._onResize = () => { const s = document.querySelector('.cs-show .cs-stage'); if (s && this._size) this._size(); }; window.addEventListener('resize', this._onResize); }
+      this._size = size;
+    },
+
+    // The lottery machine: fourteen numbered balls blown around a drum. The
+    // four in data-balls come up the tube one at a time into the slots.
+    machine(balls, first) {
+      return `<div class="cs-machine"><canvas class="cs-balls" width="560" height="620" data-balls="${balls.join(',')}" aria-hidden="true"></canvas>
+        <div class="cs-slots" aria-label="Winning combination ${balls.join(', ')}">${balls.map((b, k) => `<span class="cs-slot" data-k="${k}"><b>${b}</b></span>`).join('')}</div></div>`;
+    },
+    BALL_AT: [700, 1350, 2000, 2650],          // when each ball is drawn, ms
+    runBalls(cv, still) {
+      const g = cv.getContext && cv.getContext('2d');
+      const root = cv.closest('.cs-scene');
+      const drawn = (cv.dataset.balls || '').split(',').map(Number);
+      const slot = k => { const s = root.querySelector(`.cs-slot[data-k="${k}"]`); if (s) s.classList.add('in'); };
+      if (!g || still) { drawn.forEach((_, k) => slot(k)); root.classList.add('cs-drawn'); if (!g) return; }
+      const W = cv.width, cx = W / 2, cy = 370, RAD = 232, r = 33;
+      const accent = getComputedStyle(cv).getPropertyValue('--cs-a').trim() || '#F0566F';
+      const list = Array.from({ length: 14 }, (_, k) => {
+        const a = Math.random() * 6.28, d = Math.random() * (RAD - r - 10);
+        return { n: k + 1, x: cx + Math.cos(a) * d, y: cy + Math.sin(a) * d, vx: (Math.random() - 0.5) * 8, vy: (Math.random() - 0.5) * 8, spin: Math.random() * 6.28, up: 0 };
+      });
+      const paint = () => {
+        g.clearRect(0, 0, W, cv.height);
+        // Tube and drum.
+        g.lineWidth = 5; g.strokeStyle = 'rgba(255,255,255,0.5)';
+        g.beginPath(); g.moveTo(cx - 40, 0); g.lineTo(cx - 40, cy - RAD + 6); g.moveTo(cx + 40, 0); g.lineTo(cx + 40, cy - RAD + 6); g.stroke();
+        const glass = g.createRadialGradient(cx - 80, cy - 100, 20, cx, cy, RAD);
+        glass.addColorStop(0, 'rgba(255,255,255,0.22)'); glass.addColorStop(1, 'rgba(255,255,255,0.05)');
+        g.fillStyle = glass; g.beginPath(); g.arc(cx, cy, RAD, 0, 6.2832); g.fill(); g.stroke();
+        list.forEach(b => {
+          if (b.gone) return;
+          g.save(); g.translate(b.x, b.y); g.rotate(Math.sin(b.spin) * 0.6);
+          const s = g.createRadialGradient(-10, -12, 3, 0, 0, r);
+          s.addColorStop(0, '#fff'); s.addColorStop(1, b.up ? '#ffd9df' : '#c9ced8');
+          g.fillStyle = s; g.beginPath(); g.arc(0, 0, r, 0, 6.2832); g.fill();
+          g.lineWidth = 4; g.strokeStyle = accent; g.beginPath(); g.arc(0, 0, r - 7, 0, 6.2832); g.stroke();
+          g.fillStyle = '#10131a'; g.font = '800 27px "Barlow Semi Condensed", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(b.n, 0, 1);
+          g.restore();
+        });
+      };
+      if (still) { drawn.forEach(n => { list[n - 1].gone = true; }); paint(); return; }
+      let t0 = 0, last = 0, next = 0;
+      const step = now => {
+        if (!document.body.contains(cv)) return;
+        if (!t0) { t0 = last = now; }
+        const dt = Math.min(2, (now - last) / 16.7); last = now;
+        const t = now - t0;
+        if (next < drawn.length && t >= this.BALL_AT[next]) { const b = list[drawn[next] - 1]; b.up = 1; b.k = next; next++; }
+        list.forEach(b => {
+          if (b.gone) return;
+          b.spin += 0.05 * dt;
+          if (b.up) {                          // drawn: to the mouth of the tube, then up it
+            const inTube = b.y < cy - RAD + 40;
+            b.x += (cx - b.x) * 0.22 * dt;
+            b.y -= (Math.abs(cx - b.x) < 26 || inTube ? 24 : 9) * dt;
+            if (b.y < -r) { b.gone = true; slot(b.k); if (b.k === drawn.length - 1) setTimeout(() => root.classList.add('cs-drawn'), 260); }
+            return;
+          }
+          b.vy += 0.42 * dt;                   // gravity, and the blower under them
+          if (b.y > cy + 40 && Math.abs(b.x - cx) < 130) b.vy -= (1.6 + Math.random() * 3.4) * dt;
+          else if (b.y > cy + 40) b.vx += (cx - b.x) * 0.012 * dt;
+          b.vx += (Math.random() - 0.5) * 1.6 * dt;
+          b.vx *= 0.995; b.vy *= 0.995;
+          const v = Math.hypot(b.vx, b.vy); if (v > 15) { b.vx *= 15 / v; b.vy *= 15 / v; }
+          b.x += b.vx * dt; b.y += b.vy * dt;
+          const dx = b.x - cx, dy = b.y - cy, d = Math.hypot(dx, dy) || 1;
+          if (d > RAD - r) { const nx = dx / d, ny = dy / d, p = b.vx * nx + b.vy * ny; b.x = cx + nx * (RAD - r); b.y = cy + ny * (RAD - r); if (p > 0) { b.vx -= 1.8 * p * nx; b.vy -= 1.8 * p * ny; } }
+        });
+        for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
+          const a = list[i], b = list[j];
+          if (a.gone || b.gone || a.up || b.up) continue;
+          const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1;
+          if (d >= r * 2) continue;
+          const nx = dx / d, ny = dy / d, o = (r * 2 - d) / 2, p = (a.vx - b.vx) * nx + (a.vy - b.vy) * ny;
+          a.x -= nx * o; a.y -= ny * o; b.x += nx * o; b.y += ny * o;
+          if (p > 0) { a.vx -= p * nx * 0.95; a.vy -= p * ny * 0.95; b.vx += p * nx * 0.95; b.vy += p * ny * 0.95; }
+        }
+        paint();
+        window.requestAnimationFrame(step);
+      };
+      window.requestAnimationFrame(step);
+    },
+
     // Puts a school's own colour on an element, from its logo.
     paint(el, src, fill, ink) {
       if (typeof window === 'undefined' || !window.schoolColorOf) return;
@@ -262,6 +382,31 @@
     hero(x) {
       return `<div class="cs-hero"><img src="${x.logo}" alt="" class="cs-hero-logo"><div class="cs-hero-text"><div class="cs-kicker">${x.kicker || ''}</div><h1 class="cs-title">${x.title}</h1>
         ${x.sub ? `<div class="cs-sub">${x.sub}</div>` : ''}${(x.stats || []).length ? `<div class="cs-stats">${x.stats.map(([n, l]) => `<div class="cs-stat"><b>${n}</b><span>${l}</span></div>`).join('')}</div>` : ''}</div></div>`;
+    },
+
+    // The awards, each in its own colours with its own mark.
+    AWARDS: {
+      naismith: { mark: 'naismith.png', fill: '#0c1b2b', ink: '#fff', tone: '#ff9a3d' },
+      naismithHs: { mark: 'naismith-hs.png', fill: '#ffffff', ink: '#12202f', tone: '#d96c00' },
+      maxpreps: { mark: 'maxpreps.png', fill: '#03050a', ink: '#fff', tone: '#f7e14a' },
+      gatorade: { mark: 'gatorade.png', fill: '#ffffff', ink: '#000', tone: '#d8430f' },
+      wootten: { mark: 'wootten.png', fill: '#16110c', ink: '#fff', tone: '#c9a66b' }
+    },
+    // One winner: { award, kicker, name, sub, logo, photo, stats, ms }
+    award(x) {
+      const A = this.AWARDS[x.award];
+      return { ms: x.ms || 4200, fill: A.fill, ink: A.ink, bg: null, html: `<div class="cs-award" style="--tone:${A.tone}">
+        <div class="cs-award-mark"><img src="${this.PHOTOS}awards/${A.mark}" alt="${this.esc(x.kicker || '')}"></div>
+        <div class="cs-award-who"><div class="cs-kicker">${x.kicker || ''}</div><h1 class="cs-title">${x.name}</h1>
+          <div class="cs-award-from">${x.photo ? `<img class="cs-award-photo" src="${x.photo}" alt="" onerror="this.remove()">` : ''}${x.logo || ''}<div class="cs-sub">${x.sub || ''}</div></div>
+          ${(x.stats || []).length ? `<div class="cs-stats">${x.stats.map(([n, l]) => `<div class="cs-stat"><b>${n}</b><span>${l}</span></div>`).join('')}</div>` : ''}</div></div>` };
+    },
+    // An award's team of five: rows: [{ logo, name, meta }]
+    awardTeam(award, title, rows, ms) {
+      const A = this.AWARDS[award];
+      return { ms: ms || 4600, fill: A.fill, ink: A.ink, bg: null, html: `<div class="cs-award team" style="--tone:${A.tone}">
+        <div class="cs-award-mark"><img src="${this.PHOTOS}awards/${A.mark}" alt=""></div>
+        <div class="cs-award-who">${this.heading(title)}<div class="cs-list">${rows.map((r, k) => `<div class="cs-row cs-item" style="--d:${k * 170}ms">${r.logo || ''}<span class="cs-name">${r.name}</span><span class="cs-meta">${r.meta || ''}</span></div>`).join('')}</div></div></div>` };
     },
 
     titleCard(kicker, title, sub, extra) {

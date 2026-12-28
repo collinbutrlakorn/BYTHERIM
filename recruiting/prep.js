@@ -218,7 +218,7 @@ function prepBits(D) {
     const g = P.g[i], box = P.b[i];
     return `<li class="summer-game${box ? '' : ' prep-nobox'}" ${box ? `onclick="openPrepBox(${i})"` : ''}><span class="${g[5] > g[6] ? 'won' : ''}">${team(g[3])} <b>${g[5]}</b></span><span class="${g[6] > g[5] ? 'won' : ''}">${team(g[4])} <b>${g[6]}</b></span>${box ? '<small>Box score</small>' : ''}</li>`;
   };
-  const line = id => { const x = D.lines.get(id); return x ? `${x.line.ppg} pts, ${x.line.rpg} reb, ${x.line.apg} ast` : ''; };
+  const line = id => { const x = D.lines.get(id); return x ? [['ppg', 'pts'], ['rpg', 'reb'], ['apg', 'ast']].map(([k, n]) => `${(parseFloat(x.line[k]) || 0).toFixed(1)} ${n}`).join(', ') : ''; };
   const at = id => { const x = D.lines.get(id); return x && x.i != null ? team(x.i, true) : ''; };
   const card = (kick, title, body, wide) => `<section class="summer-card${wide ? ' summer-wide' : ''}"><div class="summer-head"><span class="summer-kicker">${esc(kick)}</span><h3>${esc(title)}</h3></div>${body}</section>`;
   const gamesOf = f => P.g.map((g, i) => i).filter(i => f(P.g[i]));
@@ -357,7 +357,7 @@ function prepAwards(D, B) {
     : '<p class="summer-note">Twenty-four seniors, named in January. A player needs half his senior season, and two to a school is the rule. The season decides it.</p>';
   const hist = (P.history || []).slice().reverse();
   return `<div class="summer-grid">
-    ${B.card('National', 'Players of the Year', nat, true)}${B.card('National', 'All-Americans', aa, true)}
+    ${B.card('National', 'Players of the Year', nat, true)}${B.card('National', 'Naismith All-America teams', aa, true)}
     ${B.card(String(P.year + 1), "McDonald's All-Americans", mcd, true)}
     ${PrepCore.LEAGUES.map((l, i, all) => B.card(l.name, 'League awards', prepAwardList(B, P.aw && P.aw.lg[l.key], l), i === all.length - 1 && all.length % 2 === 1)).join('')}
     ${hist.length ? B.card('Past seasons', 'Champions', `<ul class="summer-history">${hist.map(h => `<li><b>${prepSeason(h.year)}</b>${B.esc(h.nationals)} won Nationals · Naismith: ${B.esc(h.naismith)}</li>`).join('')}</ul>`, true) : ''}

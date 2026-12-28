@@ -363,7 +363,29 @@
     return Math.floor(((t.getTime() - born) / (365.2425 * 86400000)) * 10) / 10;
   }
 
+  // ---------- how sizes are written ----------
+  // One way everywhere on the site, whatever the sheet or the sim stored:
+  // 6'8" (with quarter inches where the combine measured them), 215 lbs.
+  function fmtHt(v) {
+    if (v == null || v === '' || v === 'N/A') return '';
+    let n = typeof v === 'number' ? v : NaN;
+    if (isNaN(n)) {
+      const m = String(v).match(/(\d+)\s*(?:'|\u2019|\u2032|-|ft)\s*(\d+(?:\.\d+)?)?/);
+      n = m ? Number(m[1]) * 12 + Number(m[2] || 0) : parseFloat(v);
+    }
+    if (!(n > 0)) return String(v);
+    n = Math.round(n * 4) / 4;
+    return `${Math.floor(n / 12)}'${String(+(n % 12).toFixed(2))}"`;
+  }
+  function fmtWt(v) {
+    const n = parseFloat(v);
+    return n > 0 ? `${Math.round(n)} lbs` : '';
+  }
+  // '6\'8", 215 lbs'
+  const fmtSize = (ht, wt) => [fmtHt(ht), fmtWt(wt)].filter(Boolean).join(', ');
+
   const api = {
+    fmtHt, fmtWt, fmtSize,
     shotProfile, splitTwos, parseDob, birthdayOf, dobText, birthdayLabel, ageOn,
     hash01, tri, groupOf, WT_CAP, weightNum, youthOf, immatureBodyDeficit, enrollGain, growBody,
     SPOT_RATE, VOLUME_RATE, TIER_MULT, tierOf, shotRoleOf, shotRoleEffects,

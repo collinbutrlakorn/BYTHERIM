@@ -2812,6 +2812,20 @@ window.SimEngine = {
     return `../conferencelogos/${fileBase}.png`;
   },
 
+  // Each conference's two colours, read from its logo.
+  CONFERENCE_COLORS: {
+    a10: ['#d41f2b', '#10131a'], aac: ['#0f2440', '#e1252b'], acc: ['#013ca6', '#a5a9ab'], aec: ['#25104a', '#f0353f'], asun: ['#1f1f1f', '#f2dd14'],
+    big12: ['#ef3135', '#10131a'], bigeast: ['#0f3d85', '#dc2338'], bigsky: ['#0a3a9a', '#3acae2'], bigsouth: ['#0d7fc4', '#e26a22'], bigten: ['#0088ce', '#0b2341'],
+    bigwest: ['#1d1d1f', '#8a8f98'], caa: ['#0a2252', '#8fa3c4'], cusa: ['#0c2340', '#dc2352'], horizonleague: ['#1d1d1f', '#f7941d'], ivyleague: ['#1d5138', '#b9d3c4'],
+    maac: ['#0a529a', '#e23a3a'], mac: ['#0b2340', '#0f9a3e'], meac: ['#522282', '#fab222'], mvc: ['#c60c23', '#0a3a6a'], mw: ['#4f2683', '#a9adb3'],
+    nec: ['#0a4f97', '#82b2ca'], ovc: ['#8f0f3a', '#cab282'], pac12: ['#1a1a1c', '#8a8f98'], patriotleague: ['#0a3a6a', '#e22222'], sbc: ['#0a2240', '#fa9a0a'],
+    sec: ['#004b8d', '#ffd046'], slc: ['#2a2115', '#ca9a52'], socon: ['#0a3a9a', '#9ab2ca'], summitleague: ['#0a3a9a', '#e2e6ee'], swac: ['#c81f24', '#10131a'],
+    wac: ['#82223a', '#c9a0ac'], wcc: ['#0f5f73', '#27cedb']
+  },
+  conferenceColors(conference) {
+    const key = this.getConferenceLogo(conference).split('/').pop().replace(/\.png$/, '');
+    return this.CONFERENCE_COLORS[key] || ['#1e7fc4', '#4faef5'];
+  },
   getConferenceLogoImg(conference, className = 'conf-logo') {
     const fallback = this.generateFallbackLogo(conference);
     const src = this.getConferenceLogo(conference);
@@ -3543,9 +3557,9 @@ window.SimEngine = {
       const r = ScriptCore.growthForWeek(p, week);
       if (!r) return;
       const say = (title, sub) => { this.logNews(`${title}: ${sub}`); this.toast(title, sub); };
-      if (r.first && r.last) say(`${p.name} has a growth spurt`, `${p.school} · now listed at ${r.ht}`);
-      else if (r.first) say(`${p.name} is in the middle of a growth spurt`, `${p.school} · now listed at ${r.ht}`);
-      else if (r.last) say(`${p.name} has finished growing`, `${p.school} · now listed at ${r.ht}`);
+      if (r.first && r.last) say(`${p.name} has a growth spurt`, `${p.school} · now listed at ${PlayerCore.fmtHt(r.ht)}`);
+      else if (r.first) say(`${p.name} is in the middle of a growth spurt`, `${p.school} · now listed at ${PlayerCore.fmtHt(r.ht)}`);
+      else if (r.last) say(`${p.name} has finished growing`, `${p.school} · now listed at ${PlayerCore.fmtHt(r.ht)}`);
     });
   },
 
@@ -8129,7 +8143,7 @@ window.SimEngine = {
         const group = pa.allAmericans.slice(t * 5, t * 5 + 5);
         if (group.length === 0) continue;
         html += `<div class="award-table-card">
-          <h5 class="award-table-title">Preseason All-American — ${teamNames[t]}</h5>
+          <h5 class="award-table-title">Preseason All-America ${teamNames[t]}</h5>
           ${group.map(p => {
             const safeName = p.name.replace(/'/g, "\\'");
         const safeId = String(p.id).replace(/'/g, "\\'");
@@ -8220,8 +8234,8 @@ window.SimEngine = {
     this.awardSeasonHonors();
 
     const majorAwards = [
-      { title: "National Player of the Year", sub: "Naismith / Wooden Trophy", winner: npoy, major: true },
-      { title: "Defensive Player of the Year", sub: "NABC National DPOY", winner: dpoy, major: true },
+      { title: "Naismith Player of the Year", sub: "National Player of the Year", winner: npoy, major: true },
+      { title: "Naismith Defensive Player of the Year", sub: "National Defensive Player of the Year", winner: dpoy, major: true },
       { title: "National Freshman of the Year", sub: "Wayman Tisdale Award", winner: froy, major: true },
       { title: "Bob Cousy Award", sub: "Best Point Guard", winner: cousy, major: false },
       { title: "Jerry West Award", sub: "Best Shooting Guard", winner: west, major: false },
@@ -8231,7 +8245,7 @@ window.SimEngine = {
     ];
 
     let natHtml = '';
-    if (coyTeam) natHtml += this.coachCard('National Coach of the Year', 'Naismith Coach of the Year', coyTeam, true);
+    if (coyTeam) natHtml += this.coachCard('Naismith Coach of the Year', 'National Coach of the Year', coyTeam, true);
     majorAwards.forEach(a => {
       if (!a.winner) return;
       const safeName = a.winner.name.replace(/'/g, "\\'");
@@ -8246,13 +8260,15 @@ window.SimEngine = {
             <div class="award-winner-info">
               <span class="award-winner-name clickable-player" onclick="SimEngine.openPlayerModal('${String(a.winner.id).replace(/'/g, "\\'")}')">${a.winner.name}</span>
               <span class="award-winner-school">${a.winner.school} (${a.winner.pos} &bull; ${a.winner.class})</span>
-              <span class="award-winner-stats">${a.winner.stats.ppg} PPG, ${a.winner.stats.rpg} RPG, ${a.winner.stats.apg} APG</span>
+              <span class="award-winner-stats">${a.winner.stats.ppg} ppg, ${a.winner.stats.rpg} rpg, ${a.winner.stats.apg} apg</span>
             </div>
           </div>
         </div>
       `;
     });
     natEl.innerHTML = natHtml;
+    const replay = document.getElementById('awardsReplay');
+    if (replay) replay.hidden = typeof Cutscene === 'undefined';
 
     const sortedAll = this.awardPool(players).sort((a,b) => b.awardScore - a.awardScore);
     const aa1 = sortedAll.slice(0, 5);
@@ -8296,9 +8312,9 @@ window.SimEngine = {
     };
 
     aaEl.innerHTML =
-      renderAaCard("First Team All-American", aa1) +
-      renderAaCard("Second Team All-American", aa2) +
-      renderAaCard("Third Team All-American", aa3);
+      renderAaCard("Naismith All-America First Team", aa1) +
+      renderAaCard("Naismith All-America Second Team", aa2) +
+      renderAaCard("Naismith All-America Third Team", aa3);
 
     if (this.state.selectedAwardConf && this.state.selectedAwardConf !== 'NATIONAL') this.renderConferenceAwards(this.state.selectedAwardConf);
   },
@@ -8311,6 +8327,18 @@ window.SimEngine = {
     const confBodyEl = document.getElementById('confAwardsContainer');
     if (!confBodyEl) return;
     if (titleEl) titleEl.textContent = `${confName} Conference Honors`;
+    // The page takes on the conference: its logo up top, its colours below.
+    const view = document.getElementById('awardsConfView');
+    const [one, two] = this.conferenceColors(confName);
+    if (view) {
+      view.classList.add('conf-honors');
+      view.style.setProperty('--conf', one);
+      view.style.setProperty('--conf-2', two);
+      let hero = view.querySelector('.conf-hero');
+      if (!hero) { hero = document.createElement('header'); hero.className = 'conf-hero'; view.insertBefore(hero, view.firstChild); }
+      const yr = `${this.state.year}-${String(this.state.year + 1).slice(2)}`;
+      hero.innerHTML = `${this.getConferenceLogoImg(confName, 'conf-hero-logo')}<p>${yr} conference honors</p>`;
+    }
 
     if (!this.state.regularSeasonDone) {
       confBodyEl.innerHTML = `<p class="sub-text">Complete the season to view conference awards.</p>`;
@@ -8337,7 +8365,7 @@ window.SimEngine = {
             <img alt="" src="${this.getTeamLogo(cpoy.school)}" class="award-logo">
             <div class="award-winner-info">
               <span class="award-winner-name clickable-player" onclick="SimEngine.openPlayerModal('${safeI(cpoy)}')">${cpoy.name}</span>
-              <span class="award-winner-school">${cpoy.school} &bull; ${cpoy.stats.ppg} PPG, ${cpoy.stats.rpg} RPG</span>
+              <span class="award-winner-school">${cpoy.school} &bull; ${cpoy.stats.ppg} ppg, ${cpoy.stats.rpg} rpg</span>
             </div>
           </div>
         </div>
@@ -8349,7 +8377,7 @@ window.SimEngine = {
             <img alt="" src="${this.getTeamLogo(cdpoy.school)}" class="award-logo">
             <div class="award-winner-info">
               <span class="award-winner-name clickable-player" onclick="SimEngine.openPlayerModal('${safeI(cdpoy)}')">${cdpoy.name}</span>
-              <span class="award-winner-school">${cdpoy.school} &bull; ${cdpoy.stats.stl} SPG, ${cdpoy.stats.blk} BPG</span>
+              <span class="award-winner-school">${cdpoy.school} &bull; ${cdpoy.stats.stl} spg, ${cdpoy.stats.blk} bpg</span>
             </div>
           </div>
         </div>
@@ -8361,7 +8389,7 @@ window.SimEngine = {
             <img alt="" src="${this.getTeamLogo(croty.school)}" class="award-logo">
             <div class="award-winner-info">
               <span class="award-winner-name clickable-player" onclick="SimEngine.openPlayerModal('${safeI(croty)}')">${croty.name}</span>
-              <span class="award-winner-school">${croty.school} &bull; ${croty.stats.ppg} PPG</span>
+              <span class="award-winner-school">${croty.school} &bull; ${croty.stats.ppg} ppg</span>
             </div>
           </div>
         </div>` : ''}
@@ -8373,7 +8401,7 @@ window.SimEngine = {
             <img alt="" src="${this.getTeamLogo(c6moy.school)}" class="award-logo">
             <div class="award-winner-info">
               <span class="award-winner-name clickable-player" onclick="SimEngine.openPlayerModal('${safeI(c6moy)}')">${c6moy.name}</span>
-              <span class="award-winner-school">${c6moy.school} &bull; ${c6moy.stats.ppg} PPG off the bench</span>
+              <span class="award-winner-school">${c6moy.school} &bull; ${c6moy.stats.ppg} ppg off the bench</span>
             </div>
           </div>
         </div>` : ''}
@@ -8436,7 +8464,7 @@ window.SimEngine = {
 
   improvementLine(p) {
     const prev = (p.seasonHistory || []).find(h => h.year === this.state.year - 1);
-    return prev ? `${prev.stats.ppg} → ${p.stats.ppg} PPG` : `${p.stats.ppg} PPG`;
+    return prev ? `${prev.stats.ppg} → ${p.stats.ppg} ppg` : `${p.stats.ppg} ppg`;
   },
 
   coachCard(title, sub, team, major) {
@@ -8544,8 +8572,8 @@ window.SimEngine = {
           <td><span class="clickable-player" onclick="SimEngine.openPlayerModal('${safeId}')">${p.name}</span> ${statsStr}</td>
           <td>${p.pos}</td>
           <td>${p.class}</td>
-          <td>${p.ht}</td>
-          <td>${p.wt}</td>
+          <td>${PlayerCore.fmtHt(p.ht) || '—'}</td>
+          <td>${PlayerCore.fmtWt(p.wt) || '—'}</td>
           <td>${p.hometown}</td>
           <td><span class="draft-projection">Active</span></td>
         </tr>
@@ -8639,14 +8667,12 @@ window.SimEngine = {
     const draftYear = this.upcomingDraftYear();
     const born = birth && typeof PlayerCore !== 'undefined'
       ? `${PlayerCore.birthdayLabel(birth)} (age ${Math.floor(PlayerCore.ageOn(birth, new Date(Date.UTC(s.year, 10, 1))))})` : '';
-    const cons = typeof PlayerCore !== 'undefined' && !player.isPro ? PlayerCore.consistencyOf(player) : null;
     const facts = [
       ['Born', born],
       ['Hometown', player.hometown && player.hometown !== 'N/A' ? player.hometown : ''],
       ['High school', player.hs],
-      ['Wingspan', player.wingspan && player.wingspan !== 'N/A' ? player.wingspan : ''],
+      ['Wingspan', PlayerCore.fmtHt(player.wingspan)],
       ['RSCI', player.rsci ? '#' + Math.round(player.rsci) + (player.recClassYear ? ' (' + player.recClassYear + ')' : '') : 'Unranked'],
-      ['Consistency', cons != null ? PlayerCore.consistencyLabel(cons) : ''],
       ['Role', player.shotRole === 'spot' ? 'Three-point specialist' : player.shotRole === 'volume' && player.class === 'FR' ? 'Volume three-point shooter' : ''],
       ['Redshirt', player.redshirt && player.redshirt.year === s.year - 1 ? (player.redshirt.medical ? `Medical (${this.seasonLabelFor(player.redshirt.year)})` : this.seasonLabelFor(player.redshirt.year)) : '']
     ];
@@ -8669,7 +8695,7 @@ window.SimEngine = {
     let scout = null;
     if (typeof ScoutCore !== 'undefined' && !(departed && !player.draft)) {
       const prior = withMarks.filter(h => h.year < year);
-      scout = ScoutCore.report({ ...player, stats: st, cons }, {
+      scout = ScoutCore.report({ ...player, stats: st, cons: player.isPro ? null : PlayerCore.consistencyOf(player) }, {
         peers: (board || this.draftBoardCache()).players, rank: player.draft ? player.draft.pick : rank,
         age: birth && typeof PlayerCore !== 'undefined' ? PlayerCore.ageOn(birth, `${player.draft ? player.draft.year : draftYear}-06-25`) : null,
         prev: prior.length ? prior[prior.length - 1].stats : null
@@ -8691,7 +8717,7 @@ window.SimEngine = {
       school: player.school, schoolLogo: player.school ? this.getTeamLogo(player.school) : '',
       schoolHtml: player.school ? schoolLink(player.school) + (before.length ? ` <span class="pf-conf">(previously ${before.map(schoolLink).join(', ')})</span>` : '') : '',
       conference: player.conference,
-      line: [player.pos, [player.ht, player.wt ? player.wt + ' lb' : ''].filter(Boolean).join(', '), classNames[player.class] || player.class].filter(Boolean).join(' · '),
+      line: [player.pos, PlayerCore.fmtSize(player.ht, player.wt), classNames[player.class] || player.class].filter(Boolean).join(' · '),
       pill,
       actions: player.school ? `<button type="button" class="outline-btn btn-sm pp-team-btn" onclick="SimEngine.goToTeamFromPlayer('${this.esc(this.jsArg(player.school))}')">Team page</button>` : '',
       notices, awards: this.honorList(player), facts,
@@ -10386,7 +10412,7 @@ window.SimEngine = {
         <div class="conf-section-header">
           ${this.getConferenceLogoImg(conf, 'conf-logo')}
           <h4 class="conf-section-title">${conf}</h4>
-          <span class="sub-text-sm">${teams.length} teams</span>
+          <span class="sub-text-sm">${teams.length} team${teams.length === 1 ? '' : 's'}</span>
         </div>
         <div class="conf-team-grid">`;
       teams.forEach(t => {
@@ -11544,7 +11570,7 @@ window.SimEngine = {
     ].filter(Boolean).map(n => `<p class="rec-tag">${n}</p>`).join('');
     const section = (title, html) => `<section class="rx-sec"><div class="rx-h"><h3>${title}</h3></div>${html}</section>`;
     const photo = this.avatarUrl(r.avatar) || '../emptypfpicon.png';
-    const info = [['Hometown', known(r.hometown)], ['High school', known(r.hs)], ['Born', born ? PlayerCore.birthdayLabel(born) : ''], ['Wingspan', known(r.wingspan)]]
+    const info = [['Hometown', known(r.hometown)], ['High school', known(r.hs)], ['Born', born ? PlayerCore.birthdayLabel(born) : ''], ['Wingspan', PlayerCore.fmtHt(r.wingspan)]]
       .filter(x => x[1]).map(([label, v]) => `<div><dt>${label}</dt><dd>${v}</dd></div>`).join('');
     const rank = (label, value) => `<div class="rx-rank"><small>${label}</small><b>${value}</b></div>`;
     return `<div class="pf rx recruit-card">
@@ -11555,7 +11581,7 @@ window.SimEngine = {
           <div class="rx-photo"><img src="${this.esc(photo)}" alt="" onerror="this.onerror=null;this.src='../emptypfpicon.png';"></div>
           <div class="rx-id">
             <h1 class="rx-name player-page-name">${this.esc(r.name)}</h1>
-            <p class="rx-meta">${[this.esc(r.pos || ''), known(r.ht), r.wt ? this.esc(r.wt) + ' lb' : ''].filter(Boolean).join(' · ')}<span>Class of ${cls}</span></p>
+            <p class="rx-meta">${[this.esc(r.pos || ''), PlayerCore.fmtHt(r.ht), PlayerCore.fmtWt(r.wt)].filter(Boolean).join(' · ')}<span>Class of ${cls}</span></p>
           </div>
           <div class="rx-rating">
             <div class="rx-grade"><small>Rating</small><b>${e.grade || '—'}</b>${e.stars ? star(e.stars) : ''}</div>
@@ -12027,7 +12053,7 @@ window.SimEngine = {
         <ul class="draft-watch wrap-list">${w.awards.map(a => player(a.p, a.label)).join('')}</ul>
       </div>
       <div class="card">
-        <div class="section-head"><h3 class="section-title">First-team All-Americans</h3></div>
+        <div class="section-head"><h3 class="section-title">Naismith All-America First Team</h3></div>
         <ul class="draft-watch wrap-list">${w.allAmericans.map(p => player(p)).join('')}</ul>
       </div>
       ${w.positions && w.positions.length ? `<div class="card">
@@ -12035,7 +12061,7 @@ window.SimEngine = {
         <ul class="draft-watch wrap-list">${w.positions.map(a => player(a.p, a.label)).join('')}</ul>
       </div>` : ''}
       ${w.secondTeam && w.secondTeam.length ? `<div class="card">
-        <div class="section-head"><h3 class="section-title">Second-team All-Americans</h3></div>
+        <div class="section-head"><h3 class="section-title">Naismith All-America Second Team</h3></div>
         <ul class="draft-watch wrap-list">${w.secondTeam.map(p => player(p)).join('')}</ul>
       </div>` : ''}
       ${(() => {
@@ -12116,7 +12142,7 @@ window.SimEngine = {
     if (open) {
       const r = this.nextRoster(open), n = r.back.length + r.ins.length + r.fresh.length;
       const who = p => `<span class="clickable-player" onclick="SimEngine.openPlayerModal('${this.jsArg(p.id || p.name)}')">${this.esc(p.name)}</span>`;
-      const row = (p, c, how, sub) => `<tr><td>${who(p)}</td><td>${this.esc(p.pos || '')}</td><td>${c}</td><td>${this.esc(p.ht || '')}</td><td><b>${Math.round(parseFloat(p.rating) || 0)}</b></td><td class="fr-how">${how}${sub ? ` <small>${sub}</small>` : ''}</td></tr>`;
+      const row = (p, c, how, sub) => `<tr><td>${who(p)}</td><td>${this.esc(p.pos || '')}</td><td>${c}</td><td>${PlayerCore.fmtHt(p.ht)}</td><td><b>${Math.round(parseFloat(p.rating) || 0)}</b></td><td class="fr-how">${how}${sub ? ` <small>${sub}</small>` : ''}</td></tr>`;
       const same = p => { const rs = this.redshirtFor(p); return rs ? this.normalizeClassStanding(p.class) : cls(p); };
       return `<div class="fr-team"><button type="button" class="nav-back-btn" onclick="SimEngine.openFinalRoster('')">&larr; All teams</button>
         <header><img src="${this.getTeamLogo(open.school)}" alt=""><div><h2>${this.esc(open.school)}</h2><p>${this.esc(open.conference)} · ${n} on next season's roster${n < this.ROSTER_TARGET ? `, ${this.ROSTER_TARGET - n} spot${this.ROSTER_TARGET - n === 1 ? '' : 's'} left for late signees` : ''}${open.coach ? ` · ${this.esc(open.coach.name)}` : ''}</p></div>
@@ -12675,6 +12701,28 @@ window.SimEngine = {
     C.play({ id: 'seasonIntro', label: `${label} season`, bg: this.logoWall(), scenes, actions: [{ label: "Let's play", primary: true }] });
   },
 
+  // The Naismith Awards: player, defender, coach, and the All-America team.
+  awardScenes() {
+    const s = this.state, C = Cutscene;
+    if (!s.regularSeasonDone) return [];
+    let n;
+    try { n = this.computeNationalAwards(); } catch (e) { return []; }
+    const logo = sc => `<img src="${this.getTeamLogo(sc)}" alt="">`;
+    const who = p => `${this.esc(p.school)} · ${[p.pos, p.class].filter(Boolean).join(' · ')}`;
+    const one = (p, kicker, stats) => (p ? C.award({ award: 'naismith', kicker, name: this.esc(p.name), sub: who(p), logo: logo(p.school), stats }) : null);
+    const team = this.awardPool([...s.activePlayers]).sort((a, b) => b.awardScore - a.awardScore).slice(0, 5);
+    return [
+      one(n.npoy, 'Naismith Player of the Year', n.npoy && [[n.npoy.stats.ppg, 'points'], [n.npoy.stats.rpg, 'rebounds'], [n.npoy.stats.apg, 'assists']]),
+      one(n.dpoy, 'Naismith Defensive Player of the Year', n.dpoy && [[n.dpoy.stats.stl, 'steals'], [n.dpoy.stats.blk, 'blocks'], [n.dpoy.stats.dbpm, 'defensive BPM']]),
+      n.coyTeam && n.coyTeam.coach ? C.award({ award: 'naismith', kicker: 'Naismith Coach of the Year', name: this.esc(n.coyTeam.coach.name), sub: this.esc(n.coyTeam.school), logo: logo(n.coyTeam.school), stats: [[`${n.coyTeam.simData.wins}-${n.coyTeam.simData.losses}`, 'record']] }) : null,
+      team.length === 5 ? C.awardTeam('naismith', 'All-America<br>First Team', team.map(p => ({ logo: logo(p.school), name: this.esc(p.name), meta: `${this.esc(p.school)} · ${p.stats.ppg} pts, ${p.stats.rpg} reb, ${p.stats.apg} ast` }))) : null
+    ].filter(Boolean);
+  },
+  playAwards() {
+    const scenes = this.awardScenes();
+    if (scenes.length) Cutscene.play({ id: 'awardsShow', label: 'Naismith Awards', scenes, actions: [{ label: 'Close', primary: true }] });
+  },
+
   playSeasonWrap() {
     if (typeof Cutscene === 'undefined' || !Cutscene.enabled()) return;
     const s = this.state;
@@ -12688,8 +12736,6 @@ window.SimEngine = {
     const score = final && final.result ? `${Math.max(final.result.homeScore, final.result.awayScore)}-${Math.min(final.result.homeScore, final.result.awayScore)}` : '';
     const ff = t.rounds[4] ? t.rounds[4].flatMap(g => [g.teamA.school, g.teamB.school]) : [];
     const seeds = s.ncaaSelection ? this.selectionSeeds(s.ncaaSelection) : {};
-    let npoy = null;
-    try { npoy = this.computeNationalAwards().npoy; } catch (e) { npoy = null; }
     const label = `${s.year}-${String(s.year + 1).slice(2)}`;
     // The celebration behind the title: in full colour when the picture is
     // the champion's own, washed in the winner's colour otherwise.
@@ -12699,7 +12745,7 @@ window.SimEngine = {
         sub: team ? `${team.simData.wins}-${team.simData.losses}${(seeds[champ] || {}).seed ? ` · ${seeds[champ].seed} seed` : ''}` : '', stats: runner && score ? [[score, `over ${this.esc(runner)} in the title game`]] : [] }) },
       ff.length ? { ms: 3600, html: C.heading('The Final Four') + C.panels(ff.map(sc => ({ logo: this.getTeamLogo(sc), kicker: sc === champ ? 'Champion' : sc === runner ? 'Runner-up' : '', name: this.esc(sc), meta: (seeds[sc] || {}).seed ? `${seeds[sc].seed} seed` : '' }))) } : null,
       (s.postseasonHonors && s.postseasonHonors.finalFour) ? (() => { const m = s.postseasonHonors.finalFour.mop; return { ms: 3400, school: this.getTeamLogo(m.school), bg: party(m.school), html: C.hero({ logo: this.getTeamLogo(m.school), kicker: 'Most Outstanding Player', title: this.esc(m.name), sub: `${this.esc(m.school)} · ${this.esc(m.line)}` }) }; })() : null,
-      npoy ? { ms: 3600, school: this.getTeamLogo(npoy.school), bg: party(npoy.school), html: C.hero({ logo: this.getTeamLogo(npoy.school), kicker: 'National Player of the Year', title: this.esc(npoy.name), sub: this.esc(npoy.school), stats: [[npoy.stats.ppg, 'points'], [npoy.stats.rpg, 'rebounds'], [npoy.stats.apg, 'assists']] }) } : null,
+      ...this.awardScenes(),
       { ms: 0, html: C.titleCard('', '<span class="small">The offseason begins</span>', `${(s.draftDeclarations || []).length} players have declared for the ${this.upcomingDraftYear()} NBA Draft.`) }
     ];
     C.play({ id: 'seasonWrap', theme: 'gold', label: 'National Champions', bg: party(champ), scenes, actions: [{ label: 'Enter the offseason', primary: true }] });

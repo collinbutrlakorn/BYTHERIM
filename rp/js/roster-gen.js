@@ -470,7 +470,9 @@ function pick(arr, rng = Math.random) {
 // come from ordinary local high schools.
 function generateHighSchool(rng = Math.random) {
   if (rng() < 0.14) return pick(NATIONAL_ACADEMIES, rng);
-  return `${pick(HS_PREFIX, rng)} ${pick(HS_SUFFIX, rng)}`;
+  const name = pick(HS_PREFIX, rng), kind = pick(HS_SUFFIX, rng);
+  // "Providence Catholic" and "Findlay Prep" already say what they are.
+  return /(Catholic|Prep|Academy|HS|Christian|Country Day)$/.test(name) ? name : `${name} ${kind}`;
 }
 
 // Leans toward the front of a list, where the common names are.

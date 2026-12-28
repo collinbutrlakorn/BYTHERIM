@@ -50,7 +50,7 @@ body.cs-open { overflow: hidden; }
 
 .cs-kicker { font-size: clamp(1.05rem, 2.2vw, 1.5rem); font-weight: 700; color: var(--cs-a2); animation: csIn 0.45s 0.3s both; }
 .cs-show .cs-title, .cs-show .cs-h, .cs-show b { color: inherit; }
-.cs-title { font-weight: 800; text-transform: uppercase; line-height: 0.86; letter-spacing: -0.01em; font-size: clamp(3.4rem, 13vw, 10rem); margin: 0.12em 0; overflow-wrap: anywhere; animation: csIn 0.5s 0.38s both; }
+.cs-title { font-weight: 800; text-transform: uppercase; line-height: 0.86; letter-spacing: -0.01em; font-size: clamp(3.4rem, 13vw, 10rem); margin: 0.12em 0; animation: csIn 0.5s 0.38s both; }
 .cs-title.small, .cs-title .small { display: block; font-size: clamp(2.6rem, 8vw, 5.6rem); line-height: 0.92; }
 .cs-sub { font-size: clamp(1.1rem, 2.2vw, 1.5rem); font-weight: 500; opacity: 0.85; animation: csIn 0.5s 0.5s both; }
 .cs-h { font-weight: 800; text-transform: uppercase; line-height: 0.95; font-size: clamp(2.1rem, 6vw, 4.2rem); margin: 0 0 0.3rem; animation: csIn 0.45s 0.3s both; }
@@ -119,6 +119,69 @@ body.cs-open { overflow: hidden; }
   animation: csConfetti var(--dur) linear var(--delay) infinite; transform: rotate(var(--rot)); }
 @keyframes csConfetti { to { transform: translateY(110vh) rotate(calc(var(--rot) + 720deg)); } }
 
+/* Words keep together; one too wide for the screen is set smaller (Cutscene.fit) */
+.cs-w { display: inline-block; white-space: nowrap; }
+
+/* Awards: the award's mark beside its winner, in the award's colours */
+.cs-award { display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr); align-items: center; gap: clamp(1.4rem, 5vw, 5rem); }
+.cs-award-mark img { display: block; width: 100%; max-height: 56vh; object-fit: contain; animation: csRise 0.7s 0.3s cubic-bezier(.2,.8,.2,1) both; }
+.cs-award-who { min-width: 0; }
+.cs-show .cs-award .cs-kicker { color: var(--tone); }
+.cs-award .cs-title { font-size: clamp(3rem, 9vw, 7.4rem); }
+.cs-award-from { display: flex; align-items: center; gap: 0.9rem; animation: csIn 0.5s 0.5s both; }
+.cs-award-from img, .cs-award .cs-row > img { width: 54px; height: 54px; object-fit: contain; flex: none; }
+.cs-award .cs-row > img { width: 34px; height: 34px; }
+.cs-award .cs-row > img, .cs-award-from > img:not(.cs-award-photo), .cs-rosters .cs-row img { filter: drop-shadow(0 0 1px rgba(255,255,255,0.9)) drop-shadow(0 0 3px rgba(255,255,255,0.45)); }
+.cs-award-from .cs-award-photo { width: 72px; height: 72px; border-radius: 50%; object-fit: cover; background: rgba(128,128,128,0.25); }
+.cs-award .cs-h { font-size: clamp(1.9rem, 4.6vw, 3.4rem); }
+@media (max-width: 700px) {
+  .cs-award { grid-template-columns: 1fr; gap: 1.2rem; }
+  .cs-award-mark img { width: auto; max-width: 84%; max-height: 27vh; object-position: left; }
+  .cs-award.team .cs-award-mark img { max-height: 17vh; }
+}
+
+.cs-nationals .cs-hs-logo { display: block; width: auto; height: clamp(90px, 20vh, 190px); object-fit: contain; margin-bottom: 0.8rem; filter: var(--cs-halo); animation: csRise 0.7s 0.3s both; }
+.cs-nationals .cs-award-photo { display: block; width: 110px; height: 110px; border-radius: 50%; object-fit: cover; margin-bottom: 0.8rem; }
+
+/* All-star rosters: the two teams side by side */
+.cs-rosters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(1rem, 4vw, 3.5rem); }
+.cs-rosters h3 { display: flex; align-items: center; gap: 0.6rem; margin: 0 0 0.3rem; font-size: clamp(1.2rem, 3vw, 1.9rem); font-weight: 800; text-transform: uppercase; color: inherit; }
+.cs-rosters h3 img { width: 44px; height: 44px; object-fit: contain; }
+.cs-rosters .cs-row { padding: clamp(0.16rem, 0.62vh, 0.5rem) 0; flex-wrap: nowrap; gap: 0.5rem; }
+.cs-rosters .cs-row img { width: 26px; height: 26px; object-fit: contain; flex: none; }
+.cs-rosters .cs-name { font-size: clamp(0.98rem, 1.9vw, 1.3rem); }
+.cs-rosters .cs-meta { flex: none; margin-left: auto; }
+.cs-event-mark { display: block; max-width: min(420px, 70%); max-height: 30vh; object-fit: contain; margin-bottom: 1rem; animation: csRise 0.7s 0.3s both; }
+@media (max-width: 700px) { .cs-rosters .cs-row .cs-meta { display: none; } .cs-rosters h3 img { width: 32px; height: 32px; } .cs-rosters .cs-row img { width: 20px; height: 20px; } }
+
+/* The lottery machine */
+.cs-draw { display: grid; grid-template-columns: minmax(0, 0.75fr) minmax(0, 1.25fr); align-items: center; gap: clamp(1rem, 4vw, 4rem); }
+.cs-machine { display: grid; justify-items: center; gap: 0.7rem; }
+.cs-balls { display: block; width: min(100%, 380px); max-height: 52vh; object-fit: contain; }
+.cs-slots { display: flex; gap: 0.6rem; }
+.cs-slot { width: 52px; height: 52px; border: 3px dashed rgba(255,255,255,0.4); border-radius: 50%; display: grid; place-items: center; }
+.cs-slot b { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff, #c9ced8); box-shadow: inset 0 0 0 5px #fff, inset 0 0 0 8px var(--cs-a); font-size: 1.3rem; font-weight: 800; text-shadow: none; transform: translateY(-60px) scale(0.6); opacity: 0; }
+.cs-show .cs-slot b { color: #10131a; }
+.cs-slot.in b { transform: none; opacity: 1; transition: transform 0.35s cubic-bezier(.3,1.5,.5,1), opacity 0.15s; }
+.cs-draw-result { position: relative; min-width: 0; }
+.cs-draw-wait { font-size: clamp(2rem, 6vw, 4rem); font-weight: 800; text-transform: uppercase; line-height: 0.95; }
+.cs-draw-wait small { display: block; font-size: 1.1rem; font-weight: 600; text-transform: none; opacity: 0.8; margin-top: 0.4rem; }
+.cs-draw .cs-pick { position: absolute; left: 0; right: 0; top: 50%; opacity: 0; visibility: hidden; transform: translateY(-50%); }
+.cs-draw .cs-pick { display: block; }
+.cs-draw .cs-pick > * { animation: none; }
+.cs-draw .cs-pick-no { font-size: clamp(1.6rem, 4vw, 3rem); line-height: 1; margin-bottom: 0.5rem; }
+.cs-draw .cs-pick-team { font-size: clamp(2rem, 6vw, 4.6rem); font-weight: 800; line-height: 0.95; text-transform: uppercase; }
+.cs-drawn .cs-draw .cs-pick { opacity: 1; visibility: visible; animation: csPop 0.5s cubic-bezier(.2,1.3,.4,1) both; }
+.cs-drawn .cs-draw-wait { visibility: hidden; }
+@keyframes csPop { from { opacity: 0; transform: translateY(-50%) scale(0.88); } to { opacity: 1; transform: translateY(-50%); } }
+@media (max-width: 700px) {
+  .cs-draw { grid-template-columns: 1fr; gap: 1rem; }
+  .cs-balls { width: min(74vw, 300px); max-height: 42vh; }
+  .cs-draw-result { min-height: 150px; } .cs-draw .cs-pick, .cs-draw .cs-draw-wait { top: 0; transform: none; }
+  .cs-slot, .cs-slot b { width: 44px; height: 44px; font-size: 1.1rem; }
+  @keyframes csPop { from { opacity: 0; transform: scale(0.88); } to { opacity: 1; transform: none; } }
+}
+
 /* A recruit's schools, side by side */
 .cs-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px; margin-top: 1.2rem; }
 .cs-tiles > div { padding: 14px 8px 8px; text-align: center; }
@@ -131,6 +194,8 @@ body.cs-open { overflow: hidden; }
 .cs-art { position: absolute; inset: 0; z-index: 0; isolation: isolate; overflow: hidden; pointer-events: none; }
 .cs-art.photo img { width: 100%; height: 100%; object-fit: cover; object-position: var(--cs-pos, center); animation: csZoom 18s ease-out both; }
 .cs-art.photo::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(4,6,10,0.88), rgba(4,6,10,0.62) 55%, rgba(4,6,10,0.4)), linear-gradient(rgba(4,6,10,0.55), transparent 22%, transparent 70%, rgba(4,6,10,0.75)); }
+/* Behind a list, the photo steps back. */
+.cs-art.photo.blurred:not(.tinted) img { filter: blur(5px) brightness(0.5); transform: scale(1.05); animation: none; }
 /* A champion's (or a winner's) colour washed over the celebration. */
 .cs-art.tinted img { filter: grayscale(1) contrast(1.1) brightness(0.9); }
 .cs-art.tinted.blurred img { filter: grayscale(1) contrast(1.1) brightness(0.9) blur(3px); transform: scale(1.04); animation: none; }
@@ -173,7 +238,7 @@ body.cs-open { overflow: hidden; }
 .cs-pick-team { display: flex; align-items: center; gap: 0.7rem; font-size: clamp(1.1rem, 2.6vw, 1.8rem); font-weight: 700; animation: csIn 0.45s 0.45s both; }
 .cs-pick-team img, .cs-pick-team .cs-logo { width: clamp(40px, 7vw, 76px); height: clamp(40px, 7vw, 76px); object-fit: contain; }
 .cs-pick-select { display: none; }
-.cs-pick-name { font-weight: 800; text-transform: uppercase; font-size: clamp(2.3rem, 8vw, 6.4rem); line-height: 0.9; overflow-wrap: anywhere; animation: csIn 0.5s 1s both; }
+.cs-pick-name { font-weight: 800; text-transform: uppercase; font-size: clamp(2.3rem, 8vw, 6.4rem); line-height: 0.9; animation: csIn 0.5s 1s both; }
 .cs-pick-meta { font-size: clamp(1rem, 2vw, 1.35rem); opacity: 0.8; margin-top: 0.5rem; animation: csIn 0.45s 1.2s both; }
 .cs-pick:not(:has(.cs-pick-no)) { display: block; }
 

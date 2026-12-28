@@ -157,6 +157,7 @@
         <span class="rp-when simweek-where" id="simWeekWhere" aria-live="polite"></span>
         <button type="button" class="rp-action simweek-btn" id="simWeekGo" onclick="SimWeek.run()">Sim Week</button>
       </div>
+      <button type="button" class="commit-toggle" id="commitScenesToggle" onclick="RecruitMoments.setCommits(!RecruitMoments.commitsOn())" aria-pressed="true">Commitment cutscenes: On</button>
     </div>
   </div>
   <!-- END OF UPDATED HEADER -->
@@ -225,6 +226,7 @@
           </select>
         </div>
       </div>
+      <section id="recruitNews" class="recruit-news" aria-label="Announcements" hidden></section>
       <div id="classSummary" class="class-summary" hidden></div>
       <div class="table-container">
         <table id="rankingsTable" class="recruit-table">

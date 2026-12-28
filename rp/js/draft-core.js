@@ -98,17 +98,77 @@ function internationalUpside(player, pedigree, opts, evidence = 0, dominance = 0
   return promise * (1 - 0.65 * evidence * quiet) + num(player.breakout) * 0.5 + swing;
 }
 
-// Small guards who stayed in school: the league rarely spends a lottery
-// pick on a junior or senior under 6'2". Only a truly elite season buys
-// some of it back.
-const SMALL_GUARD = { JR: 10, SR: 15, GR: 17 };
-function smallGuardPenalty(player, cls, dominance) {
-  if (player.isPro || !/^(PG|SG|CG|G)$/i.test(String(player.pos || ''))) return 0;
-  const h = parseHeightInches(player.ht);
-  if (!h || h >= 74) return 0;
-  const base = SMALL_GUARD[cls] || 0;
-  const bpm = num((player.stats || {}).bpm);
-  return dominance >= 44 && bpm >= 11 ? base * 0.5 : base;
+// Guards under 6'2". The league almost never spends a lottery pick on one,
+// and rarely a first-rounder: he needs insane impact numbers and a great
+// box score together, not one or the other. smallGuardCase() says how far
+// he makes that case, 0 to 1; what he's missing costs him on the board and
+// decides the highest he can be taken (see smallGuardPlacement).
+const SMALL_GUARD = { FR: 9, SO: 11, JR: 13, SR: 16, GR: 17 };
+const SMALL_GUARD_BAR = { lottery: 0.75, first: 0.4 };
+function isSmallGuard(player, measured) {
+  if (!/^(PG|SG|CG|G)$/i.test(String(player.pos || ''))) return 0;
+  const h = measured || parseHeightInches(player.ht);
+  return h && h < (measured ? 73.25 : 74) ? h : 0;
+}
+function smallGuardCase(player, evidence = 1) {
+  const st = player.stats || {};
+  const c01 = v => Math.max(0, Math.min(1, v));
+  const conf = player.conference;
+  const soft = player.isPro ? 0 : !conf || POWER_SIX.has(conf) ? 0 : STRONG_MID.has(conf) ? 1.5 : 3;
+  const impact = player.isPro ? c01((num(st.bpm) + 0.5) / 5) : c01((num(st.bpm) - soft - 6) / 5.5);
+  const rpg = num(st.rpg);
+  let box = c01((num(st.ppg) + num(st.apg) * 1.5 + rpg - 22 - soft) / 12);
+  if (rpg < 3) box *= 0.7;                       // gives a team nothing on the glass
+  if (num(st.tsPct) && num(st.tsPct) < 0.54) box *= 0.8;
+  const shown = Math.min(impact, box) * 0.7 + (impact + box) / 2 * 0.3;
+  // Before there are games to go on, only his recruiting rank speaks for him.
+  const rsci = num(player.rsci, 0);
+  const promise = rsci > 0 && rsci <= 5 ? 0.76 : rsci > 0 && rsci <= 15 ? 0.5 : rsci > 0 && rsci <= 30 ? 0.35 : 0.1;
+  return shown * evidence + promise * (1 - evidence);
+}
+function smallGuardPenalty(player, cls, evidence, measured) {
+  const h = isSmallGuard(player, measured);
+  if (!h) return { penalty: 0, floorPick: 0 };
+  const made = smallGuardCase(player, evidence);
+  // An international's stat line already works against him.
+  const base = ((SMALL_GUARD[cls] || 11) + Math.max(0, 73 - h) * 2.5) * (player.isPro ? 0.4 : 1);
+  return {
+    penalty: base * Math.max(0, 1 - made * 1.1),
+    floorPick: made >= SMALL_GUARD_BAR.lottery ? 0 : made >= SMALL_GUARD_BAR.first ? 15 : 31
+  };
+}
+
+// Physical tools a team can't teach: a tall wing, forward or big with a
+// massive wingspan who tests like an athlete, and is still very young. He
+// can go well above his numbers. Judged on the combine once he's been
+// measured there; before that, on his listing and the sheet's athleticism
+// grade, at half weight.
+const TOOLS_YOUTH = { FR: 1, SO: 0.6, JR: 0.2 };
+function physicalTools(player, cls, measured, dominance, pd) {
+  const c1 = v => Math.max(-1, Math.min(1, v));
+  const pos = String(player.pos || '').toUpperCase();
+  const h = measured || parseHeightInches(player.ht);
+  if (!h || (/^(PG|SG|CG|G)$/.test(pos) && h < 77)) return 0;
+  const m = pd && pd.meas;
+  const target = POS_SIZE_TARGET[pos] || 79;
+  const parts = [[c1((h - target + 1.5) / 3), 0.3]];
+  const ws = m ? num(m.wingspan) : parseHeightInches(player.wingspan);
+  const tall = m ? num(m.barefoot) : h - 1;
+  if (ws) parts.push([c1((ws - tall - 3) / 4.5), 0.35]);
+  const ath = pd && pd.athletic != null ? c1((num(pd.athletic) - 45) / 42) : num(player.athleticism) ? c1((num(player.athleticism) - 78) / 16) : null;
+  if (ath != null) parts.push([ath, 0.35]);
+  if (parts.length < 2) return 0;
+  const w = parts.reduce((n, x) => n + x[1], 0);
+  const t = Math.max(0, (parts.reduce((n, x) => n + x[0] * x[1], 0) / w - 0.12) / 0.55);
+  if (!t) return 0;
+  const age = birthYear(player) && pd && pd.year ? pd.year - birthYear(player) : null;
+  const young = (TOOLS_YOUTH[cls] || 0) * (age != null && age <= 19 ? 1.15 : 1);
+  // The less he has produced, the more of his case is the tools.
+  const quiet = Math.max(0, Math.min(1, (30 - dominance) / 18));
+  // It's a bet teams make on forwards and bigs more than on guards, and an
+  // international's upside is already counted (internationalUpside).
+  const kind = (player.isPro ? 0.35 : 1) * (/^(PG|SG|CG|G)$/.test(pos) ? 0.5 : 1);
+  return Math.min(1.2, t) * young * (6 + 11 * quiet) * (m ? 1 : 0.5) * kind;
 }
 
 // How consistent a prospect is, 0-100, or null when unknown (a pro, or the
@@ -159,7 +219,9 @@ function scoreProspect(player, teamWinPct = 0.5, opts = {}) {
   // The combine's measurement (in shoes, the closest match to a listed
   // height) replaces the listing once he has been measured for this draft.
   const pdm = player.predraft && player.predraft.meas && (!opts.draftYear || player.predraft.year === opts.draftYear) ? player.predraft.meas : null;
-  const hIn = pdm && num(pdm.shoes) > 60 ? num(pdm.shoes) : parseHeightInches(player.ht);
+  // Teams trust what they saw on tape too, so it moves them part of the way.
+  const listedHt = parseHeightInches(player.ht);
+  const hIn = pdm && num(pdm.shoes) > 60 ? (listedHt ? listedHt + (num(pdm.shoes) - listedHt) * 0.65 : num(pdm.shoes)) : listedHt;
   const target = POS_SIZE_TARGET[player.pos] || 79;
   // Positional size: taller than typical for the position helps, undersized
   // hurts, with diminishing returns either way.
@@ -240,7 +302,10 @@ function scoreProspect(player, teamWinPct = 0.5, opts = {}) {
   const bigGames = num(player.bigGameStock);
   const upside = POTENTIAL_UPSIDE[player.potentialGrade] || 0;
   const intl = internationalUpside(player, pedigree, opts, evidence, production + efficiency);
-  const smallGuard = smallGuardPenalty(player, cls, production + efficiency);
+  const measuredHt = pdm && num(pdm.shoes) > 60 ? num(pdm.shoes) : 0;
+  const sg = smallGuardPenalty(player, cls, evidence, measuredHt);
+  const smallGuard = sg.penalty;
+  const tools = physicalTools(player, cls, measuredHt, production + efficiency, pdm ? player.predraft : null);
 
   // Low usage is judged on real evidence only.
   const usagePenalty = lowUsage * evidence;
@@ -255,7 +320,7 @@ function scoreProspect(player, teamWinPct = 0.5, opts = {}) {
   // bad ones; the read firms up as the games pile up.
   const cons = consistencyOf(player);
   const consistency = cons != null ? (cons - 50) * 0.10 * (0.4 + 0.6 * evidence) : 0;
-  return { score: score + stock + bigGames + upside + intl + positionValue + consistency - usagePenalty - midMajorPenalty - smallGuard, smallGuard, consistency, upside, intl, positionValue, usagePenalty, midMajorPenalty, gp, evidence, youth, sizeEdge, production, efficiency, winning, pedigree, level, stock, bigGames };
+  return { score: score + stock + bigGames + upside + tools + intl + positionValue + consistency - usagePenalty - midMajorPenalty - smallGuard, smallGuard, floorPick: sg.floorPick, tools, consistency, upside, intl, positionValue, usagePenalty, midMajorPenalty, gp, evidence, youth, sizeEdge, production, efficiency, winning, pedigree, level, stock, bigGames };
 }
 
 // Ranks a list of players. `winPctFor` maps a school name to that team's
@@ -312,7 +377,24 @@ function buildBigBoard(players, winPctFor, limit = 60, opts = {}) {
     .sort((a, b) => b.score - a.score)
     .map(stashPlacement(opts.draftYear))
     .sort((a, b) => b.score - a.score)
+    .map(smallGuardPlacement())
+    .sort((a, b) => b.score - a.score)
     .slice(0, limit);
+}
+
+// A small guard who hasn't made his case sits no higher than the end of
+// the lottery (15th) or the start of the second round (31st), in the order
+// his score had him.
+function smallGuardPlacement() {
+  let open = null;
+  const seen = {};
+  return (x, i, all) => {
+    if (!open) open = all.filter(e => !e.floorPick).map(e => e.score);
+    if (!x.floorPick || open.length < x.floorPick + 5) return x;
+    const above = seen[x.floorPick] = (seen[x.floorPick] || 0) + 1;
+    const cap = open[x.floorPick - 2] - 0.05 - (above - 1) * 0.45;
+    return x.score <= cap ? x : { ...x, smallGuard: x.smallGuard + (x.score - cap), score: cap };
+  };
 }
 
 // The older professionals teams draft and leave overseas: their club
@@ -337,24 +419,31 @@ function scoutingTags(entry) {
   const tags = [];
   const p = entry.player;
   const st = p.stats || {};
-  if (entry.sizeEdge >= 4) tags.push('Elite positional size');
+  const guard = /^(PG|SG|CG|G)$/i.test(String(p.pos || ''));
+  if (entry.tools >= 5) tags.push('Upside bet: elite physical tools');
+  else if (entry.sizeEdge >= 4) tags.push('Elite positional size');
+  else if (entry.smallGuard > 0 || isSmallGuard(p)) tags.push(entry.floorPick ? 'Small guard' : 'Small guard, elite production');
   else if (entry.sizeEdge <= -3) tags.push('Undersized for position');
-  if (p.class === 'FR') tags.push('Young for the class');
-  if (num(st.tsPct) >= 0.60) tags.push('Highly efficient scorer');
-  else if (num(st.tsPct) > 0 && num(st.tsPct) < 0.48) tags.push('Efficiency concerns');
-  if (num(st.p40ast) >= 6) tags.push('Advanced playmaker');
-  if (num(st.p40blk) >= 2.5) tags.push('Rim protector');
-  if (num(st.p40stl) >= 2.5) tags.push('Disruptive defender');
-  if (num(st.threePPct) >= 0.38 && num(st.threePa) >= 3) tags.push('Floor spacer');
-  if (num(st.p40reb) >= 11) tags.push('Elite rebounder');
-  if (entry.pedigree >= 20 && entry.production < 8) tags.push('Pedigree over production');
-  const cons = consistencyOf(p);
-  if (cons != null && cons >= 78) tags.push('Highly consistent');
-  else if (cons != null && cons <= 22) tags.push('Boom-or-bust');
+  if (num(st.gp) >= 5) {
+    if (num(st.bpm) >= 10) tags.push('Dominant two-way impact');
+    if (num(st.p40ast) >= 6) tags.push('Advanced playmaker');
+    if (num(st.p40blk) >= 2.5) tags.push('Rim protector');
+    if (num(st.threePPct) >= 0.38 && num(st.threePa) >= 3) tags.push('Knockdown shooter');
+    if (num(st.p40stl) >= 2.5) tags.push('Disruptive defender');
+    if (num(st.p40pts) >= 25) tags.push('Go-to scorer');
+    if (num(st.tsPct) >= 0.62) tags.push('Highly efficient scorer');
+    if (num(st.p40reb) >= (guard ? 8 : 11)) tags.push(guard ? 'Rebounds his position' : 'Elite rebounder');
+    if (num(st.rimPct) >= 0.7 && num(st.rimA) >= 3) tags.push('Finishes everything at the rim');
+    if (num(st.tsPct) > 0 && num(st.tsPct) < 0.5) tags.push('Efficiency concerns');
+    if (num(st.threePPct) > 0 && num(st.threePPct) < 0.29 && num(st.threePa) >= 2.5) tags.push('Jumper is the swing skill');
+    if (guard && num(st.rpg) < 2) tags.push('Little help on the glass');
+    if (entry.pedigree >= 20 && entry.production < 8) tags.push('Pedigree over production');
+  }
+  if ((p.draftClass || p.class) === 'FR') tags.push('Young for the class');
   return tags.slice(0, 4);
 }
 
-const DraftCore = { midMajorDiscount, consistencyOf, internationalUpside, birthYear, ageEligible, PRO_LEVEL, parseHeightInches, scoreProspect, competitionFactor, POWER_SIX, STRONG_MID, buildBigBoard, scoutingTags, CLASS_YOUTH, POS_SIZE_TARGET };
+const DraftCore = { isSmallGuard, smallGuardCase, physicalTools, midMajorDiscount, consistencyOf, internationalUpside, birthYear, ageEligible, PRO_LEVEL, parseHeightInches, scoreProspect, competitionFactor, POWER_SIX, STRONG_MID, buildBigBoard, scoutingTags, CLASS_YOUTH, POS_SIZE_TARGET };
 
 if (typeof module !== 'undefined' && module.exports) module.exports = DraftCore;
 else if (typeof window !== 'undefined') window.DraftCore = DraftCore;

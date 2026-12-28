@@ -31,7 +31,7 @@ const ScoutCore = (() => {
     const n = parseFloat(ht);
     return isNaN(n) ? null : n;
   }
-  const fmtHt = n => (n ? `${Math.floor(n / 12)}'${Math.round(n % 12)}` : '');
+  const fmtHt = v => { const n = Math.round(v); return n ? `${Math.floor(n / 12)}'${n % 12}"` : ''; };
   const TARGET = { PG: 75, SG: 78, G: 76, CG: 76, SF: 80, W: 79, 'G/F': 79, F: 81, PF: 82, 'F/C': 83, C: 84 };
 
   const POSITION = { PG: 'point guard', SG: 'shooting guard', G: 'guard', CG: 'combo guard', SF: 'small forward', W: 'wing',
@@ -252,7 +252,7 @@ const ScoutCore = (() => {
     const pos = POSITION[String(player.pos || '').toUpperCase()] || 'player';
     if (h) {
       const d = h - target;
-      bits.push(`${fmtHt(h)}${ctx.wt ? `, ${ctx.wt} lb` : ''}: ${d >= 3 ? `huge for a ${pos}` : d >= 1 ? `good size for a ${pos}` : d >= -1 ? `average size for a ${pos}` : `undersized for a ${pos}`}.`);
+      bits.push(`${fmtHt(h)}${ctx.wt ? `, ${ctx.wt} lbs` : ''}: ${d >= 3 ? `huge for a ${pos}` : d >= 1 ? `good size for a ${pos}` : d >= -1 ? `average size for a ${pos}` : `undersized for a ${pos}`}.`);
     }
     const ws = heightInches(ctx.wingspan);
     if (ws && h) bits.push(`${fmtHt(ws)} wingspan (${ws - h >= 0 ? '+' : ''}${Math.round(ws - h)}).`);
@@ -272,14 +272,13 @@ const ScoutCore = (() => {
     const st = player.stats || {};
     const bits = [];
     const cls = player.isPro ? null : { FR: 'freshman', SO: 'sophomore', JR: 'junior', SR: 'senior', GR: 'graduate student' }[player.draftClass || player.class];
-    if (ctx.age != null) bits.push(`${first} will be ${ctx.age.toFixed(1)} on draft night${cls ? `, a ${cls}` : ''}${ctx.age <= 19.4 ? ' and one of the youngest in the class' : ctx.age >= 22 ? ', old for a prospect' : ''}.`);
+    if (ctx.age != null) bits.push(`On draft night ${first} is ${ctx.age.toFixed(1)}${cls ? `, a ${cls}` : ''}${ctx.age <= 19.4 ? ' and one of the youngest in the class' : ctx.age >= 22 ? ', old for a prospect' : ''}.`);
     const prev = ctx.prev;
     if (prev && v0(prev, 'gp') >= 8 && v0(st, 'gp') >= 3) {
       const dp = v0(st, 'ppg') - v0(prev, 'ppg'), db = v0(st, 'bpm') - v0(prev, 'bpm');
       const three = val(st, 'threePPct') != null && val(prev, 'threePPct') != null && v0(st, 'threePa') >= 2 ? (val(st, 'threePPct') - val(prev, 'threePPct')) * 100 : null;
       bits.push(`Year over year: ${dp >= 0 ? '+' : ''}${one(dp)} points and ${db >= 0 ? '+' : ''}${one(db)} BPM${three != null && Math.abs(three) >= 4 ? `, ${three > 0 ? '+' : ''}${Math.round(three)} points of three-point percentage` : ''}. ${db >= 2.5 ? 'A clear leap.' : db <= -2 ? 'A step back.' : dp >= 3 ? 'A bigger role, handled.' : 'Much the same player.'}`);
     }
-    if (player.cons != null) bits.push(player.cons >= 75 ? 'You get the same player every night.' : player.cons <= 25 ? 'Swings from brilliant to invisible game to game.' : '');
     const games = player.bigGames || [];
     if (games.length >= 2) {
       const up = games.filter(g => g.delta > 0).length;
@@ -327,8 +326,6 @@ const ScoutCore = (() => {
       if (v0(st, 'p40pf') >= 4.8) c.push([v0(st, 'p40pf') - 2, `Fouling (${one(v0(st, 'p40pf'))} per 40)`, 'foul trouble']);
       if (gp < 8) c.push([3, `Small sample (${gp} games)`, 'the small sample']);
     }
-    if (player.cons >= 75) s.push([4, 'Night-to-night consistency', 'consistency']);
-    if (player.cons != null && player.cons <= 25) c.push([4, 'Inconsistency from night to night', 'inconsistency']);
     if (player.conference && !player.isPro && !POWER.includes(player.conference)) c.push([3, `Level of competition (${player.conference})`, 'the level of competition']);
     const top = list => list.sort((a, b) => b[0] - a[0]).slice(0, 5);
     const sTop = top(s), cTop = top(c);

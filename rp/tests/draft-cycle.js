@@ -64,7 +64,7 @@ const { boot, playSeason, ok } = require('./harness');
   ok(m.every(x => x.reach >= 88 && x.reach <= 121), 'standing reach between 7\'4" and 10\'1"');
   ok(m.every(x => x.shoes - x.barefoot === 1.25 && x.bodyFat >= 3.6 && x.bodyFat <= 14.5), 'shoes add 1.25"; body fat in range');
   const tested = invited.filter(p => p.predraft.tests);
-  ok(tested.length >= invited.length - 6, 'nearly everyone tests; only a few projected top picks sit out');
+  ok(tested.length === invited.length && invited.every(p => p.predraft.shooting && p.predraft.medical), 'every invited prospect does the full combine: testing, shooting and medicals');
   ok(tested.every(p => { const t = p.predraft.tests; return t.maxVert > t.standVert && t.maxVert <= 46 && t.lane >= 10.2 && t.lane <= 12.9 && t.sprint >= 2.98 && t.sprint <= 3.62; }),
     'athletic testing lands in real combine ranges');
   const guards = tested.filter(p => DC.group(p.pos) === 'guard'), bigs = tested.filter(p => DC.group(p.pos) === 'big');
@@ -84,6 +84,21 @@ const { boot, playSeason, ok } = require('./harness');
   const standouts = invited.filter(p => p.predraft.standout >= 3);
   ok(standouts.length >= 3 && standouts.every(p => p.predraft.notes.some(n => /Combine standout/.test(n))), `combine standouts every year (${standouts.length})`);
   ok(invited.filter(p => p.predraft.combineRank <= 10).every(p => (p.predraft.standout || 0) < 3), 'the projected top ten have little to prove at the combine');
+  // Real movement, both ways, and it says why.
+  const near = invited.filter(p => p.predraft.combineRank <= 60 && p.predraft.combineMove != null);
+  ok(near.some(p => p.predraft.combineMove >= 10) && near.some(p => p.predraft.combineMove <= -7), `the combine has real risers and fallers (${Math.max(...near.map(p => p.predraft.combineMove))} up, ${Math.min(...near.map(p => p.predraft.combineMove))} down)`);
+  ok(invited.every(p => p.predraft.headline && p.predraft.notes.length >= 4), 'every prospect has a write-up and a reason he moved');
+  // Guards under 6'2" need a historic case to go high.
+  {
+    const DCo = w.DraftCore, base = { pos: 'PG', class: 'FR', conference: 'ACC', rsci: 20, rating: 88, name: 'Small Guard' };
+    const line = (ppg, rpg, apg, bpm) => ({ gp: 32, mpg: 33, ppg, rpg, apg, bpm, tsPct: 0.6 });
+    ok(DCo.smallGuardCase({ ...base, stats: line(13.7, 1.8, 4.5, 6) }) < 0.4, 'a 6-foot guard at 13.7 points and 1.8 rebounds has no first-round case');
+    ok(DCo.smallGuardCase({ ...base, stats: line(23, 4.6, 7, 12) }) >= 0.75, 'one with insane impact and a great box score can be a lottery pick');
+    const boardNow = Sim.draftContext().board().slice(0, 14).filter(e => DCo.isSmallGuard(e.player) && e.floorPick);
+    ok(!boardNow.length, 'no guard under 6\'2" is in the lottery without that case');
+    const tall = { pos: 'PF', class: 'FR', conference: 'SEC', ht: "6'11", wingspan: "7'5", athleticism: 93, stats: line(7, 5, 1, 3) };
+    ok(DCo.physicalTools(tall, 'FR', 0, 12, null) > 4 && DCo.physicalTools({ ...tall, class: 'SR' }, 'SR', 0, 12, null) === 0, 'huge, long, athletic and young lifts a quiet stat line; the same tools at 22 do not');
+  }
   // A prospect's stock actually moves the board.
   const riser = invited.slice().sort((a, b) => b.predraft.stock - a.predraft.stock)[0];
   const withStock = w.DraftCore.scoreProspect(riser, 0.5, { draftYear: Sim.upcomingDraftYear() }).score;

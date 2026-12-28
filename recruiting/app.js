@@ -191,7 +191,7 @@ function buildRecruitRow(p, opts = {}) {
   const metaBits = [];
   if (opts.showClass) metaBits.push(`'${String(p.classYear).slice(-2)}`);
   metaBits.push(p.pos);
-  metaBits.push(`${p.height} / ${p.weight}`);
+  metaBits.push(PlayerCore.fmtSize(p.height, p.weight));
 
   const stateDisplay = isInternational(p) ? '<span class="badge-intl">INTL</span>' : `<span>${p.state && p.state !== 'ALL' ? p.state : '—'}</span>`;
 
@@ -230,7 +230,7 @@ function buildRecruitRow(p, opts = {}) {
     </td>
     <td class="col-class"><span class="badge-class">'${String(p.classYear).slice(-2)}</span></td>
     <td class="col-pos"><span class="badge-pos">${p.pos}</span></td>
-    <td class="col-htwt"><span>${p.height} / ${p.weight}</span></td>
+    <td class="col-htwt"><span>${PlayerCore.fmtSize(p.height, p.weight)}</span></td>
     <td class="col-state">${stateDisplay}</td>
     <td class="col-hs"><span>${p.hs}</span></td>
     <td class="col-grade"><div class="grade-stack">${starsHTML(p.stars)}<span class="rating-pill">${p.rating}</span></div></td>
@@ -1108,6 +1108,8 @@ const ALL_STAR_GAMES = ["McDonald's All-American", 'Jordan Brand Classic', 'Nike
 // Adds an honor and the year it was won. A year counts once, so two
 // different summers or seasons read "2x" on his profile.
 function addHonor(r, text, year) {
+  // The All-America teams are the Naismith's.
+  text = String(text).replace(/^(First|Second|Third) Team All-American$/, 'Naismith All-America $1 Team');
   r.accolades = r.accolades || [];
   if (!r.accolades.includes(text)) r.accolades.push(text);
   if (!year) return;
@@ -1478,7 +1480,7 @@ function renderProfile(p) {
     ri.intl ? rank(rankText(ri.intlRank), 'INTL', 'ALL', p.state, `View International Rankings for ${p.classYear}`)
       : rank(rankText(ri.state), ri.stateLabel || 'State', 'ALL', p.state, `View ${p.state} Rankings for ${p.classYear}`)
   ].join('');
-  const info = [['Hometown', known(p.hometown)], ['High school', known(p.hs)], ['Born', known(p.dob)], ['Wingspan', known(p.wingspan)]]
+  const info = [['Hometown', known(p.hometown)], ['High school', known(p.hs)], ['Born', known(p.dob) ? PlayerCore.birthdayLabel(PlayerCore.birthdayOf(p)) || p.dob : ''], ['Wingspan', PlayerCore.fmtHt(p.wingspan)]]
     .filter(x => x[1]).map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
 
   // School by school: who offered, where each stands, and how many players
@@ -1563,7 +1565,7 @@ function renderProfile(p) {
           <div class="rx-photo"><img alt="" src="${p.pfp && p.pfp.trim() !== '' ? p.pfp : EMPTY_PFP}" onerror="this.src='${EMPTY_PFP}';"></div>
           <div class="rx-id">
             <h1 class="rx-name">${p.name}</h1>
-            <p class="rx-meta">${[p.pos, known(p.height), known(p.weight)].filter(Boolean).join(' · ')}<span>Class of ${p.classYear}</span></p>
+            <p class="rx-meta">${[p.pos, PlayerCore.fmtHt(p.height), PlayerCore.fmtWt(p.weight)].filter(Boolean).join(' · ')}<span>Class of ${p.classYear}</span></p>
           </div>
           <div class="rx-rating">
             <div class="rx-grade"><small>Rating</small><b>${p.rating}</b>${starDisplay}${projection ? `<em>${projection}</em>` : ''}</div>

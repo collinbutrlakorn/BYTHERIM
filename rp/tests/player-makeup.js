@@ -182,7 +182,7 @@ const names = n => Array.from({ length: n }, (_, i) => `Test Player ${i} Smith${
     ok(sc(90).score > sc(10).score + 3.5 && sc(90).score > sc(50).score && sc(50).score > sc(10).score, `scouts value a consistent prospect (score ${sc(10).score.toFixed(1)} erratic, ${sc(50).score.toFixed(1)} average, ${sc(90).score.toFixed(1)} steady)`);
     const board = DC.buildBigBoard([prospect(10, { id: 'a', name: 'Erratic' }), prospect(90, { id: 'b', name: 'Steady' })], () => 0.6, 10);
     ok(board[0].player.name === 'Steady', 'and ranks him ahead of an otherwise identical erratic one');
-    ok(DC.scoutingTags(board[0]).includes('Highly consistent') && DC.scoutingTags(board[1]).includes('Boom-or-bust'), 'with a scouting note either way');
+    ok(!board.some(e => DC.scoutingTags(e).some(t => /consisten|boom/i.test(t))), 'without it being written on his profile');
     // A benched player is off the board, unless the roster sheet's script puts him in this draft.
     const bench = prospect(50, { id: 'c', name: 'Bench', rating: 78, stats: { gp: 3, mpg: '2.0', ppg: '0.0' } });
     ok(DC.buildBigBoard([bench], () => 0.6, 10).length === 0 && DC.buildBigBoard([bench], () => 0.6, 10, { keep: () => false }).length === 0, 'a player who barely played is left off the big board');
@@ -222,7 +222,7 @@ const names = n => Array.from({ length: n }, (_, i) => `Test Player ${i} Smith${
     const star = rotation.slice().sort((a, b) => parseFloat(b.stats.ppg) - parseFloat(a.stats.ppg))[0];
     Sim.openPlayerPage(star.id);
     const prof = d.getElementById('playerPageBody').innerHTML;
-    ok(prof.includes('Consistency') && prof.includes(PC.consistencyLabel(PC.consistencyOf(star))), 'a profile shows how consistent he is');
+    ok(prof.includes(star.name) && !/Consistency/.test(prof), 'a profile leaves his consistency for you to see in his play');
     const spot = rotation.find(p => p.shotRole === 'spot');
     Sim.openPlayerPage(spot.id);
     ok(/Three-point specialist/.test(d.getElementById('playerPageBody').innerHTML), 'and marks a three-point specialist');
