@@ -305,6 +305,8 @@ function scoreProspect(player, teamWinPct = 0.5, opts = {}) {
   // against the player's own standard (see noteBigGame in the engine).
   // Reset every season.
   const bigGames = num(player.bigGameStock);
+  // A deep tournament run (see applyRunStock in the engine).
+  const run = num(player.runStock);
   const upside = POTENTIAL_UPSIDE[player.potentialGrade] || 0;
   const intl = internationalUpside(player, pedigree, opts, evidence, production + efficiency);
   const measuredHt = pdm && num(pdm.shoes) > 60 ? num(pdm.shoes) : 0;
@@ -325,7 +327,7 @@ function scoreProspect(player, teamWinPct = 0.5, opts = {}) {
   // bad ones; the read firms up as the games pile up.
   const cons = consistencyOf(player);
   const consistency = cons != null ? (cons - 50) * 0.10 * (0.4 + 0.6 * evidence) : 0;
-  return { score: score + stock + bigGames + upside + tools + intl + positionValue + consistency - usagePenalty - midMajorPenalty - smallGuard, smallGuard, floorPick: sg.floorPick, tools, consistency, upside, intl, positionValue, usagePenalty, midMajorPenalty, gp, evidence, youth, sizeEdge, production, efficiency, winning, pedigree, level, stock, bigGames };
+  return { score: score + stock + bigGames + run + upside + tools + intl + positionValue + consistency - usagePenalty - midMajorPenalty - smallGuard, smallGuard, floorPick: sg.floorPick, tools, consistency, upside, intl, positionValue, usagePenalty, midMajorPenalty, gp, evidence, youth, sizeEdge, production, efficiency, winning, pedigree, level, stock, bigGames };
 }
 
 // Ranks a list of players. `winPctFor` maps a school name to that team's

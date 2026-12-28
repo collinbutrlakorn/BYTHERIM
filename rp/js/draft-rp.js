@@ -359,7 +359,7 @@ const DraftRP = {
       stats: d.stats || { ppg: d.ppg, rpg: d.rpg, apg: d.apg },
       leads: d.leads || null,
       predraft: d.predraft || null,
-      bigGameStock: d.bigGameStock || 0, bigGames: d.bigGames || [],
+      bigGameStock: d.bigGameStock || 0, bigGames: d.bigGames || [], runStock: d.runStock || 0,
       _fromDeclaration: true
     };
   },

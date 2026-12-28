@@ -3534,6 +3534,7 @@ window.SimEngine = {
         p.accolades = [];
         if (p.honors) p.honors = p.honors.filter(h => h.year !== this.state.year);
         p.bigGameStock = 0;
+        p.runStock = 0;
         p.bigGames = [];
       });
     });
@@ -5445,10 +5446,12 @@ window.SimEngine = {
       // high-major to win a national honour.
       const level = (typeof DraftCore !== 'undefined')
         ? DraftCore.competitionFactor(p.conference, p) : 1;
-      p.awardScore = ((bpm * 2.5) + (ppg * 0.8) + (apg * 0.4) + (rpg * 0.4)) * level + (teamWinPct * 15);
+      // Voters weigh winning heavily, so scoring counts for less than impact.
+      p.awardScore = ((bpm * 2.5) + (ppg * 0.6) + (apg * 0.6) + (rpg * 0.4)) * level + (teamWinPct * 24);
       p.defensiveScore = ((dbpm * 3.5) + (stl * 2.5) + (blk * 2.5)) * level + (teamWinPct * 10);
     });
     
+    this.creditTeamLeaders();
     this.state.regularSeasonDone = true;
     this.awardSeasonHonors();
     this.syncUI();
@@ -9331,11 +9334,12 @@ window.SimEngine = {
     const champ = view && view.champion ? view.champion.school : (title ? title.winner.school : null);
     const center = `<div class="nb-center">
       <div class="nb-final">
-        <div class="nb-final-label">National Championship</div>
+        <div class="nb-final-label">${this.marchLogo('mm-bracket')}National Championship</div>
         ${this.bracketGameBox(ca, cb, title, seeds, 'nb-title')}
         <div class="nb-champion">
           <div class="nb-champion-label">Champion</div>
           <div class="nb-champion-box">${champ ? `<img src="${this.getTeamLogo(champ)}" class="nb-champ-logo" alt=""><span>${this.esc(champ)}</span>` : ''}</div>
+          ${champ ? this.trophy('nb-trophy') : ''}
           ${(() => { const h = this.state.postseasonHonors; const m = champ && h && h.finalFour && h.finalFour.mop; return m ? `<div class="nb-mop"><span>Most Outstanding Player</span><b class="clickable-player" onclick="SimEngine.openPlayerModal('${this.jsArg(m.id)}')">${this.esc(m.name)}</b><small>${this.esc(m.school)}</small></div>` : ''; })()}
         </div>
       </div>
@@ -9495,7 +9499,7 @@ window.SimEngine = {
     html += this.renderTrapezoid();
 
     if (this.state.ncaaTournament) {
-      html += `<div class="flex-between wrap-gap mb-1"><h4 class="award-section-title">NCAA Tournament</h4>
+      html += `<div class="flex-between wrap-gap mb-1"><h4 class="award-section-title">${this.marchLogo('mm-head')}<span class="sr-only">NCAA Tournament</span></h4>
         <button class="sim-btn sim-btn-secondary btn-sm" onclick="SimEngine.playSelectionShow()">Replay Selection Sunday</button></div>`;
       html += this.renderNcaaBracket(this.state.ncaaSelection, this.state.ncaaTournament);
     } else if (actual) {
@@ -9582,7 +9586,7 @@ window.SimEngine = {
     const autos = Object.entries(sel.autoBids);
     const ones = sel.order.map(r => sel.regions[r].find(e => e.seed === 1)).filter(Boolean);
     const scenes = [
-      { ms: 2600, html: C.titleCard(`${yearLabel} NCAA Tournament`, 'Selection<br>Sunday', `The field of ${sel.fieldSize} is revealed`) },
+      { ms: 2600, html: this.marchLogo('mm-scene') + C.titleCard(`${yearLabel} NCAA Tournament`, 'Selection<br>Sunday', `The field of ${sel.fieldSize} is revealed`) },
       { ms: 3400, html: C.heading('Automatic bids', `${autos.length} conference champions punch their tickets.`) +
           `<div class="sel-autos">${autos.map(([c, s], i) => `<div class="sel-auto cs-item" style="--d:${i * 45}ms">${logo(s)}<span>${this.esc(s)}</span><small>${this.esc(c)}</small></div>`).join('')}</div>` },
       { ms: 3800, html: C.heading('The No. 1 seeds') + C.panels(ones.map(e => ({ logo: this.getTeamLogo(e.school || ''), kicker: e.region, name: this.esc(e.school || '') }))) },
@@ -9685,7 +9689,7 @@ window.SimEngine = {
       const key = `${h.year}|${h.text}`;
       if (!seen.has(key)) { seen.add(key); list.push(h); }
     });
-    const weight = t => (/preseason/i.test(t) ? 9 : /^National (D?POY|Freshman)/.test(t) ? 0 : /All-American/.test(t) ? 1
+    const weight = t => (/preseason/i.test(t) ? 9 : t === 'National Champion' ? -1 : /^National (D?POY|Freshman)/.test(t) ? 0 : /All-American/.test(t) ? 1
       : /Final Four|Cousy|West Award|Erving|Malone|Abdul-Jabbar/.test(t) ? 2 : /Region MOP/.test(t) ? 3 : / POY$| DPOY$/.test(t) ? 4 : /Tournament MOP|of the Year|Most Improved/.test(t) ? 5 : /^1st Team/.test(t) ? 6 : 7);
     list.sort((a, b) => b.year - a.year || weight(a.text) - weight(b.text) || a.text.localeCompare(b.text));
     return list;
@@ -9695,6 +9699,57 @@ window.SimEngine = {
     const list = player.honors || (player.honors = []);
     if (!list.some(h => h.year === year && h.text === text)) list.push({ year, text });
   },
+  // The best player on a winning team gets the credit for it: a point guard
+  // averaging 12 can be player of the year when he's plainly why a dominant
+  // team wins. Ranked teams' leaders get a little more again.
+  creditTeamLeaders() {
+    const best = new Map();
+    const impact = p => { const st = p.stats || {}; return (parseFloat(st.bpm) || 0) * 2 + (parseFloat(st.apg) || 0) * 0.8 + (parseFloat(st.ppg) || 0) * 0.3 + (parseFloat(st.mpg) || 0) * 0.2; };
+    this.state.activePlayers.forEach(p => {
+      if ((parseFloat(p.stats && p.stats.mpg) || 0) < 20) return;
+      const b = best.get(p.school);
+      if (!b || impact(p) > impact(b)) best.set(p.school, p);
+    });
+    best.forEach((p, school) => {
+      const team = this.state.teams.find(t => t.school === school);
+      if (!team) return;
+      const gp = team.simData.wins + team.simData.losses;
+      const winPct = gp ? team.simData.wins / gp : 0;
+      const level = (typeof DraftCore !== 'undefined') ? DraftCore.competitionFactor(p.conference, p) : 1;
+      const rank = team.apRank && team.apRank <= 25 ? (26 - team.apRank) * 0.2 : 0;
+      p.awardScore += (Math.max(0, winPct - 0.65) * 30 + rank) * Math.min(1, level);
+    });
+  },
+  // How far his team went, on his draft stock: scouts like winners, stars or
+  // not. Scaled by the minutes he played in it.
+  applyRunStock() {
+    const t = this.state.ncaaTournament;
+    if (!t || !t.champion) return;
+    const wins = new Map();
+    (t.rounds || []).forEach(round => round.forEach(g => { if (g.winner) wins.set(g.winner.school, (wins.get(g.winner.school) || 0) + 1); }));
+    const worth = [0, 0, 0, 1, 1.8, 2.6, 3.6];
+    this.state.teams.forEach(team => {
+      const run = (worth[Math.min(6, wins.get(team.school) || 0)] || 0) + (team.wonConfTourney ? 0.4 : 0);
+      (team.roster || []).forEach(p => {
+        p.runStock = +(run * Math.min(1, (parseFloat(p.stats && p.stats.mpg) || 0) / 26)).toFixed(2);
+      });
+    });
+  },
+  // Everyone who played on the title team carries it.
+  awardNationalChampions() {
+    const t = this.state.ncaaTournament;
+    const team = t && t.champion && this.findTeam(t.champion.school);
+    if (team) (team.roster || []).forEach(p => { if (parseFloat(p.stats && p.stats.gp) > 0) this.giveAccolade(p, 'National Champion'); });
+  },
+  // The branding for March: the tournament's logo, and the trophy with the
+  // season's own year on it.
+  marchLogo(cls = '') {
+    return `<img src="img/march-madness.png" alt="NCAA March Madness" class="mm-logo ${cls}">`;
+  },
+  trophy(cls = '') {
+    return `<div class="ncaa-trophy ${cls}"><img src="img/ncaa-trophy.png" alt="National championship trophy"><span><b>${this.state.year + 1}</b>Division I<i>Final Four</i></span></div>`;
+  },
+
   // "All-American" means the national teams, so the American goes by AAC.
   confAwardName(conf) { return conf === 'American' ? 'AAC' : conf; },
   // Who takes each of a conference's awards. Winners play: 20+ minutes a
@@ -9751,6 +9806,19 @@ window.SimEngine = {
   // and the winners its season history still names.
   backfillHonors() {
     const s = this.state;
+    if (!s.championsKept) {
+      s.championsKept = true;
+      const all = [].concat(s.activePlayers || [], s.proPlayers || [], s.departedArchive || []);
+      (s.seasonHistory || []).forEach(h => {
+        const champ = h.champion && (h.champion.school || h.champion);
+        if (!champ) return;
+        all.forEach(p => {
+          const line = (p.seasonHistory || []).find(x => x.year === h.year);
+          if (line && line.school === champ && parseFloat(line.stats && line.stats.gp) > 0) this.recordHonor(p, h.year, 'National Champion');
+        });
+      });
+      if (s.ncaaDone) { this.awardNationalChampions(); this.applyRunStock(); }
+    }
     if (s.honorsKept) return;
     s.honorsKept = true;
     const everyone = [].concat(s.activePlayers || [], s.proPlayers || [], s.departedArchive || []);
@@ -9806,6 +9874,8 @@ window.SimEngine = {
   awardNcaaHonors() {
     const s = this.state, t = s.ncaaTournament;
     if (!t || !t.champion) return;
+    this.awardNationalChampions();
+    this.applyRunStock();
     const h = this.ensureHonors();
     const ff = new Set((t.rounds[4] || []).flatMap(g => [g.teamA.school, g.teamB.school]));
     const title = (t.rounds[5] || [])[0];
@@ -11041,6 +11111,7 @@ window.SimEngine = {
       leads: this.leadMarks(p.id, this.state.year) || p.leads || null,
       predraft: p.predraft && p.predraft.year === this.upcomingDraftYear() ? p.predraft : null,
       bigGameStock: p.bigGameStock || 0, bigGames: (p.bigGames || []).slice(-6),
+      runStock: p.runStock || 0,
       nil: this.nilValue(p),
       injuries: (p.injuries || []).filter(x => x.severity >= 2).slice(-3),
       injury: this.isInjuredOut(p) ? { type: p.injury.type, seasonEnding: !!p.injury.seasonEnding, gamesLeft: p.injury.gamesLeft } : null,
@@ -11427,7 +11498,7 @@ window.SimEngine = {
       school: player.school, conference: player.conference, class: player.class, jersey: player.jersey,
       ht: player.ht, wt: player.wt, hometown: player.hometown, hs: player.hs, rsci: player.rsci || null,
       recClassYear: player.recClassYear || null, isPro: !!player.isPro, club: player.club || null,
-      accolades: player.accolades || [], honors: player.honors || [], bigGames: player.bigGames || [], bigGameStock: player.bigGameStock || 0,
+      accolades: player.accolades || [], honors: player.honors || [], bigGames: player.bigGames || [], bigGameStock: player.bigGameStock || 0, runStock: player.runStock || 0,
       stats: last ? last.stats : null
     });
 
@@ -12745,6 +12816,7 @@ window.SimEngine = {
     const scenes = [
       { ms: 4600, school: this.getTeamLogo(champ), bg: party(champ), html: C.confetti(60) + C.hero({ logo: this.getTeamLogo(champ), kicker: `${label} national champions`, title: this.esc(champ),
         sub: team ? `${team.simData.wins}-${team.simData.losses}${(seeds[champ] || {}).seed ? ` · ${seeds[champ].seed} seed` : ''}` : '', stats: runner && score ? [[score, `over ${this.esc(runner)} in the title game`]] : [] }) },
+      { ms: 3600, bg: party(champ), html: this.marchLogo('mm-scene') + this.trophy('trophy-scene') + C.heading(`${this.esc(champ)} cuts down the nets`) },
       ff.length ? { ms: 3600, html: C.heading('The Final Four') + C.panels(ff.map(sc => ({ logo: this.getTeamLogo(sc), kicker: sc === champ ? 'Champion' : sc === runner ? 'Runner-up' : '', name: this.esc(sc), meta: (seeds[sc] || {}).seed ? `${seeds[sc].seed} seed` : '' }))) } : null,
       (s.postseasonHonors && s.postseasonHonors.finalFour) ? (() => { const m = s.postseasonHonors.finalFour.mop; return { ms: 3400, school: this.getTeamLogo(m.school), bg: party(m.school), html: C.hero({ logo: this.getTeamLogo(m.school), kicker: 'Most Outstanding Player', title: this.esc(m.name), sub: `${this.esc(m.school)} · ${this.esc(m.line)}` }) }; })() : null,
       ...this.awardScenes(),

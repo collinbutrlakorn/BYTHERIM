@@ -733,9 +733,19 @@
   const give = (P, id, text) => { (P.hon[id] = P.hon[id] || []).push(text); };
   const noise = (key, sd) => gauss(rngFor(key)) * sd;
 
+  // Winning counts: a season on a winning team, and above all as its best
+  // player, gets real consideration over a bigger scorer on an ordinary one.
+  function winnersCredit(all, key) {
+    const lead = new Map();
+    all.forEach(x => { if (!lead.has(x.i) || x[key] > lead.get(x.i)[key]) lead.set(x.i, x); });
+    const top = new Set(lead.values());
+    all.forEach(x => { x[key] += (x.win - 0.5) * 6 + (top.has(x) ? Math.max(0, x.win - 0.7) * 18 : 0); });
+  }
+
   function leagueAwards(P, people) {
     P.hon = P.hon || {};
     const all = seasons(P, people);
+    winnersCredit(all, 'v');
     P.aw = P.aw || { lg: {} };
     LEAGUES.forEach(l => {
       const pool = all.filter(x => x.t.lg === l.key && x.a.gp >= x.games * 0.6 && x.line.mpg >= 12);
@@ -772,6 +782,7 @@
       .map(x => ({ ...x, n: x.v + prestige(x.p.rank), gpa: gpaOf(x.p.name) }));
     const pick = (key, list, f) => (list.slice().sort((a, b) => f(b) + noise(`${P.year}|${b.id}|${key}`, 1.5) - f(a) - noise(`${P.year}|${a.id}|${key}`, 1.5))[0] || {}).id || null;
     const mcd = new Set(P.mcd || []);
+    winnersCredit(all, 'n');
     const N = P.aw.nat = {
       naismith: pick('naismith', all, x => x.n),
       wootten: pick('wootten', all.filter(x => mcd.has(x.id) && x.gpa >= 3), x => x.n + (x.gpa - 3) * 2),
