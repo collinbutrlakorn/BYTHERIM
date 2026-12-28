@@ -691,7 +691,8 @@ function switchTab(tabName, isBack = false) {
 
 function updateBackButton() {
   const backBtn = document.getElementById('globalBackBtn');
-  if (backBtn) backBtn.style.display = currentActiveTab !== 'rankings' || tabHistory.length > 0 ? 'inline-flex' : 'none';
+  // Only on pages you drill into: the tabs themselves are always in the header.
+  if (backBtn) backBtn.style.display = currentActiveTab === 'profile' || currentActiveTab === 'accoladeDetail' ? 'inline-flex' : 'none';
 }
 
 function goBack() {

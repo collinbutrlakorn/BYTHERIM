@@ -28,11 +28,12 @@ ok(/\.site-header\s*\{\s*display:\s*block;\s*padding:\s*0/.test(chrome),'chrome.
 ok(!/switchTab\('about'\)/.test(html)&&!html.includes('about-tab'),'no About Me tab');
 ok(!html.includes('feedback-form'),'feedback form (which never sent anywhere) removed');
 
-// --- recruiting logo large and left ---
+// --- the header the three RP sites share ---
+const band=fs.readFileSync(path.join(__dirname,'..','css','band.css'),'utf8');
+ok(html.includes('href="../rp/css/band.css"')&&/class="rp-band is-recruiting/.test(html),'the section masthead is the shared RP header, in recruiting orange');
 ok(html.includes('recruiting-logo-img'),'recruiting logo has its own class');
-ok(/\.recruiting-logo-img\s*\{[^}]*height:\s*76px/.test(css),'recruiting logo rendered large (76px)');
-ok(/\.recruiting-header\s*\{[^}]*display:\s*flex/.test(css),'section header is a flex row');
-ok(/\.recruiting-nav\s*\{[^}]*margin-left:\s*auto/.test(css),'tabs pushed right, logo anchored left');
+ok(/\.rp-band\.is-recruiting\s*\{[^}]*--accent:\s*#F0761F/.test(band),'the header uses the logo orange');
+ok(/href="\.\.\/rp\/ncaa\.html"/.test(html)&&/href="\.\.\/rp\/draft\.html"/.test(html),'and links to the other two RP sites');
 
 // --- accent from the recruiting logo, not the NCAA RP ---
 ok(css.includes('--accent: #F0761F'),'accent is the logo orange');

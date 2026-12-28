@@ -109,7 +109,8 @@ function bootRecruiting(universe) {
     ok(stages.length === 7 && stages[0].classList.contains('current'), 'draft rp: stage track (season → combine → lottery → workouts → deadline → draft night) shows the season as current');
     ok(d.getElementById('draftCycleBar').textContent.trim() === '', 'draft rp: nothing to run from the official universe mid-season');
     ok(d.querySelector('.draft-view-btn[data-view="mock"]').textContent === 'Mock Draft', 'draft rp: third tab is the mock draft before draft night');
-    ok(d.querySelectorAll('#draftBody tr.prospect-row').length === 30, 'draft rp: big board shows the top 30');
+    ok(d.querySelectorAll('#draftBody .prospect-row').length === 30, 'draft rp: big board shows the top 30');
+    ok(d.querySelectorAll('#draftBody .tier-card').length === 3 && /Franchise talent/.test(d.getElementById('draftBody').textContent), 'draft rp: the board opens in tiers');
     ok(/Preseason top 30/.test(d.getElementById('draftBody').textContent), 'draft rp: preseason board explains it is ranked on talent until games are played');
     ok(d.getElementById('draftSource').innerHTML.trim() === '', 'draft rp: no source switch without a local save');
 
@@ -203,7 +204,7 @@ function bootRecruiting(universe) {
   {
     const { d, ev } = await bootRecruiting(null);
     const navs = [...d.querySelectorAll('.nav-btn')].map(b => b.textContent.trim());
-    ok(navs.join() === 'Class Rankings,School Rankings,Statistics,Transfer Portal,Summer Circuit,High School', 'recruiting: Transfer Portal, Summer Circuit and High School tabs in the nav');
+    ok(navs.join() === 'Rankings,Schools,Stats,Portal,Summer,High School', 'recruiting: Portal, Summer and High School tabs in the nav');
     ev("switchTab('summer')");
     ok(/No summer yet/.test(d.getElementById('summerContainer').textContent), 'recruiting: without a published summer the tab says so');
     ok(ev("Portal.sheet.some(t => t.name === 'DaRon Drew' && t.from === 'Ohio' && t.to === 'Illinois' && t.season === '2028-29')"), 'recruiting: a "T - Ohio" note is a scheduled transfer into 2028-29');

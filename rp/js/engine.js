@@ -234,6 +234,7 @@ window.SimEngine = {
     this.state.prepPrev = null;
     this.state.prepHistory = [];
     this.state.prepPast = [];
+    this.state.boardTrail = null;
     this.state.honorsYear = null;
     this.state.honorsKept = true;
     this.state.classFinals = {};
@@ -334,6 +335,7 @@ window.SimEngine = {
           this.state.lastCoachChanges = savedState.lastCoachChanges || [];
           this.state.formerCoaches = savedState.formerCoaches || [];
           this.state.lastWeekSummary = savedState.lastWeekSummary || null;
+          this.state.boardTrail = savedState.boardTrail || null;
           this.state.draftResults = savedState.draftResults || [];
           this.state.draftLottery = savedState.draftLottery || null;
           this.state.draftHistory = savedState.draftHistory || [];
@@ -502,6 +504,7 @@ window.SimEngine = {
           lastCoachChanges: this.state.lastCoachChanges || [],
           formerCoaches: this.state.formerCoaches || [],
           lastWeekSummary: this.state.lastWeekSummary || null,
+          boardTrail: this.state.boardTrail || null,
           draftResults: this.state.draftResults,
           draftLottery: this.state.draftLottery,
           draftHistory: this.state.draftHistory,
@@ -4740,6 +4743,7 @@ window.SimEngine = {
     s.weekOpen = false;
     this.recalculateAllAverages();
     this.computeAPPoll();
+    this.recordBoardTrail();
     await this.saveStateToDB();
 
     // The Schedule tab moves on to the next week up (or the last one, once
@@ -8308,38 +8312,7 @@ window.SimEngine = {
     const overlay = document.getElementById('playerPage');
     if (overlay) overlay.style.display = 'none';
     document.body.classList.remove('player-page-open');
-  },
-
-  // Shared full-width stat table used for both the current season and each
-  // archived season, so a career reads consistently top to bottom.
-  playerStatTable(rowsData, mode, playerId) {
-    const cols = mode === 'adv'
-      ? [['bpm','BPM'],['obpm','OBPM'],['dbpm','DBPM'],['tsPct','TS%'],['eFgPct','eFG%'],['rTsPct','rTS%'],
-         ['orebPct','OREB%'],['drebPct','DREB%'],['trbPct','TRB%'],['astPct','AST%'],['tovPct','TOV%'],
-         ['blkPct','BLK%'],['usg','USG%'],['ftr','FTr'],['threePar','3PAr'],['ortg','ORtg'],['drtg','DRtg'],['netRtg','Net']]
-      : mode === 'p40'
-      ? [['p40pts','PTS'],['p40oreb','OREB'],['p40dreb','DREB'],['p40reb','REB'],['p40ast','AST'],
-         ['p40stl','STL'],['p40blk','BLK'],['p40tov','TOV'],['p40pf','PF'],['p40fga','FGA'],
-         ['p40threePa','3PA'],['p40fta','FTA']]
-      : [['gp','GP'],['gs','GS'],['mpg','MPG'],['ppg','PPG'],['oreb','OREB'],['dreb','DREB'],['rpg','RPG'],
-         ['apg','APG'],['stl','SPG'],['blk','BPG'],['tov','TOV'],['pf','PF'],['fgm','FGM'],['fga','FGA'],
-         ['fgPct','FG%'],['twoPm','2P'],['twoPa','2PA'],['twoPPct','2P%'],['threePm','3PM'],['threePa','3PA'],['threePPct','3P%'],['ftm','FTM'],['fta','FTA'],['ftPct','FT%']];
-
-    const head = `<tr><th>Season</th><th>School</th><th>Class</th>${cols.map(c => `<th>${c[1]}</th>`).join('')}</tr>`;
-    const body = rowsData.map(r => {
-      const st = r.stats || {};
-      const marks = playerId != null ? this.leadMarks(playerId, r.year) : null;
-      const safeSchool = String(r.school || '').replace(/'/g, "\\'");
-      return `<tr>
-        <td class="bold-text">${r.year}-${(r.year + 1).toString().slice(2)}</td>
-        <td><span class="clickable-school" onclick="SimEngine.goToTeamSeasonFromPlayer('${safeSchool}', ${Number(r.year) || 0})" title="${this.esc(r.school || '')} in ${r.year}-${(r.year + 1).toString().slice(2)}">${r.school || '—'}</span></td>
-        <td class="sub-text">${r.class || '—'}</td>
-        ${cols.map(c => `<td>${this.leadCell(st[c[0]] !== undefined ? st[c[0]] : '—', marks && marks[c[0]])}</td>`).join('')}
-      </tr>`;
-    }).join('');
-
-    return `<div class="table-scroll"><table class="data-table player-career-table">
-      <thead>${head}</thead><tbody>${body}</tbody></table></div>`;
+    if (typeof RPProfile !== 'undefined') RPProfile.reset();
   },
 
   goToTeamFromPlayer(school) {
@@ -8347,153 +8320,164 @@ window.SimEngine = {
     this.goToTeamPage(school);
   },
 
+  // The player page (profile.js draws it; the Draft RP uses the same one).
   renderPlayerPage(player) {
-    const st = player.stats || this.getZeroStats();
-    const posNames = { PG: 'Point Guard', SG: 'Shooting Guard', SF: 'Small Forward',
-                       PF: 'Power Forward', C: 'Center', G: 'Guard', F: 'Forward', 'F/C': 'Forward/Center' };
-    const classNames = { FR: 'Freshman', SO: 'Sophomore', JR: 'Junior', SR: 'Senior', GR: 'Graduate Student' };
-
-    const bioRow = (label, value) =>
-      value ? `<div class="bio-row"><span class="bio-label">${label}</span><span class="bio-value">${value}</span></div>` : '';
-
-    const colleges = (player.collegeHistory && player.collegeHistory.length)
-      ? player.collegeHistory : (player.school ? [player.school] : []);
-    const collegeLinks = colleges
-      .map(c => `<span class="clickable-school" onclick="SimEngine.goToTeamFromPlayer('${c.replace(/'/g, "\\'")}')">${c}</span>`)
-      .join(', ');
-
-
-    // Career table: every archived season plus the one in progress.
-    const seasons = [...(player.seasonHistory || [])];
-    if (!player.departed && st.gp > 0 && !seasons.some(h => h.year === this.state.year)) {
-      seasons.push({ year: this.state.year, school: player.school, class: player.class, stats: st });
-    }
-    seasons.sort((a, b) => a.year - b.year);
-
-    const careerBlock = seasons.length === 0
-      ? `<p class="sub-text">No games played yet this season.</p>`
-      : `<h3 class="uppercase-title">Box Score</h3>${this.playerStatTable(seasons, 'box', player.id)}
-         <h3 class="uppercase-title mt-2">Advanced</h3>${this.playerStatTable(seasons, 'adv', player.id)}
-         <h3 class="uppercase-title mt-2">Per 40 Minutes</h3>${this.playerStatTable(seasons, 'p40', player.id)}
-         ${typeof LeadersCore !== 'undefined' ? LeadersCore.legend() : ''}`;
-
-    // Game log — no week column; the opponent identifies the game.
-    let glRows = '';
-    if (player.gameLog && player.gameLog.length) {
-      player.gameLog.forEach(g => {
-        const matchup = g.opponent
-          ? `${g.isHome ? 'vs' : '@'} ${g.opponent}`
-          : (g.isConf ? 'Conf' : 'Non-Conf');
-        const result = g.teamScore !== undefined
-          ? `<span class="${g.won ? 'win-text' : 'loss-text'}">${g.won ? 'W' : 'L'}</span> ${g.teamScore}-${g.oppScore}`
-          : '—';
-        const ref = player.school ? this.gameRefFromLog(player.school, g) : null;
-        const open = ref ? ` class="game-row" onclick="${this.openGameJs(ref.home, ref.away, ref.week, ref.phase)}" title="Box score and play-by-play"` : '';
-        if (!(g.min > 0)) {
-          glRows += `<tr class="dnp-row"><td class="sub-text-sm">${matchup}</td><td class="sub-text-sm">${result}</td>
-            <td colspan="11" class="sub-text-sm">Did not play</td></tr>`;
-          return;
-        }
-        glRows += `<tr${open}>
-          <td class="sub-text-sm">${matchup}</td>
-          <td class="sub-text-sm">${result}</td>
-          <td>${g.min}</td><td class="highlight-col">${g.pts}</td>
-          <td>${g.oreb !== undefined ? g.oreb : '—'}</td><td>${g.reb}</td><td>${g.ast}</td>
-          <td>${g.stl}</td><td>${g.blk}</td><td>${g.tov}</td>
-          <td>${g.fgm}-${g.fga}</td><td>${g.threePm}-${g.threePa}</td><td>${g.ftm}-${g.fta}</td>
-        </tr>`;
-      });
-    } else {
-      glRows = `<tr><td colspan="13" class="empty-table-msg">No games played yet.</td></tr>`;
-    }
-
-    // Where he stands with NBA teams, linking into the Draft RP.
-    let draftCard = '';
-    if (player.draft) {
-      const tm = player.draft.team ? (player.draft.team.name || player.draft.team) : '';
-      draftCard = `<a class="pp-draft card" href="./draft.html?player=${encodeURIComponent(player.id)}">
-        <span class="draft-gate-kicker">${player.draft.year} NBA Draft</span>
-        <b>Pick ${player.draft.pick}${tm ? ' · ' + this.esc(tm) : ''}</b>
-        <span class="pp-draft-go">Draft RP &nearr;</span></a>`;
-    } else if (this.state.teams.length && this.state.activePlayers.includes(player)) {
-      const rank = this.boardRankOf(player.id);
-      if (rank) draftCard = `<a class="pp-draft card" href="./draft.html?player=${encodeURIComponent(player.id)}">
-        <span class="draft-gate-kicker">${this.upcomingDraftYear()} big board</span>
-        <b>No. ${rank} prospect</b>
-        <span class="pp-draft-go">Scouting report on the Draft RP &nearr;</span></a>`;
-    }
-    const chip = (label, value) => value ? `<span class="pp-chip"><small>${label}</small>${value}</span>` : '';
-    const tile = (label, value) => st.gp ? `<div class="pp-tile"><span>${label}</span><b data-count="${String(value).startsWith('.') ? '' : value}">${value}</b></div>`
-      : `<div class="pp-tile"><span>${label}</span><b class="pp-tile-empty">&ndash;</b></div>`;
-
-    return `
-      <div class="pp-top"><button class="nav-back-btn" onclick="SimEngine.closePlayerPage()">&larr; Back</button></div>
-      <div class="pp-hero">
-        <img src="${this.getTeamLogo(player.school)}" class="team-hero-mark" alt="" aria-hidden="true">
-        <img src="${this.getTeamLogo(player.school)}" class="player-page-logo" alt="">
-        <div class="player-page-ident">
-          <div class="pp-kicker">${posNames[player.pos] || player.pos} &middot; ${classNames[player.class] || player.class || ''} &middot; ${collegeLinks}</div>
-          <h1 class="player-page-name">${player.jersey ? '<span class="pp-num">#' + player.jersey + '</span> ' : ''}${player.name}</h1>
-          <div class="pp-chips">
-            ${chip('Height', player.ht)}
-            ${chip('Weight', player.wt ? player.wt + ' lb' : '')}
-            ${typeof PlayerCore !== 'undefined' && !player.isPro ? chip('Consistency', PlayerCore.consistencyLabel(PlayerCore.consistencyOf(player))) : ''}
-            ${player.shotRole === 'spot' ? chip('Role', 'Three-point specialist') : player.shotRole === 'volume' && player.class === 'FR' ? chip('Role', 'Volume three-point shooter') : ''}
-            ${(() => { const b = this.birthdayFor(player); return b ? chip('Born', `${PlayerCore.birthdayLabel(b)} (age ${Math.floor(PlayerCore.ageOn(b, new Date(Date.UTC(this.state.year, 10, 1))))})`) : ''; })()}
-            ${chip('Hometown', player.hometown && player.hometown !== 'N/A' ? player.hometown : '')}
-            ${chip('High school', player.hs)}
-            ${chip('RSCI', player.rsci ? '#' + Math.round(player.rsci) + (player.recClassYear ? ' (' + player.recClassYear + ')' : '') : 'Unranked')}
-            ${!player.departed && !player.isPro && typeof NilCore !== 'undefined' ? chip('NIL', this.nilTier(this.nilValue(player))) : ''}
-            ${player.redshirt && player.redshirt.year === this.state.year - 1 ? chip('Redshirt', player.redshirt.medical ? `Medical (${this.seasonLabelFor(player.redshirt.year)})` : this.seasonLabelFor(player.redshirt.year)) : ''}
-          </div>
-          ${this.isInjuredOut(player) && typeof InjuryCore !== 'undefined' ? `<div class="pp-injury"><span class="pp-injury-tag">Injured</span> ${this.esc(InjuryCore.label(player.injury.type))} · ${InjuryCore.outlook(player.injury)}</div>` : ''}
-        </div>
-        <button class="outline-btn btn-sm pp-team-btn" onclick="SimEngine.goToTeamFromPlayer('${this.jsArg(player.school || '')}')">Team page</button>
-      </div>
-
-      ${this.honorChips(player)}
-
-      ${player.departed ? `<div class="card pp-left"><b>${player.leftFor === 'draft' && player.draft ? `Left for the ${player.draft.year} NBA Draft` : player.leftFor === 'undrafted' ? 'Declared for the draft and went undrafted' : 'Graduated'}</b>
-        <span>after the ${this.seasonLabelFor(player.leftAfter)} season${player.isPro && player.club ? ` · played professionally for ${this.esc(player.club)}` : ''}. The numbers are from his final season.</span></div>` : ''}
-
-      <div class="pp-row">
-        <div class="pp-tiles">
-          ${tile('PPG', st.ppg)}${tile('RPG', st.rpg)}${tile('APG', st.apg)}${tile('FG%', st.fgPct)}${tile('3P%', st.threePPct || '—')}
-        </div>
-        ${draftCard}
-      </div>
-
-      ${(player.bigGames || []).length ? `<div class="card pp-section pp-big">
-        <div class="section-head"><div><h3 class="uppercase-title">Big games</h3><p class="section-sub">Ranked opponents and the postseason — what scouts watched most closely</p></div>
-          <span class="big-games-net ${(player.bigGameStock || 0) >= 0 ? 'up' : 'down'}">${(player.bigGameStock || 0) >= 0 ? '&#9650;' : '&#9660;'} ${Math.abs(player.bigGameStock || 0).toFixed(1)} draft stock</span></div>
-        <ul class="big-games-list">${player.bigGames.slice().reverse().map(g => `<li class="${g.delta >= 0 ? 'up' : 'down'}"><span class="bg-arrow">${g.delta >= 0 ? '&#9650;' : '&#9660;'}</span><b>${this.esc(g.label)}</b><span>${this.esc(g.line)}${g.won ? ' · W' : ' · L'}</span></li>`).join('')}</ul>
-      </div>` : ''}
-
-      <div class="card pp-section">${careerBlock}</div>
-
-      <div class="card pp-section">
-        <h3 class="uppercase-title">Game Log <span class="sub-text-sm">(${this.state.year}-${(this.state.year + 1).toString().slice(2)})</span></h3>
-        <div class="table-scroll"><table class="data-table">
-          <thead><tr>
-            <th>Opponent</th><th>Result</th><th>MIN</th><th class="highlight-col">PTS</th>
-            <th>OREB</th><th>REB</th><th>AST</th><th>STL</th><th>BLK</th><th>TOV</th>
-            <th>FGM-A</th><th>3PM-A</th><th>FTM-A</th>
-          </tr></thead>
-          <tbody>${glRows}</tbody>
-        </table></div>
-      </div>`;
+    return RPProfile.render(this.profileData(player));
   },
 
-  // A player's place on the current big board (top 60), cached per week.
-  boardRankOf(id) {
+  // Everything the player page says about him.
+  profileData(player) {
+    const s = this.state;
+    const st = player.stats || this.getZeroStats();
+    const classNames = { FR: 'Freshman', SO: 'Sophomore', JR: 'Junior', SR: 'Senior', GR: 'Graduate Student' };
+    const departed = !!player.departed;
+    const year = departed && player.leftAfter != null ? player.leftAfter : s.year;
+
+    // Every archived season plus the one in progress.
+    const seasons = [...(player.seasonHistory || [])];
+    if (!departed && st.gp > 0 && !seasons.some(h => h.year === s.year)) {
+      seasons.push({ year: s.year, school: player.school, class: player.class, stats: st });
+    }
+    seasons.sort((a, b) => a.year - b.year);
+    const withMarks = seasons.map(h => ({ ...h, marks: this.leadMarks(player.id, h.year) }));
+
+    const games = this.gameLines(player, player.gameLog);
+
+    const birth = this.birthdayFor(player);
+    const draftYear = this.upcomingDraftYear();
+    const born = birth && typeof PlayerCore !== 'undefined'
+      ? `${PlayerCore.birthdayLabel(birth)} (age ${Math.floor(PlayerCore.ageOn(birth, new Date(Date.UTC(s.year, 10, 1))))})` : '';
+    const cons = typeof PlayerCore !== 'undefined' && !player.isPro ? PlayerCore.consistencyOf(player) : null;
+    const facts = [
+      ['Born', born],
+      ['Hometown', player.hometown && player.hometown !== 'N/A' ? player.hometown : ''],
+      ['High school', player.hs],
+      ['Wingspan', player.wingspan && player.wingspan !== 'N/A' ? player.wingspan : ''],
+      ['RSCI', player.rsci ? '#' + Math.round(player.rsci) + (player.recClassYear ? ' (' + player.recClassYear + ')' : '') : 'Unranked'],
+      ['Consistency', cons != null ? PlayerCore.consistencyLabel(cons) : ''],
+      ['Role', player.shotRole === 'spot' ? 'Three-point specialist' : player.shotRole === 'volume' && player.class === 'FR' ? 'Volume three-point shooter' : ''],
+      ['NIL', !departed && !player.isPro && typeof NilCore !== 'undefined' ? this.nilTier(this.nilValue(player)) : ''],
+      ['Redshirt', player.redshirt && player.redshirt.year === s.year - 1 ? (player.redshirt.medical ? `Medical (${this.seasonLabelFor(player.redshirt.year)})` : this.seasonLabelFor(player.redshirt.year)) : '']
+    ];
+
+    // Where he stands with NBA teams.
+    const onBoard = !departed && s.teams.length && s.activePlayers.includes(player);
+    const board = onBoard ? this.draftBoardCache() : null;
+    const rank = board ? board.ranks[player.id] || null : null;
+    let pill = null, draftLine = '';
+    const link = `<a class="pf-link" href="./draft.html?player=${encodeURIComponent(player.id)}">Open in the Draft RP &nearr;</a>`;
+    if (player.draft) {
+      const tm = player.draft.team ? (player.draft.team.name || player.draft.team) : '';
+      pill = { text: `${player.draft.year} Pick ${player.draft.pick}${tm ? ' · ' + tm : ''}` };
+      draftLine = `Drafted ${player.draft.year}, pick ${player.draft.pick}${tm ? ' by ' + this.esc(tm) : ''}. ${link}`;
+    } else if (rank && rank <= 60) {
+      pill = { text: `Big Board #${rank}`, move: this.boardMove(player.id, rank) };
+      draftLine = `No. ${rank} on the ${draftYear} big board. ${link}`;
+    } else if (onBoard) draftLine = `Not in the top 60 for the ${draftYear} draft.`;
+
+    let scout = null;
+    if (typeof ScoutCore !== 'undefined' && !(departed && !player.draft)) {
+      const prior = withMarks.filter(h => h.year < year);
+      scout = ScoutCore.report({ ...player, stats: st, cons }, {
+        peers: (board || this.draftBoardCache()).players, rank: player.draft ? player.draft.pick : rank,
+        age: birth && typeof PlayerCore !== 'undefined' ? PlayerCore.ageOn(birth, `${player.draft ? player.draft.year : draftYear}-06-25`) : null,
+        prev: prior.length ? prior[prior.length - 1].stats : null
+      });
+    }
+
+    const colleges = (player.collegeHistory && player.collegeHistory.length) ? player.collegeHistory : [];
+    const before = colleges.filter(c => c !== player.school);
+    const schoolLink = c => `<span class="clickable-school" onclick="SimEngine.goToTeamFromPlayer('${this.esc(this.jsArg(c))}')">${this.esc(c)}</span>`;
+    const notices = (this.isInjuredOut(player) && typeof InjuryCore !== 'undefined'
+      ? `<div class="pp-injury"><span class="pp-injury-tag">Injured</span> ${this.esc(InjuryCore.label(player.injury.type))} · ${InjuryCore.outlook(player.injury)}</div>` : '')
+      + (departed ? `<div class="pf-card pp-left"><b>${player.leftFor === 'draft' && player.draft ? `Left for the ${player.draft.year} NBA Draft` : player.leftFor === 'undrafted' ? 'Declared for the draft and went undrafted' : 'Graduated'}</b>
+        <span>after the ${this.seasonLabelFor(player.leftAfter)} season${player.isPro && player.club ? ` · played professionally for ${this.esc(player.club)}` : ''}. The numbers are from his final season.</span></div>` : '');
+
+    return {
+      id: player.id || player.name, name: player.name, jersey: player.jersey,
+      top: `<img src="ncaarplogo.png" class="pf-wordmark" alt="NCAA RP"><button type="button" class="pf-back nav-back-btn" onclick="SimEngine.closePlayerPage()">&larr; Back</button>`,
+      photo: this.avatarUrl(player.avatar), placeholder: '../emptypfpicon.png',
+      school: player.school, schoolLogo: player.school ? this.getTeamLogo(player.school) : '',
+      schoolHtml: player.school ? schoolLink(player.school) + (before.length ? ` <span class="pf-conf">(previously ${before.map(schoolLink).join(', ')})</span>` : '') : '',
+      conference: player.conference,
+      line: [player.pos, [player.ht, player.wt ? player.wt + ' lb' : ''].filter(Boolean).join(', '), classNames[player.class] || player.class].filter(Boolean).join(' · '),
+      pill,
+      actions: player.school ? `<button type="button" class="outline-btn btn-sm pp-team-btn" onclick="SimEngine.goToTeamFromPlayer('${this.esc(this.jsArg(player.school))}')">Team page</button>` : '',
+      notices, awards: this.honorList(player), facts,
+      seasons: withMarks, seasonClick: r => `SimEngine.goToTeamSeasonFromPlayer('${this.esc(this.jsArg(r.school || ''))}', ${Number(r.year) || 0})`,
+      games, gamesSeason: this.seasonLabelFor(year),
+      bigGames: player.bigGames, bigGameStock: player.bigGameStock,
+      scout, draftLine,
+      hs: this.hsRecordFor(player)
+    };
+  },
+
+  avatarUrl(path) {
+    const p = String(path || '').trim();
+    if (!p) return null;
+    return /^https?:/i.test(p) ? encodeURI(p) : '../' + encodeURI(p);
+  },
+
+  // His high school career, with his summers on the recruiting circuits.
+  hsRecordFor(player) {
+    const s = this.state;
+    const hs = RPProfile.hsRecord(player, { allRecruits: s.allRecruits, prepPast: s.prepPast, prepPrev: s.prepPrev });
+    if (!hs) return null;
+    const name = String(player.name || '').trim().toLowerCase();
+    const cls = Number(player.recClassYear) || null;
+    const recruit = (s.allRecruits || []).find(r => String(r.name || '').trim().toLowerCase() === name && (!cls || Number(r.recClassYear) === cls));
+    if (recruit && recruit.summer) {
+      hs.summerHtml = this.summerCardHTML(recruit);
+      // The summer card lists them.
+      const listed = new Set((recruit.summerHonors || []).map(h => h.text));
+      hs.honors = hs.honors.filter(h => !listed.has(h.text));
+    }
+    return hs;
+  },
+
+  // A game log as the player page reads it.
+  gameLines(player, log) {
+    return (log || []).map(g => {
+      const ref = player.school ? this.gameRefFromLog(player.school, g) : null;
+      return {
+        matchup: g.opponent ? `${g.isHome ? 'vs' : '@'} ${g.opponent}` : (g.isConf ? 'Conf' : 'Non-Conf'),
+        result: g.teamScore !== undefined ? `${g.teamScore}-${g.oppScore}` : '', won: g.won,
+        min: g.min, pts: g.pts, oreb: g.oreb, reb: g.reb, ast: g.ast, stl: g.stl, blk: g.blk, tov: g.tov,
+        fg: `${g.fgm}-${g.fga}`, tp: `${g.threePm}-${g.threePa}`, ft: `${g.ftm}-${g.fta}`,
+        click: ref ? this.openGameJs(ref.home, ref.away, ref.week, ref.phase) : null
+      };
+    });
+  },
+
+  // The current big board, cached per week: ranks and the prospects on it.
+  draftBoardCache() {
     const s = this.state;
     const key = `${s.year}|${s.week}|${s.phase}`;
     if (!this._boardRanks || this._boardRanks.key !== key) {
-      const ranks = {};
-      try { this.computeDraftBigBoard(60).forEach((e, i) => { ranks[e.player.id] = i + 1; }); } catch (e) { /* board unavailable */ }
-      this._boardRanks = { key, ranks };
+      const ranks = {}, players = [];
+      try { this.computeDraftBigBoard(150).forEach((e, i) => { ranks[e.player.id] = i + 1; players.push(e.player); }); } catch (e) { /* board unavailable */ }
+      this._boardRanks = { key, ranks, players };
     }
-    return this._boardRanks.ranks[id] || null;
+    return this._boardRanks;
+  },
+  // A player's place in the top 60 of the current big board.
+  boardRankOf(id) {
+    const r = this.draftBoardCache().ranks[id];
+    return r && r <= 60 ? r : null;
+  },
+  // Kept after each week: where everyone sat, and the week before, so a
+  // prospect's page can say which way he's moving.
+  recordBoardTrail() {
+    const s = this.state;
+    const ranks = {};
+    try { this.computeDraftBigBoard(150).forEach((e, i) => { ranks[e.player.id] = i + 1; }); } catch (e) { return; }
+    const old = s.boardTrail;
+    s.boardTrail = { year: s.year, week: s.week, ranks, prev: old && old.year === s.year ? old.ranks : null };
+  },
+  boardMove(id, rank) {
+    const t = this.state.boardTrail;
+    if (!t || t.year !== this.state.year || !t.prev || !t.prev[id] || !rank) return 0;
+    return t.prev[id] - rank;
   },
 
   closePlayerModal() {
@@ -9353,17 +9337,17 @@ window.SimEngine = {
   },
   // Every honor of his college career as a chip with its season, newest
   // first and the biggest first within a season.
-  honorChips(player) {
+  // Every honor he has, newest season first, the biggest first within it.
+  honorList(player) {
     const seen = new Set(), list = [];
     (player.honors || []).concat(player.departed ? [] : (player.accolades || []).map(text => ({ year: this.state.year, text }))).forEach(h => {
       const key = `${h.year}|${h.text}`;
       if (!seen.has(key)) { seen.add(key); list.push(h); }
     });
-    if (!list.length) return '';
     const weight = t => (/preseason/i.test(t) ? 9 : /^National (D?POY|Freshman)/.test(t) ? 0 : /All-American/.test(t) ? 1
       : /Final Four|Cousy|West Award|Erving|Malone|Abdul-Jabbar/.test(t) ? 2 : /Region MOP/.test(t) ? 3 : / POY$| DPOY$/.test(t) ? 4 : /Tournament MOP|of the Year|Most Improved/.test(t) ? 5 : /^1st Team/.test(t) ? 6 : 7);
     list.sort((a, b) => b.year - a.year || weight(a.text) - weight(b.text) || a.text.localeCompare(b.text));
-    return `<div class="pp-honors">${list.map(h => `<span class="pp-honor${/preseason/i.test(h.text) ? ' is-preseason' : ''}"><b>${this.seasonLabelFor(h.year)}</b> ${this.esc(h.text)}</span>`).join('')}</div>`;
+    return list;
   },
   // His honors for the life of the save, each with its season.
   recordHonor(player, year, text) {
@@ -10779,12 +10763,29 @@ window.SimEngine = {
       // What the board reads to value an international pro.
       ...(p.isPro ? { recRating: p.recRating || null, proYears: p.proYears || 0, breakout: p.breakout || 0, club: p.club || null, proLeague: p.proLeague || null, proLevel: p.proLevel || null, proTeam: p.proTeam || null } : {}),
       // The sheet's Draft column, so the Draft RP's mock agrees with draft night.
-      scriptedDraft: this.scriptedDraftFor(p) || null
+      scriptedDraft: this.scriptedDraftFor(p) || null,
+      // The rest of his player page.
+      ...this.slimProfile(p)
     };
   },
 
   // Season totals (totPts, totMin…) are only used to build the averages,
   // so they're left out of the published file.
+  slimProfile(p) {
+    const trail = this.state.boardTrail;
+    const scout = p.scout && (p.scout.scouting || p.scout.strengths || p.scout.weaknesses) ? p.scout : null;
+    return {
+      logo: p.school ? this.getTeamLogo(p.school) : null, avatar: p.avatar || null, wingspan: p.wingspan || null, athleticismGrade: p.athleticismGrade || null,
+      scout, stars: p.stars || null, recClassYear: p.recClassYear || null, aauTeam: p.aauTeam || null,
+      honors: typeof this.honorList === 'function' ? this.honorList(p) : [],
+      seasons: (p.seasonHistory || []).map(h => ({ year: h.year, school: h.school, class: h.class, stats: this.slimStats(h.stats) })),
+      // His last ten games, without the links into this save's box scores.
+      games: this.gameLines(p, (p.gameLog || []).slice(-10)).map(g => ({ ...g, click: null })),
+      prevRank: trail && trail.year === this.state.year && trail.prev ? trail.prev[p.id] || null : null,
+      hsCareer: typeof RPProfile !== 'undefined' ? RPProfile.hsRecord(p, { allRecruits: this.state.allRecruits, prepPast: this.state.prepPast, prepPrev: this.state.prepPrev }) : null
+    };
+  },
+
   slimStats(st) {
     if (!st) return null;
     const out = {};

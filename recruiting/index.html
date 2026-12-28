@@ -118,6 +118,7 @@
        recruiting page's own styles. -->
   <link rel="stylesheet" href="../assets/chrome.css">
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="../rp/css/band.css">
   <script src="../assets/site.js"></script>
   <script src="../assets/flags.js"></script>
   <script src="../assets/circuits.js"></script>
@@ -131,25 +132,29 @@
 <script src="../rp/js/cloud-config.js"></script>
 <script src="../rp/js/cloud.js"></script>
 
-  <!-- Recruiting sub-header: the section logo sits large on the left with
-       the section's own tabs beside it, the way a recruiting site reads. -->
-  <div class="recruiting-header" role="region" aria-label="Recruiting sections">
-    <div class="recruiting-brand" onclick="switchTab('rankings')" title="Recruiting home" role="button" tabindex="0" aria-label="Recruiting home"
-         onkeydown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); switchTab('rankings'); }">
-      <img src="recruitingrplogo.png" alt="BYTHERIM Recruiting" class="recruiting-logo-img"
-           onerror="this.style.display='none';">
-    </div>
-    <nav class="recruiting-nav">
-      <button class="nav-btn active" onclick="switchTab('rankings')">Class Rankings</button>
-      <button class="nav-btn" onclick="switchTab('schoolRankings')">School Rankings</button>
-      <button class="nav-btn" onclick="switchTab('stats')">Statistics</button>
-      <button class="nav-btn" onclick="switchTab('portal')">Transfer Portal</button>
-      <button class="nav-btn" onclick="switchTab('summer')">Summer Circuit</button>
-      <button class="nav-btn" onclick="switchTab('prep')">High School</button>
-    </nav>
-    <div class="simweek" id="simWeekBar" hidden>
-      <span class="simweek-where" id="simWeekWhere" aria-live="polite"></span>
-      <button type="button" class="simweek-btn" id="simWeekGo" onclick="SimWeek.run()">Sim Week</button>
+  <!-- The header the three RP sites share: wordmark, section tabs, and the
+       Sim Week bar. -->
+  <div class="rp-band is-recruiting recruiting-header" role="region" aria-label="Recruiting sections">
+    <div class="rp-band-inner">
+      <div class="rp-wordmark recruiting-brand" onclick="switchTab('rankings')" title="Recruiting home" role="button" tabindex="0" aria-label="Recruiting home"
+           onkeydown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); switchTab('rankings'); }">
+        <img src="recruitingrplogo.png" alt="BYTHERIM Recruiting" class="recruiting-logo-img"
+             onerror="this.style.display='none';">
+      </div>
+      <nav class="rp-nav recruiting-nav">
+        <button class="nav-btn active" onclick="switchTab('rankings')">Rankings</button>
+        <button class="nav-btn" onclick="switchTab('schoolRankings')">Schools</button>
+        <button class="nav-btn" onclick="switchTab('stats')">Stats</button>
+        <button class="nav-btn" onclick="switchTab('portal')">Portal</button>
+        <button class="nav-btn" onclick="switchTab('summer')">Summer</button>
+        <button class="nav-btn" onclick="switchTab('prep')">High School</button>
+        <a href="../rp/ncaa.html">NCAA ↗</a>
+        <a href="../rp/draft.html">Draft ↗</a>
+      </nav>
+      <div class="rp-bar simweek" id="simWeekBar" hidden>
+        <span class="rp-when simweek-where" id="simWeekWhere" aria-live="polite"></span>
+        <button type="button" class="rp-action simweek-btn" id="simWeekGo" onclick="SimWeek.run()">Sim Week</button>
+      </div>
     </div>
   </div>
   <!-- END OF UPDATED HEADER -->

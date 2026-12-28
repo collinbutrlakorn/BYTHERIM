@@ -823,7 +823,6 @@ tbody tr:last-child td { border-bottom: none; }
   .profile-header { flex-direction: column; text-align: center; }
   .player-avatar-lg { width: 96px; height: 96px; }
   .profile-name-row { font-size: 1.45rem; }
-  nav { justify-content: center; }
   .table-container { overflow-x: auto; }
 }
 
@@ -885,28 +884,11 @@ tbody tr:last-child td { border-bottom: none; }
 .nav-toggle .bar { display: block; width: 22px; height: 2px; background: var(--text-main); margin: 4px 0; border-radius: 2px; }
 
 /* ---- Recruiting section header ---- */
-.recruiting-header {
-  display: flex;
-  align-items: center;
-  gap: 1.5rem;
-  flex-wrap: wrap;
-  padding: 0.9rem 1.6rem;
-  background: var(--card-bg);
-  border-bottom: 2px solid var(--accent);
-}
 
-.recruiting-brand { cursor: pointer; display: flex; align-items: center; flex-shrink: 0; }
 
 /* Deliberately large and left-aligned, the way a recruiting site leads
    with its masthead. */
-.recruiting-logo-img {
-  height: 76px;
-  width: auto;
-  max-width: 340px;
-  object-fit: contain;
-}
 
-.recruiting-nav { display: flex; gap: 0.4rem; flex-wrap: wrap; margin-left: auto; }
 
 /* ---- Footer ---- */
 .footer {
@@ -972,9 +954,6 @@ tbody tr:last-child td { border-bottom: none; }
   }
   .nav-links.active { display: flex; }
   .navbar { position: relative; }
-  .recruiting-header { gap: 0.8rem; padding: 0.7rem 1rem; }
-  .recruiting-logo-img { height: 54px; max-width: 240px; }
-  .recruiting-nav { margin-left: 0; width: 100%; }
   .footer-container { grid-template-columns: 1fr; gap: 1.4rem; }
 }
 
@@ -1208,20 +1187,6 @@ body.modal-open { overflow: hidden; }
    The two header bands keep dark tokens in either theme; everything
    inside them (links, tabs, the mobile menu, the theme button) follows. */
 :root[data-theme="light"] .navbar,
-:root[data-theme="light"] .recruiting-header {
-  --bg-color: #06070a;
-  --card-bg: #101319;
-  --card-hover: #191d26;
-  --text-main: #ffffff;
-  --text-muted: #98a2b3;
-  --border: #222833;
-  --accent: #F0761F;
-  --accent-dark: #C04E00;
-  --accent-contrast: #140a03;
-  --accent-soft: rgba(240, 118, 31, 0.15);
-  --accent-soft-strong: rgba(240, 118, 31, 0.32);
-  color: var(--text-main);
-}
 
 .pos-filter-wrapper { flex-wrap: wrap; row-gap: 0.4rem; }
 .pos-pill-group { flex-wrap: wrap; }
@@ -1246,8 +1211,6 @@ body.modal-open { overflow: hidden; }
   .pos-pill-group { width: 100%; justify-content: space-between; }
 
   /* Section tabs on one tidy row where possible. */
-  .recruiting-nav { gap: 0.25rem; }
-  .recruiting-nav .nav-btn { padding: 0.38rem 0.7rem; font-size: 0.76rem; }
 }
 
 /* ==========================================================================
@@ -1410,7 +1373,8 @@ a.query-btn { text-decoration: none; display: inline-flex; align-items: center; 
 /* Summer as a short season: steps, event tabs, results, box scores */
 .summer-steps { list-style: none; margin: 0 0 0.8rem; padding: 0; display: flex; flex-wrap: wrap; gap: 0.35rem; }
 .summer-steps li { font-size: 0.74rem; font-weight: 600; color: var(--text-muted); border: 1px solid var(--border); border-radius: var(--r-pill); padding: 0.2rem 0.65rem; }
-.summer-steps li.done { color: var(--text-main); }
+.summer-steps li.done, .summer-steps li.summer-played { color: var(--text-main); }
+.summer-steps.folded li.done { display: none; }
 .summer-steps li.current { border-color: var(--accent); color: var(--text-main); }
 .summer-tabs { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-bottom: 1rem; }
 .summer-tabs button { border: 1px solid var(--border); background: var(--card-bg); color: var(--text-muted); font: inherit; font-size: 0.82rem; font-weight: 700; padding: 0.4rem 0.9rem; border-radius: var(--r-pill); cursor: pointer; }
@@ -1504,18 +1468,11 @@ a.query-btn { text-decoration: none; display: inline-flex; align-items: center; 
 .prep-rp-row { text-align: center; }
 .prep-rp-row .prep-rp-btn { margin: 0; }
 
-/* ---- Sim Week (simweek.js) ---- */
-.simweek { display: flex; align-items: center; justify-content: flex-end; gap: 0.8rem; flex-basis: 100%; }
-.simweek[hidden] { display: none; }
-.simweek-where { color: var(--text-muted); font-size: 0.82rem; font-weight: 600; text-align: right; }
-.simweek-btn { background: var(--accent); border: 0; border-radius: 8px; color: var(--accent-contrast); cursor: pointer; font: inherit; font-size: 0.88rem; font-weight: 700; padding: 0.55rem 1.1rem; white-space: nowrap; }
-.simweek-btn:hover { filter: brightness(1.08); }
-.simweek-btn:disabled { cursor: progress; opacity: 0.6; }
+/* ---- Sim Week (simweek.js): the veil and hidden frame while a week plays ---- */
 .simweek-frame { position: fixed; left: -20000px; top: 0; width: 1200px; height: 800px; border: 0; visibility: hidden; }
 .simweek-veil { position: fixed; inset: 0; z-index: 4000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.9rem; background: rgba(6, 7, 10, 0.82); color: #fff; }
 .simweek-spin { width: 34px; height: 34px; border: 3px solid rgba(255, 255, 255, 0.2); border-top-color: #fff; border-radius: 50%; animation: simweek-spin 0.8s linear infinite; }
 @keyframes simweek-spin { to { transform: rotate(360deg); } }
-@media (max-width: 760px) { .simweek { justify-content: space-between; } .simweek-where { text-align: left; } }
 
 /* ---- Accolade rosters ---- */
 .roster-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; margin-bottom: 1rem; }
@@ -1609,3 +1566,6 @@ select.award-season { max-width: 100%; }
 .prep-roster th[aria-sort] { color: var(--text-main); }
 .prep-roster th[aria-sort="descending"] .th-sort::after { content: ' \25BE'; }
 .prep-roster th[aria-sort="ascending"] .th-sort::after { content: ' \25B4'; }
+
+/* The bar is only there once there is a season to move on. */
+.rp-band .rp-bar[hidden] { display: none; }

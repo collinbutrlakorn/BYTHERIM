@@ -598,6 +598,8 @@ function renderSummer() {
   const tabs = (sm.circuits || []).map(c => [c.key, c.name]).concat(sm.fiba ? [['FIBA', sm.fiba.short || 'FIBA']] : []).concat([['leaders', 'Leaders']]);
   const tab = tabs.some(t => t[0] === Portal.summerTab) ? Portal.summerTab : tabs[0][0];
   const steps = (sm.steps || []).map((st, i) => `<li class="${i < sm.step ? 'done' : i === sm.step ? 'current' : ''}">${i < sm.step ? '✓ ' : ''}${esc(st.short || st.label)}</li>`).join('');
+  const played = Math.min(sm.step, (sm.steps || []).length);
+  const folded = played > 1 ? `<li class="summer-played">✓ ${played} played</li>` : '';
   const next = !sm.done && sm.steps[sm.step] ? `Next: ${esc(sm.steps[sm.step].label)}` : 'The summer is over.';
 
   const games = sm.games || [];
@@ -678,7 +680,7 @@ function renderSummer() {
   }
   el.innerHTML = `<div class="portal-summary"><b>Summer ${sm.season}</b><span>${next}</span>${toggle}</div>
     ${controls}
-    <ol class="summer-steps">${steps}</ol>
+    <ol class="summer-steps${folded ? ' folded' : ''}">${folded}${steps}</ol>
     <div class="summer-tabs">${tabs.map(([k, l]) => `<button type="button" class="${k === tab ? 'active' : ''}" onclick="setSummerTab('${k}')">${esc(l)}</button>`).join('')}</div>
     ${body}${history ? `<div class="summer-grid">${history}</div>` : ''}`;
 }

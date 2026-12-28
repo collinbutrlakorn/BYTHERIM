@@ -33,7 +33,7 @@
   // ---------------- Recruiting ----------------
   T.define('recruiting', [
     { title: 'Welcome to Recruiting', html: 'Every class of the BYTHERIM RP, from high school to signing day and beyond. The players are <b>fictional</b>; the schools are real.' },
-    { el: '.recruiting-nav', title: 'Six views', html: '<b>Class Rankings</b>, <b>School Rankings</b>, <b>Statistics</b>, the <b>Transfer Portal</b>, the <b>High School</b> season and the <b>Summer Circuit</b> (AAU and the FIBA youth World Cup).' },
+    { el: '.recruiting-nav', title: 'Six views', html: 'Class <b>Rankings</b>, <b>Schools</b>, <b>Stats</b>, the transfer <b>Portal</b>, the <b>Summer</b> circuits (AAU and the FIBA youth World Cup) and the <b>High School</b> season.' },
     { el: '#searchInput', title: 'Find anyone', text: 'Search by player or school, then narrow by class, state, position, stars or commitment.' },
     { el: '#rankingsTable', title: 'Open a profile', text: 'Click a recruit for his bio, scouting report, offers, high-school, AAU and FIBA stats, and later his college career and draft pick.' },
     signInStep
@@ -43,7 +43,7 @@
   T.define('draft-rp', [
     { title: 'Welcome to the Draft RP', text: 'The NBA draft of the RP universe: a big board and mock draft that move all season, then the whole pre-draft cycle and draft night.' },
     { el: '#draftStages', title: 'The draft cycle', text: 'Declarations, the combine, the lottery, team workouts, the withdrawal deadline and draft night, in order. Each step moves a prospect\'s stock.' },
-    { el: '.draft-view-nav', title: 'Boards', html: 'The <b>Big Board</b>, <b>My Big Board</b> (build your own from any prospect) and the <b>Mock Draft</b>.' },
+    { el: '.draft-view-nav', title: 'Boards', html: 'The <b>Big Board</b> in tiers (switch to <b>All stats</b> for the sortable table), <b>My Board</b> to build your own, and the <b>Mock Draft</b>. Tap any prospect for his page and scouting report.' },
     { el: '#draftSource', title: 'Official or your save', text: 'Follow the official universe, or switch to your own NCAA RP save when you have one.' },
     { el: '#draftBody', title: 'Every prospect', text: 'Click a prospect for his scouting report, measurements, combine results and college stats.' },
     signInStep

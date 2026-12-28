@@ -40,6 +40,8 @@ const DraftRP = {
     poolSearch: '',
     poolPos: 'ALL',
     boardPos: 'ALL',
+    boardLayout: 'tiers',  // the board as tier cards, or the sortable table
+    boardFilter: 'ALL',    // which prospects the tier cards show
     sortKey: null,         // a column of the board and pool tables, or null for model rank
     sortDir: -1,
     statMode: 'box',
@@ -127,6 +129,20 @@ const DraftRP = {
     if (linkedPlayer) this.openLinkedPlayer(linkedPlayer);
   },
 
+  // The "…" menu in the header.
+  toggleMenu(force) {
+    const menu = document.getElementById('draftMenu'), btn = document.getElementById('draftMenuBtn');
+    if (!menu || !btn) return;
+    const open = force === undefined ? !menu.classList.contains('open') : force;
+    menu.classList.toggle('open', open);
+    btn.setAttribute('aria-expanded', String(open));
+    if (!this._menuBound) {
+      this._menuBound = true;
+      document.addEventListener('click', e => { if (!e.target.closest('.app-menu-wrap')) this.toggleMenu(false); });
+      document.addEventListener('keydown', e => { if (e.key === 'Escape') this.toggleMenu(false); });
+    }
+  },
+
   // ?player=<id>: open the board with that prospect's profile expanded.
   openLinkedPlayer(id) {
     const onBoard = (this.state.masterBoard || []).some(e => e.player.id === id);
@@ -138,10 +154,6 @@ const DraftRP = {
     this.state.view = onBoard ? 'master' : 'mock';
     this.state.expanded = id;
     this.render();
-    setTimeout(() => {
-      const row = document.querySelector('.detail-row');
-      if (row && row.scrollIntoView) row.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    }, 250);
   },
 
   async loadOfficial() {
@@ -485,6 +497,8 @@ const DraftRP = {
 
     const stageEl = document.getElementById('draftStages');
     if (stageEl) {
+      // While the season is being played there's no cycle to show yet.
+      stageEl.hidden = s.stage === 'live';
       const at = this.TRACK.findIndex(t => t.key === s.stage);
       const next = this.nextStep();
       const sub = {
@@ -506,14 +520,16 @@ const DraftRP = {
     const nav = document.querySelector('.draft-view-nav');
     if (nav) {
       nav.style.display = '';
-      nav.innerHTML = this.views().map(v => `<button class="draft-view-btn ${s.view === v.key ? 'active' : ''}" data-view="${v.key}" onclick="DraftRP.setView('${v.key}')">${v.label}</button>`).join('');
+      nav.innerHTML = this.views().map(v => `<button class="draft-view-btn ${s.view === v.key ? 'active' : ''}" data-view="${v.key}" onclick="DraftRP.setView('${v.key}')">${v.label}</button>`).join('')
+        + '<a class="tab-link" href="./ncaa.html">NCAA <span aria-hidden="true">&nearr;</span></a>'
+        + '<a class="tab-link" href="../recruiting/">Recruiting <span aria-hidden="true">&nearr;</span></a>';
     }
     this.renderCycleBar();
   },
 
   views() {
     const s = this.state;
-    const v = [{ key: 'master', label: 'Big Board' }, { key: 'custom', label: 'My Big Board' }];
+    const v = [{ key: 'master', label: 'Big Board' }, { key: 'custom', label: 'My Board' }];
     if (this.hasCombine()) v.push({ key: 'combine', label: 'Combine' });
     if (this.hasWorkouts()) v.push({ key: 'workouts', label: 'Workouts' });
     v.push({ key: 'mock', label: s.stage === 'complete' ? 'Draft Results' : 'Mock Draft' });
@@ -648,7 +664,7 @@ const DraftRP = {
           <div class="lottery-winner">
             <span class="lottery-pick">${i + 1}</span>
             <img src="${this.nbaLogo(t)}" class="nba-logo-sm" alt="" onerror="this.remove()">
-            <span class="lottery-team">${t.name}</span>
+            <span class="lottery-team"><span class="lt-full">${t.name}</span><span class="lt-short">${String(t.name).split(' ').pop()}</span></span>
             ${t.wins != null ? `<span class="lottery-record">${t.wins}-${t.losses}</span>` : ''}
           </div>`).join('')}
       </div>`;
@@ -710,6 +726,7 @@ const DraftRP = {
           <div class="player-cell">
             <span class="player-name">${p.player.name}${liked ? ' <span class="liked-tag" title="Impressed this team in a workout">Worked out</span>' : ''}</span>
             <span class="player-archetype">${p.player.school || ''}</span>
+            <span class="player-archetype pick-meta">${[p.player.pos, p.player.class, p.player.ht, `${this.ppg(p.player)} ppg`, `board #${p.boardRank}`].filter(Boolean).join(' · ')}</span>
           </div>
         </td>
         <td><span class="pos-badge">${p.player.pos || '-'}</span></td>
@@ -722,14 +739,14 @@ const DraftRP = {
             onclick="event.stopPropagation();DraftRP.addToBoard('${this.esc(p.player.id)}')">${onBoard ? '✓' : '+'}</button>
         </td>
       </tr>
-      ${s.expanded === p.player.id ? `<tr class="detail-row"><td colspan="9">${this.renderProspectDetail(this.findProspect(p.player.id) || { player: p.player, tags: [] })}</td></tr>` : ''}`;
+`;
     }).join('');
 
     const c = s.sources[s.source] || {};
     const blurb = s.stage === 'live' && !c.week
       ? `A preseason projection for the ${s.seasonLabel} season, ranked on talent and recruiting pedigree until games are played. The real draft is held here once the season ends.`
       : s.stage === 'live'
-      ? `A projection from the ${s.seasonLabel} season so far, drawn from every NCAA player — not just those who will declare. It moves as games are played.`
+      ? `A projection from the ${s.seasonLabel} season so far, drawn from every college player and international prospect, not just those who will declare. It moves as games are played.`
       : drawn
       ? `The order drawn on lottery night${s.cycle.interest ? ', with teams leaning toward the prospects who impressed them in workouts' : ''}. Teams take the best player available, weighted toward need.`
       : `The declared class, ordered by a projected lottery and reverse standings. Teams take the best player available, weighted toward positional need.`;
@@ -748,7 +765,7 @@ const DraftRP = {
       </div>
       ${this.lotteryStrip(lottery.lotteryWinners)}
       <div class="table-wrapper">
-        <table class="draft-table data-table">
+        <table class="draft-table data-table pick-table">
           <thead><tr>
             <th style="width:60px;">Pick</th><th>Team</th><th>Prospect</th>
             <th>Pos</th><th>Class</th><th>HT</th><th>PPG</th><th>Board</th><th></th>
@@ -774,21 +791,19 @@ const DraftRP = {
     const shown = filter === 'ALL' ? picks : picks.filter(p => p.team && p.team.id === filter);
 
     const rows = shown.map(d => {
-      const entry = isCurrent ? this.findProspect(d.id) : null;
-      const detail = entry || this.detailFromRecord(d);
       return `<tr class="prospect-row" onclick="DraftRP.toggleDetail('${this.esc(d.id)}')">
         <td class="rank-cell">${d.pick}</td>
         <td>${d.team ? `<div class="player-cell nba-team-cell">
             <img src="${this.nbaLogo(d.team)}" class="nba-logo-sm" alt="" onerror="this.remove()">
             <span class="player-name">${d.team.name}</span></div>` : '<span class="sub-text">—</span>'}</td>
-        <td><div class="player-cell"><span class="player-name">${d.name}${d.workedOut ? ' <span class="liked-tag" title="Impressed this team in a workout">Worked out</span>' : ''}</span><span class="player-archetype">${d.school || ''}</span></div></td>
+        <td><div class="player-cell"><span class="player-name">${d.name}${d.workedOut ? ' <span class="liked-tag" title="Impressed this team in a workout">Worked out</span>' : ''}</span><span class="player-archetype">${d.school || ''}</span><span class="player-archetype pick-meta">${[d.pos, d.class, d.ht, d.ppg != null ? `${d.ppg} ppg` : '', d.boardRank ? `board #${d.boardRank}` : ''].filter(Boolean).join(' · ')}</span></div></td>
         <td><span class="pos-badge">${d.pos || '-'}</span></td>
         <td class="sub-text">${d.class || '-'}</td>
         <td class="sub-text">${d.ht || '-'}</td>
         <td class="sub-text">${d.ppg != null ? d.ppg : '—'}</td>
         <td class="sub-text-sm">${d.boardRank ? '#' + d.boardRank : '—'}</td>
       </tr>
-      ${s.expanded === d.id ? `<tr class="detail-row"><td colspan="8">${this.renderProspectDetail(detail, { readOnly: !isCurrent })}</td></tr>` : ''}`;
+`;
     }).join('');
 
     return `
@@ -804,7 +819,7 @@ const DraftRP = {
       </div>
       ${this.lotteryStrip(lottery && lottery.winners)}
       <div class="table-wrapper">
-        <table class="draft-table data-table">
+        <table class="draft-table data-table pick-table">
           <thead><tr>
             <th style="width:60px;">Pick</th><th>Team</th><th>Player</th>
             <th>Pos</th><th>Class</th><th>HT</th><th>PPG</th><th>Board</th>
@@ -857,7 +872,7 @@ const DraftRP = {
     }
   },
 
-  // The line under "My Big Board" saying where it's kept.
+  // The line under "My Board" saying where it's kept.
   boardStatusText() {
     const signedIn = typeof Cloud !== 'undefined' && Cloud.enabled && Cloud.user;
     const st = this.state.boardStatus;
@@ -946,13 +961,16 @@ const DraftRP = {
 
   // ---------- View switching / filters ----------
 
-  setView(view) { this.state.view = view; this.state.expanded = null; this.renderChrome(); this.render(); },
+  setView(view) { this.state.view = view; this.state.expanded = null; if (typeof RPProfile !== 'undefined') RPProfile.reset(); this.renderChrome(); this.render(); },
   setStatMode(mode) { this.state.statMode = mode; this.render(); },
   setPoolPos(pos) { this.state.poolPos = pos; this.render(); },
   setBoardPos(pos) { this.state.boardPos = pos; this.render(); },
   // Click a column to sort by it (best first); again to flip it; the Rank
   // column goes back to the model's order.
+  setLayout(layout) { this.state.boardLayout = layout; this.render(); },
+  setBoardFilter(f) { this.state.boardFilter = f; this.render(); },
   sortBy(key) {
+    this.state.boardLayout = 'table';
     const s = this.state;
     if (!key || key === 'rank') { s.sortKey = null; s.sortDir = -1; }
     else if (s.sortKey === key) s.sortDir *= -1;
@@ -1035,9 +1053,29 @@ const DraftRP = {
   },
   setWorkoutTeam(t) { this.state.workoutTeam = t; this.render(); },
 
+  // A prospect's page takes the board's place; Back puts the board where it was.
   toggleDetail(id) {
-    this.state.expanded = this.state.expanded === id ? null : id;
+    const s = this.state;
+    const closing = s.expanded === id || id == null;
+    if (!closing && !s.expanded && typeof window !== 'undefined') s.listScroll = window.scrollY || 0;
+    s.expanded = closing ? null : id;
+    if (closing && typeof RPProfile !== 'undefined') RPProfile.reset();
     this.render();
+    if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+      try { window.scrollTo(0, closing ? s.listScroll || 0 : 0); } catch (e) { /* not in every host */ }
+    }
+  },
+  // Who a page is about: on this year's board, else from the draft it was kept with.
+  profileEntry(id) {
+    const s = this.state;
+    const live = this.findProspect(id);
+    if (live && (s.view !== 'mock' || s.historyYear === s.draftYear)) return live;
+    const h = s.history.find(x => x.year === s.historyYear) || {};
+    const rec = (s.view === 'mock' && s.historyYear === s.draftYear && s.stage === 'complete' ? s.results : [])
+      .concat(h.board || [], h.picks || []).find(x => (x.id || x.name) === id);
+    if (rec) return { ...this.detailFromRecord(rec), past: s.historyYear !== s.draftYear };
+    const mocked = ((s.mock && s.mock.picks) || []).find(x => x.player.id === id);
+    return live || (mocked ? { player: mocked.player, tags: [] } : null);
   },
 
   findProspect(id) {
@@ -1054,9 +1092,17 @@ const DraftRP = {
     const el = document.getElementById('draftBody');
     if (!el) return;
     const v = this.state.view;
+    const open = this.state.expanded ? this.profileEntry(this.state.expanded) : null;
+    if (document.body) document.body.classList.toggle('draft-profile-open', !!open);
+    if (open) {
+      this._lastViewKey = null;
+      el.classList.remove('rows-in');
+      el.innerHTML = this.renderProspectDetail(open, { readOnly: !!open.past });
+      return;
+    }
     // Rows ease in when the view itself changes, not when a prospect is
     // opened or closed within it.
-    const viewKey = [v, this.state.source, this.state.historyYear, this.state.mockTeamFilter, this.state.statMode].join('|');
+    const viewKey = [v, this.state.source, this.state.historyYear, this.state.mockTeamFilter, this.state.statMode, this.state.boardLayout, this.state.boardFilter].join('|');
     el.classList.toggle('rows-in', viewKey !== this._lastViewKey);
     this._lastViewKey = viewKey;
     el.innerHTML = v === 'custom' ? this.renderCustomView()
@@ -1101,24 +1147,9 @@ const DraftRP = {
       <span class="pct-track"><i style="width:${Math.max(3, pct)}%"></i></span><span class="pct-num">${pct}<small>th</small></span></div>`;
   },
 
-  // Games against ranked teams and in the postseason, and what they did to
-  // his stock.
-  renderBigGames(p) {
-    const list = (p && p.bigGames) || [];
-    if (!list.length) return '';
-    const total = Number(p.bigGameStock) || 0;
-    return `<div class="big-games">
-      <div class="predraft-head"><h5 class="detail-stat-title">Big-game résumé</h5>
-        <span class="big-games-net ${total >= 0 ? 'up' : 'down'}">${total >= 0 ? '▲' : '▼'} ${Math.abs(total).toFixed(1)} on the board</span></div>
-      <ul class="big-games-list">${list.slice().reverse().map(g => `<li class="${g.delta >= 0 ? 'up' : 'down'}">
-        <span class="bg-arrow">${g.delta >= 0 ? '▲' : '▼'}</span><b>${g.label}</b><span>${g.line}${g.won ? ' · W' : ' · L'}</span></li>`).join('')}</ul>
-    </div>`;
-  },
-
   renderPredraft(p) {
-    const big = this.renderBigGames(p);
     const pd = this.pd(p);
-    if (!pd) return big;
+    if (!pd) return '';
     const m = pd.meas, t = pd.tests, pc = pd.pct || {};
     const S = typeof DraftCycle !== 'undefined' ? DraftCycle.ORG_STYLES : {};
     let html = `<div class="predraft">`;
@@ -1152,7 +1183,7 @@ const DraftRP = {
       html += `<h5 class="detail-stat-title">Team workouts${pd.workoutGrade ? ` <span class="grade-badge ${this.gradeClass(pd.workoutGrade)}">${pd.workoutGrade} avg</span>` : ''}</h5>
         <div class="visit-list">${pd.workouts.map(v => this.visitRow(v, S)).join('')}</div>`;
     }
-    return big + html + `</div>`;
+    return html + `</div>`;
   },
 
   visitRow(v, S) {
@@ -1165,84 +1196,102 @@ const DraftRP = {
   },
 
   renderProspectDetail(entry, opts = {}) {
-    const p = entry.player;
-    const st = p.stats || {};
-    // A stat he leads his conference in is bold, the NCAA in bold italics.
-    const leads = p.leads || {};
-    const cell = key => {
-      const v = st[key] !== undefined ? st[key] : '—';
-      return leads[key] && v !== '—' && typeof LeadersCore !== 'undefined' ? LeadersCore.mark(v, leads[key]) : v;
-    };
-    const table = (cols) => `
-      <div class="table-scroll"><table class="data-table profile-stat-table">
-        <thead><tr>${cols.map(c => `<th>${c[1]}</th>`).join('')}</tr></thead>
-        <tbody><tr>${cols.map(c => `<td>${cell(c[0])}</td>`).join('')}</tr></tbody>
-      </table></div>`;
-
-    const box = [['gp','GP'],['gs','GS'],['mpg','MPG'],['ppg','PPG'],['oreb','OREB'],['dreb','DREB'],
-                 ['rpg','RPG'],['apg','APG'],['stl','SPG'],['blk','BPG'],['tov','TOV'],['pf','PF'],
-                 ['fgm','FGM'],['fga','FGA'],['fgPct','FG%'],['threePm','3PM'],['threePa','3PA'],
-                 ['threePPct','3P%'],['ftm','FTM'],['fta','FTA'],['ftPct','FT%']];
-    const adv = [['bpm','BPM'],['obpm','OBPM'],['dbpm','DBPM'],['tsPct','TS%'],['eFgPct','eFG%'],
-                 ['rTsPct','rTS%'],['orebPct','OREB%'],['drebPct','DREB%'],['trbPct','TRB%'],
-                 ['astPct','AST%'],['tovPct','TOV%'],['blkPct','BLK%'],['usg','USG%'],
-                 ['ftr','FTr'],['threePar','3PAr'],['ortg','ORtg'],['drtg','DRtg'],['netRtg','Net']];
-    const p40 = [['p40pts','PTS'],['p40oreb','OREB'],['p40dreb','DREB'],['p40reb','REB'],
-                 ['p40ast','AST'],['p40stl','STL'],['p40blk','BLK'],['p40tov','TOV'],
-                 ['p40pf','PF'],['p40fga','FGA'],['p40threePa','3PA'],['p40fta','FTA']];
-
-    const onBoard = this.state.customOrder.includes(p.id);
-    const size = this.sizeOf(p), bday = this.birthday(p), age = this.draftAge(p);
-
-    return `<div class="prospect-detail rp-rise">
-      <div class="prospect-detail-head">
-        <div>
-          <div class="prospect-detail-name">${p.jersey ? '#' + p.jersey + ' ' : ''}${p.name}</div>
-          <div class="prospect-detail-bio">${[p.pos, p.class, size.ht, size.wt ? size.wt + ' lbs' : '', p.school].filter(Boolean).join(' · ')}${size.measured ? ` <span class="sub-text-sm">(combine; listed ${[size.listedHt, size.listedWt ? size.listedWt + ' lbs' : ''].filter(Boolean).join(', ')})</span>` : ''}</div>
-          ${bday ? `<div class="prospect-detail-bio">Born ${PlayerCore.birthdayLabel(bday)}${age != null ? ` · ${age.toFixed(1)} on draft night` : ''}</div>` : ''}
-          ${p.hometown && p.hometown !== 'N/A' ? `<div class="prospect-detail-bio">Hometown: ${p.hometown}${p.hs ? ' · ' + p.hs : ''}</div>` : ''}
-          ${(() => {
-            const c = typeof DraftCore !== 'undefined' && DraftCore.consistencyOf ? DraftCore.consistencyOf(p) : null;
-            if (c == null || typeof PlayerCore === 'undefined') return '';
-            const role = p.shotRole === 'spot' ? ' · Three-point specialist' : p.shotRole === 'volume' && p.class === 'FR' ? ' · Volume three-point shooter' : '';
-            return `<div class="prospect-detail-bio">Consistency: ${PlayerCore.consistencyLabel(c)}${role}</div>`;
-          })()}
-        </div>
-        ${opts.readOnly ? '' : `<button class="sim-btn btn-sm ${onBoard ? 'sim-btn-secondary' : ''}"
-          onclick="DraftRP.${onBoard ? 'removeFromBoard' : 'addToBoard'}('${this.esc(p.id)}')">
-          ${onBoard ? 'Remove from My Board' : 'Add to My Board'}
-        </button>`}
-      </div>
-
-      ${entry.tags && entry.tags.length ? `<div class="prospect-tags">${entry.tags.map(t => `<span class="prospect-tag">${t}</span>`).join('')}</div>` : ''}
-      ${this.renderPredraft(p)}
-      <h5 class="detail-stat-title">Box Score</h5>${table(box)}
-      ${st.bpm !== undefined ? `<h5 class="detail-stat-title">Advanced</h5>${table(adv)}` : ''}
-      ${st.p40pts !== undefined ? `<h5 class="detail-stat-title">Per 40 Minutes</h5>${table(p40)}` : ''}
-      ${this.renderShotZones(st)}
-      ${typeof LeadersCore !== 'undefined' ? LeadersCore.legend() : ''}
-    </div>`;
+    return `<div class="prospect-detail rp-rise">${RPProfile.render(this.profileData(entry, opts))}</div>`;
   },
 
-  // Where his shots came from this season, tracked game by game: at the
-  // rim (dunks are part of those), other twos, and threes.
-  renderShotZones(st) {
-    if (!st || st.rimFg === undefined || !st.gp) return '';
-    const fga = parseFloat(st.fga) || 0;
-    const pct = v => (v && v !== '.000' ? v : '—');
-    const rate = v => (v != null && v !== '' ? `${Math.round(parseFloat(v) * 100)}%` : '—');
-    const threeRate = fga > 0 ? (parseFloat(st.threePa) || 0) / fga : null;
-    const row = (label, fg, perGame, p, r, cls = '') => `<tr${cls ? ` class="${cls}"` : ''}><td class="zone-label">${label}</td><td>${fg || '—'}</td><td>${perGame || '—'}</td><td>${pct(p)}</td><td>${r}</td></tr>`;
-    return `<h5 class="detail-stat-title">Shot Profile</h5>
-      <div class="table-scroll"><table class="data-table profile-stat-table shot-zone-table">
-        <thead><tr><th>Zone</th><th>FGM-FGA</th><th>FGA/G</th><th>FG%</th><th>% of FGA</th></tr></thead>
-        <tbody>
-          ${row('At the rim', st.rimFg, st.rimA, st.rimPct, rate(st.rimRate))}
-          ${row('&nbsp;&nbsp;Dunks', st.dunkFg, st.dunkA, st.dunkPct, rate(st.dunkRate), 'zone-sub')}
-          ${row('Non-rim twos', st.midFg, st.midA, st.midPct, rate(st.midRate))}
-          ${row('Threes', st.threeFg, st.threePa, st.threePPct, threeRate == null ? '—' : `${Math.round(threeRate * 100)}%`)}
-        </tbody>
-      </table></div>`;
+  // Everything the player page says about a prospect.
+  profileData(entry, opts = {}) {
+    const s = this.state;
+    const p = entry.player;
+    const st = p.stats || {};
+    const src = s.sources[s.source] || {};
+    const year = s.seasonYear != null ? s.seasonYear : (s.draftYear || 2029) - 1;
+    const onList = s.prospects.findIndex(e => e.player.id === p.id);
+    const rank = !opts.readOnly && onList >= 0 ? onList + 1 : null;
+
+    // Past seasons (the full player in a save, the published lines otherwise)
+    // and the one in progress.
+    const seasons = (p.seasonHistory || p.seasons || []).map(h => ({ ...h }));
+    if (parseFloat(st.gp) > 0 && !seasons.some(h => h.year === year)) seasons.push({ year, school: p.school, class: p.class, stats: st });
+    seasons.sort((a, b) => a.year - b.year);
+    const current = seasons.find(h => h.year === year);
+    if (current && p.leads) current.marks = p.leads;
+
+    const log = p.games || (p.gameLog || []).map(g => ({
+      matchup: g.opponent ? `${g.isHome ? 'vs' : '@'} ${g.opponent}` : (g.isConf ? 'Conf' : 'Non-Conf'),
+      result: g.teamScore !== undefined ? `${g.teamScore}-${g.oppScore}` : '', won: g.won,
+      min: g.min, pts: g.pts, oreb: g.oreb, reb: g.reb, ast: g.ast, stl: g.stl, blk: g.blk, tov: g.tov,
+      fg: `${g.fgm}-${g.fga}`, tp: `${g.threePm}-${g.threePa}`, ft: `${g.ftm}-${g.fta}`
+    }));
+
+    const size = this.sizeOf(p), bday = this.birthday(p), age = this.draftAge(p);
+    const cons = typeof DraftCore !== 'undefined' && DraftCore.consistencyOf ? DraftCore.consistencyOf(p) : null;
+    const facts = [
+      ['Born', bday ? `${PlayerCore.birthdayLabel(bday)}${age != null ? ` · ${age.toFixed(1)} on draft night` : ''}` : ''],
+      ['Hometown', p.hometown && p.hometown !== 'N/A' ? p.hometown : ''],
+      ['High school', p.hs],
+      ['Wingspan', p.wingspan && p.wingspan !== 'N/A' ? p.wingspan : ''],
+      ['Listed', size.measured ? [size.listedHt, size.listedWt ? size.listedWt + ' lbs' : ''].filter(Boolean).join(', ') : ''],
+      ['RSCI', p.rsci ? '#' + Math.round(p.rsci) : ''],
+      ['Consistency', cons != null && typeof PlayerCore !== 'undefined' ? PlayerCore.consistencyLabel(cons) : ''],
+      ['Role', p.shotRole === 'spot' ? 'Three-point specialist' : p.shotRole === 'volume' && p.class === 'FR' ? 'Volume three-point shooter' : '']
+    ];
+
+    const prevRank = p.prevRank || (src.saved && src.saved.boardTrail && src.saved.boardTrail.prev ? src.saved.boardTrail.prev[p.id] : null) || null;
+    const pick = (s.results || []).find(r => r.id === p.id) || (entry.record && entry.record.pick ? entry.record : null);
+    let pill = null;
+    if (pick && pick.pick) pill = { text: `${s.historyYear || s.draftYear} Pick ${pick.pick}${pick.team ? ' · ' + (pick.team.name || pick.team) : ''}` };
+    else if (rank && rank <= 60) pill = { text: `Big Board #${rank}`, move: s.stage === 'live' && prevRank ? prevRank - rank : 0 };
+
+    const projections = [];
+    if (pick && pick.pick) projections.push({ source: 'Drafted', pick: pick.pick, team: pick.team && (pick.team.name || pick.team) });
+    else if (!opts.readOnly) {
+      if (!s.mock && s.stage !== 'complete' && typeof NBACore !== 'undefined') this.buildMock();
+      const mocked = ((s.mock && s.mock.picks) || []).find(m => m.player.id === p.id);
+      if (mocked) projections.push({ source: 'Mock draft', pick: mocked.pick, team: mocked.team.name });
+      const mine = s.customOrder.indexOf(p.id);
+      if (mine >= 0) projections.push({ source: 'My Board', pick: mine + 1 });
+      if (s.stage === 'live' && prevRank) projections.push({ source: 'Big Board last week', pick: prevRank });
+    }
+
+    let scout = null;
+    if (typeof ScoutCore !== 'undefined' && !opts.readOnly) {
+      const prior = seasons.filter(h => h.year < year);
+      scout = ScoutCore.report({ ...p, cons }, {
+        peers: s.prospects.map(e => e.player), rank, age, htIn: size.htIn, wt: size.wtNum,
+        prev: prior.length ? prior[prior.length - 1].stats : null
+      });
+    }
+
+    const nba = typeof NBACore !== 'undefined' && !opts.readOnly;
+    const onBoard = s.customOrder.includes(p.id);
+    const seen = new Set();
+    const awards = (p.honors || []).concat((p.accolades || []).map(a => (typeof a === 'string' ? { year, text: a } : a)))
+      .filter(h => h && h.text && !seen.has(`${h.year}|${h.text}`) && seen.add(`${h.year}|${h.text}`))
+      .sort((a, b) => b.year - a.year);
+    const career = p.hsCareer || (src.saved && typeof RPProfile !== 'undefined'
+      ? RPProfile.hsRecord(p, { allRecruits: src.saved.allRecruits, prepPast: src.saved.prepPast, prepPrev: src.saved.prepPrev }) : null);
+    const avatar = String(p.avatar || '').trim();
+
+    return {
+      id: p.id || p.name, name: p.name, tab: 'draft',
+      top: `<img src="draftrplogo.png" class="pf-wordmark" alt="Draft RP"><button type="button" class="pf-back nav-back-btn" onclick="DraftRP.toggleDetail(null)">&larr; ${s.view === 'mock' ? 'Back' : 'Big Board'}</button>`,
+      photo: avatar ? (/^https?:/i.test(avatar) ? encodeURI(avatar) : '../' + encodeURI(avatar)) : null, placeholder: '../emptypfpicon.png',
+      school: p.school, schoolLogo: this.logoFor(p), conference: p.conference,
+      line: [p.pos, [size.ht, size.wt ? size.wt + ' lbs' : ''].filter(Boolean).join(', '), p.class].filter(Boolean).join(' · '),
+      subline: size.measured ? 'Combine measurements' : '',
+      pill,
+      actions: opts.readOnly || !nba ? '' : `<button type="button" class="sim-btn btn-sm ${onBoard ? 'sim-btn-secondary' : ''}"
+          onclick="DraftRP.${onBoard ? 'removeFromBoard' : 'addToBoard'}('${this.esc(p.id)}')">${onBoard ? 'Remove from My Board' : 'Add to My Board'}</button>`,
+      awards, facts,
+      seasons, games: log, gamesSeason: this.seasonLabelFor(year),
+      bigGames: p.bigGames, bigGameStock: p.bigGameStock,
+      scout, tags: entry.tags,
+      predraftHtml: opts.readOnly ? '' : this.renderPredraft(p),
+      projections,
+      mockLink: projections.length && !opts.readOnly ? '<button type="button" class="pf-link" onclick="DraftRP.setView(\'mock\')">Mock draft &rarr;</button>' : '',
+      hs: career
+    };
   },
 
   esc(v) { return String(v).replace(/'/g, "\\'"); },
@@ -1251,7 +1300,6 @@ const DraftRP = {
     const p = entry.player;
     const st = p.stats || {};
     const cols = this.statHeaders();
-    const isOpen = this.state.expanded === p.id;
     const onBoard = this.state.customOrder.includes(p.id);
     const pd = this.pd(p);
     const size = this.sizeOf(p), age = this.draftAge(p);
@@ -1278,7 +1326,7 @@ const DraftRP = {
       : `<td class="rank-cell">${rank}${moveTag}</td>`;
 
     return `
-      <tr class="prospect-row ${isOpen ? 'open' : ''}" onclick="DraftRP.toggleDetail('${this.esc(p.id)}')">
+      <tr class="prospect-row" onclick="DraftRP.toggleDetail('${this.esc(p.id)}')">
         ${rankCell}
         <td class="prospect-col">
           <div class="player-cell">
@@ -1295,7 +1343,7 @@ const DraftRP = {
         ${cols.map(c => `<td>${st[c[0]] !== undefined && (st.gp !== 0 || c[0] === 'gp') ? st[c[0]] : '—'}</td>`).join('')}
         ${controls}
       </tr>
-      ${isOpen ? `<tr class="detail-row"><td colspan="${this.FIXED_COLS + cols.length + (controls ? 1 : 0)}">${this.renderProspectDetail(entry)}</td></tr>` : ''}`;
+`;
   },
 
   // Column headers. Sortable ones (the board and the pool, not My Board,
@@ -1337,6 +1385,95 @@ const DraftRP = {
     </details>`;
   },
 
+  // ---------- the tiered board ----------
+
+  BOARD_FILTERS: [
+    ['ALL', 'All', () => true],
+    ['G', 'Guards', p => ScoutCore.groupOf(p.pos) === 'guards'],
+    ['W', 'Wings', p => ScoutCore.groupOf(p.pos) === 'wings'],
+    ['B', 'Bigs', p => ScoutCore.groupOf(p.pos) === 'bigs'],
+    ['FR', 'Freshmen', p => !p.isPro && (p.draftClass || p.class) === 'FR'],
+    ['INTL', 'International', p => !!p.isPro]
+  ],
+  TIERS: [
+    [3, 'Tier 1', 'Franchise talent'], [14, 'Tier 2', 'Lottery'], [30, 'Tier 3', 'First round'],
+    [60, 'Tier 4', 'Second round'], [Infinity, 'Watch list', 'Outside the top 60']
+  ],
+
+  // His school's logo, or his club's if he's a pro.
+  logoFor(p) {
+    if (p.isPro) return p.club && typeof ProLogos !== 'undefined' ? ProLogos.path(p.club, '../') : '';
+    return p.school_logo || p.logo || '';
+  },
+
+  // How far he has moved: since last week while the season's on, by the
+  // pre-draft process after it.
+  movement(p, rank) {
+    const s = this.state;
+    if (s.stage === 'live') {
+      const src = s.sources[s.source] || {};
+      const trail = src.saved && src.saved.boardTrail;
+      const prev = p.prevRank || (trail && trail.year === s.seasonYear && trail.prev ? trail.prev[p.id] : null);
+      return prev && rank ? prev - rank : 0;
+    }
+    const pd = this.pd(p);
+    return pd && pd.stock ? Math.round(pd.stock * 1.6) : 0;
+  },
+
+  boardTiles() {
+    const s = this.state;
+    const ranked = s.prospects.slice(0, 60);
+    const freshmen = ranked.slice(0, 14).filter(e => (e.player.draftClass || e.player.class) === 'FR').length;
+    const risers = ranked.slice(0, 30).map((e, i) => ({ e, m: this.movement(e.player, i + 1) })).filter(x => x.m > 0).sort((a, b) => b.m - a.m);
+    const pros = ranked.slice(0, 30).filter(e => e.player.isPro).length;
+    const tiles = [
+      [freshmen, 'freshmen in the lottery'],
+      risers.length ? [`▲${risers[0].m}`, `${risers[0].e.player.name}, biggest riser`]
+        : [ranked.length ? ranked[0].player.name.split(' ').slice(-1)[0] : '—', 'holds the No. 1 spot'],
+      [pros, 'international in the top 30']
+    ];
+    return `<div class="board-tiles">${tiles.map(t => `<div><b${String(t[0]).length > 6 ? ' class="long"' : ''}>${t[0]}</b><span>${t[1]}</span></div>`).join('')}</div>`;
+  },
+
+  boardRow(entry, rank) {
+    const p = entry.player, st = p.stats || {};
+    const move = this.movement(p, rank);
+    const size = this.sizeOf(p), age = this.draftAge(p);
+    const pd = this.pd(p);
+    const logo = this.logoFor(p);
+    const meta = [p.pos, size.ht, age != null ? `${age.toFixed(1)} yrs` : p.class].filter(Boolean).join(' · ');
+    const stat = (label, v) => `<span class="br-stat"><b>${parseFloat(st.gp) && v !== undefined && v !== null && v !== '' ? v : '—'}</b><small>${label}</small></span>`;
+    return `<button type="button" class="prospect-row board-row" onclick="DraftRP.toggleDetail('${this.esc(p.id)}')">
+      <span class="br-rank"><b>${rank}</b>${move ? `<small class="${move > 0 ? 'up' : 'down'}">${move > 0 ? '▲' : '▼'}${Math.abs(move)}</small>` : ''}</span>
+      <span class="br-logo">${logo ? `<img src="${logo}" alt="" ${p.isPro ? '' : 'onerror="this.remove()"'}>` : ''}</span>
+      <span class="br-who"><b>${p.name}${pd && pd.grade ? ` <span class="grade-badge sm ${this.gradeClass(pd.grade)}" title="Combine grade">${pd.grade}</span>` : ''}</b>
+        <small>${meta}</small><small>${p.isPro ? p.club || p.school || 'International' : p.school || ''}</small></span>
+      <span class="br-stats">${stat('PTS', st.ppg)}${stat('REB', st.rpg)}${stat('AST', st.apg)}${stat('3P%', st.threePPct)}</span>
+    </button>`;
+  },
+
+  renderTiers() {
+    const s = this.state;
+    const filter = this.BOARD_FILTERS.find(f => f[0] === s.boardFilter) || this.BOARD_FILTERS[0];
+    const list = s.prospects.map((e, i) => ({ e, rank: i + 1 })).filter(x => filter[2](x.e.player)).slice(0, this.BOARD_SIZE);
+    let from = 0;
+    const tiers = this.TIERS.map(([to, label, name]) => {
+      const inTier = list.filter(x => x.rank > from && x.rank <= to);
+      from = to;
+      return inTier.length ? `<section class="tier-card"><h3><span>${label} · ${name}</span></h3>${inTier.map(x => this.boardRow(x.e, x.rank)).join('')}</section>` : '';
+    }).join('');
+    return `${this.boardTiles()}
+      <div class="board-chips" role="group" aria-label="Show">${this.BOARD_FILTERS.map(([key, label]) => `<button type="button" class="${s.boardFilter === key ? 'active' : ''}" onclick="DraftRP.setBoardFilter('${key}')">${label}</button>`).join('')}</div>
+      ${tiers || '<p class="empty-table-msg">No prospects match.</p>'}`;
+  },
+
+  layoutToggle() {
+    return `<div class="stat-toggle" role="group" aria-label="Board layout">
+      <button type="button" class="theme-btn ${this.state.boardLayout === 'tiers' ? 'active' : ''}" onclick="DraftRP.setLayout('tiers')">Tiers</button>
+      <button type="button" class="theme-btn ${this.state.boardLayout === 'table' ? 'active' : ''}" onclick="DraftRP.setLayout('table')">All stats</button>
+    </div>`;
+  },
+
   renderMasterView() {
     const s = this.state;
     if (s.historyYear !== s.draftYear) return this.renderPastBoard();
@@ -1357,15 +1494,18 @@ const DraftRP = {
       ? `Top ${this.BOARD_SIZE} declared prospects. The combine${stageAtLeast(s.stage, 'workouts') ? ' and team workouts have' : ' has'} moved players — arrows show how far.`
       : `Top ${this.BOARD_SIZE} declared prospects, ranked by the scouting model.`;
 
-    return `
+    const tiers = s.boardLayout === 'tiers';
+    const head = `
       ${this.returningBlock()}
       <div class="draft-section-head">
         <div>
           <h2 class="draft-section-title">${s.draftYear} ${title}</h2>
-          <p class="sub-text">${blurb} Click any prospect for full stats${this.hasCombine() ? ' and pre-draft results' : ''}, or a column to sort by it.${this.hasCombine() ? ' <sup class="meas-mark">C</sup> height and weight are from the combine.' : ''}</p>
+          <p class="sub-text">${blurb}${tiers ? '' : ' Tap a column to sort by it.'}${this.hasCombine() && !tiers ? ' <sup class="meas-mark">C</sup> height and weight are from the combine.' : ''}</p>
         </div>
-        <div class="board-actions">${this.yearSelect('Board')}${this.posSelect(s.boardPos, 'setBoardPos')}${this.statToggle()}</div>
-      </div>
+        <div class="board-actions">${this.yearSelect('Board')}${tiers ? '' : this.posSelect(s.boardPos, 'setBoardPos') + this.statToggle()}${this.layoutToggle()}</div>
+      </div>`;
+    if (tiers) return `<div class="tier-view">${head}${this.renderTiers()}</div>`;
+    return `${head}
       <div class="table-wrapper">
         <table class="draft-table data-table">
           <thead>${this.tableHead(true)}</thead>
@@ -1402,8 +1542,7 @@ const DraftRP = {
         <td class="school-col">${b.school || '-'}</td>
         <td>${b.ppg != null ? b.ppg : '—'}</td><td>${b.rpg != null ? b.rpg : '—'}</td><td>${b.apg != null ? b.apg : '—'}</td>
         <td>${b.pick ? `<div class="player-cell nba-team-cell">${b.team ? `<img src="${this.nbaLogo(b.team)}" class="nba-logo-sm" alt="" onerror="this.remove()">` : ''}<span class="player-name">#${b.pick}</span></div>` : '<span class="sub-text">Undrafted</span>'}</td>
-      </tr>
-      ${s.expanded === (b.id || b.name) ? `<tr class="detail-row"><td colspan="10">${this.renderProspectDetail(this.detailFromRecord(b), { readOnly: true })}</td></tr>` : ''}`).join('');
+      </tr>`).join('');
     return `
       <div class="draft-section-head">
         <div>
@@ -1441,7 +1580,7 @@ const DraftRP = {
     return `
       <div class="draft-section-head">
         <div>
-          <h2 class="draft-section-title">My Big Board</h2>
+          <h2 class="draft-section-title">My Board</h2>
           <p class="sub-text">${this.state.customOrder.length} ranked · <span id="boardStatus">${this.esc(this.boardStatusText())}</span></p>
         </div>
         <div class="board-actions">
@@ -1473,7 +1612,7 @@ const DraftRP = {
   },
 
   renderPoolRows() {
-    // Players already on My Big Board leave the pool so it stays short.
+    // Players already on My Board leave the pool so it stays short.
     const onBoard = new Set(this.state.customOrder);
     let pool = this.state.prospects.filter(e => !onBoard.has(e.player.id));
 
@@ -1554,8 +1693,7 @@ const DraftRP = {
     };
     const body = rows.map(r => {
       const m = r.pd.meas, t = r.pd.tests || {};
-      const open = s.expanded === r.p.id;
-      return `<tr class="prospect-row ${open ? 'open' : ''}" onclick="DraftRP.toggleDetail('${this.esc(r.p.id)}')">
+      return `<tr class="prospect-row" onclick="DraftRP.toggleDetail('${this.esc(r.p.id)}')">
         <td class="rank-cell">${r.pd.combineRank || '—'}</td>
         <td><div class="player-cell"><span class="player-name">${r.p.name}</span><span class="player-archetype">${r.p.school || ''}</span></div></td>
         <td><span class="pos-badge">${r.p.pos}</span></td>
@@ -1573,7 +1711,7 @@ const DraftRP = {
         ${cell(r, 'bench', t.bench != null ? t.bench : '—')}
         ${cell(r, 'spotUp', r.pd.shooting ? r.pd.shooting.spotUp + '/25' : '—')}
       </tr>
-      ${open ? `<tr class="detail-row"><td colspan="18">${this.renderProspectDetail(r.e)}</td></tr>` : ''}`;
+`;
     }).join('');
 
     return `

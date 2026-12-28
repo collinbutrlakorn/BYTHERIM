@@ -72,3 +72,34 @@
   .rp-band .rp-bar { flex-wrap: nowrap; margin-left: auto; }
   .rp-band .rp-when { flex: 0 1 auto; white-space: nowrap; }
 }
+
+/* The "…" menu */
+.app-menu-wrap { position: relative; }
+
+.app-menu {
+  position: absolute; right: 0; top: calc(100% + 8px); z-index: 60; width: 290px;
+  background: var(--card-bg); border: 1px solid var(--border); border-radius: var(--r-md); box-shadow: var(--shadow-lift);
+  padding: 0.5rem; display: none; transform-origin: top right;
+}
+.app-menu.open { display: block; animation: menuIn 0.18s ease both; }
+@keyframes menuIn { from { opacity: 0; transform: scale(0.96) translateY(-4px); } to { opacity: 1; transform: none; } }
+.app-menu-group { padding: 0.35rem 0.25rem; }
+.app-menu-group + .app-menu-group { border-top: 1px solid var(--border); }
+.app-menu-label { display: block; font-size: 0.68rem; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--text-muted); padding: 0.2rem 0.5rem; }
+.app-menu button, .app-menu a {
+  display: block; width: 100%; text-align: left; background: none; border: 0; color: var(--text-main); font: inherit;
+  padding: 0.45rem 0.5rem; border-radius: var(--r-sm); cursor: pointer; text-decoration: none;
+}
+.app-menu button:hover, .app-menu a:hover { background: var(--accent-soft); color: var(--accent); }
+.app-menu-note { font-size: 0.78rem; color: var(--text-muted); padding: 0.2rem 0.5rem; line-height: 1.35; }
+.app-menu-note code { font-size: 0.74rem; }
+
+.app-menu button:disabled { opacity: 0.4; cursor: default; background: none; color: inherit; }
+@media (max-width: 640px) {
+  .app-menu { max-height: min(70vh, calc(100dvh - 12rem)); overflow-y: auto; overscroll-behavior: contain; }
+}
+
+/* Five links on one line on a phone. */
+@media (max-width: 420px) {
+  .rp-band.is-draft .rp-nav > button, .rp-band.is-draft .rp-nav > a { padding-left: 5px; padding-right: 5px; letter-spacing: 0; font-size: 12.5px; }
+}

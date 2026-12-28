@@ -112,8 +112,11 @@
 <link rel="stylesheet" href="../assets/chrome.css">
 <link rel="stylesheet" href="css/ncaa-styles.css">
 <link rel="stylesheet" href="css/cutscene.css">
+<link rel="stylesheet" href="css/band.css">
+<link rel="stylesheet" href="css/profile.css">
 <script src="../assets/site.js"></script>
 <script src="../assets/flags.js"></script>
+<script src="../assets/pro-logos.js"></script>
 <script src="../assets/tour.js"></script>
 <script src="../assets/rp-tours.js"></script>
 
@@ -148,86 +151,25 @@
     padding: 0 1.25rem;
   }
 
-  .draft-header-card {
-    background: var(--card-bg);
-    border: 1px solid var(--border);
-    border-radius: var(--r-lg);
-    padding: 1.5rem 1.75rem;
-    margin-bottom: 1.25rem;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 1.25rem;
-    box-shadow: var(--shadow-soft);
-  }
+  
 
-  .draft-brand {
-    display: flex;
-    align-items: center;
-    gap: 1rem;
-  }
+  
 
-  .draft-brand-logo {
-    width: 78px;
-    height: 78px;
-    object-fit: contain;
-  }
+  
 
-  .draft-title h1 {
-    font-family: 'Barlow Semi Condensed', sans-serif;
-    font-size: 2.1rem;
-    font-weight: 700;
-    letter-spacing: 0.03em;
-    text-transform: uppercase;
-    color: var(--accent);
-    margin: 0;
-    line-height: 1.05;
-  }
+  
 
-  .draft-title p {
-    color: var(--text-muted);
-    font-size: 0.95rem;
-    margin-top: 2px;
-  }
+  
 
-  .draft-header-actions {
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
-    flex-wrap: wrap;
-    margin-left: auto;
-  }
+  
 
-  .draft-view-nav {
-    display: flex;
-    gap: 0.4rem;
-    margin-bottom: 1.25rem;
-    flex-wrap: wrap;
-  }
+  
 
-  .draft-view-btn {
-    background: transparent;
-    border: 1px solid var(--border);
-    border-radius: var(--r-pill);
-    color: var(--text-muted);
-    font-family: 'Barlow Semi Condensed', sans-serif;
-    font-size: 0.9rem;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
-    padding: 0.5rem 1.15rem;
-    cursor: pointer;
-    transition: all 0.15s ease;
-  }
+  
 
-  .draft-view-btn:hover { color: var(--text-main); border-color: var(--accent); }
+  
 
-  .draft-view-btn.active {
-    background: var(--accent);
-    border-color: var(--accent);
-    color: var(--accent-contrast);
-    font-weight: 700;
-  }
+  
 
   .draft-section-head {
     display: flex;
@@ -338,39 +280,19 @@
   .mini-btn.on-board { color: var(--win); border-color: var(--win); cursor: default; }
   .mini-btn.danger:hover { border-color: var(--loss); color: var(--loss); }
 
-  .detail-row td { background: var(--bg-color); padding: 0; white-space: normal; }
+  
 
-  .prospect-detail { padding: 1.25rem 1.5rem 1.5rem; }
+  .prospect-detail { padding: 0; }
 
-  .prospect-detail-head {
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-start;
-    gap: 1rem;
-    flex-wrap: wrap;
-    margin-bottom: 0.75rem;
-  }
+  
 
-  .prospect-detail-name {
-    font-family: 'Barlow Semi Condensed', sans-serif;
-    font-size: 1.35rem;
-    font-weight: 700;
-    color: var(--accent);
-  }
+  
 
-  .prospect-detail-bio { color: var(--text-muted); font-size: 0.88rem; }
+  
 
-  .prospect-tags { display: flex; gap: 0.4rem; flex-wrap: wrap; margin-bottom: 1rem; }
+  
 
-  .prospect-tag {
-    background: var(--accent-soft);
-    color: var(--accent);
-    border: 1px solid var(--accent);
-    border-radius: var(--r-pill);
-    padding: 0.15rem 0.6rem;
-    font-size: 0.74rem;
-    font-weight: 600;
-  }
+  
 
   .detail-stat-title {
     font-family: 'Barlow Semi Condensed', sans-serif;
@@ -488,7 +410,7 @@
   .cycle-go:not(:disabled) { animation: cyclePulse 2.4s ease-in-out infinite; }
   @keyframes cyclePulse { 0%, 100% { box-shadow: 0 0 0 0 var(--accent-soft-strong); } 50% { box-shadow: 0 0 0 10px transparent; } }
 
-  .draft-header-actions .cutscene-toggle { font-size: 0.78rem; }
+  
   .text-btn { background: none; border: none; color: var(--accent); font: inherit; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; padding: 0; }
 
   /* Grades, personalities, stock */
@@ -573,8 +495,8 @@
   .returning-item { background: var(--bg-color); border: 1px solid var(--border); border-radius: var(--r-pill); padding: 0.2rem 0.7rem; font-size: 0.82rem; color: var(--text-muted); }
   .returning-item b { color: var(--text-main); }
 
-  .draft-view-btn { transition: all 0.2s ease; }
-  .draft-view-btn:active { transform: scale(0.97); }
+  
+  
 
   @media (max-width: 1100px) {
     .draft-stages { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(150px, 1fr); overflow-x: auto; padding-bottom: 4px; }
@@ -584,19 +506,19 @@
     .pct-row { grid-template-columns: 96px 56px 1fr 36px; }
     .workout-grid { grid-template-columns: 1fr; }
     .cycle-go { width: 100%; }
-    .draft-title h1 { font-size: 1.55rem; }
-    .draft-brand-logo { width: 56px; height: 56px; }
+    
+    
   }
   /* Motion: rows ease in, the detail panel opens, cards lift. */
   #draftBody.rows-in tbody tr:nth-child(-n+40) { animation: rpRow 0.35s ease both; }
   #draftBody.rows-in tbody tr:nth-child(2n) { animation-delay: 20ms; } #draftBody.rows-in tbody tr:nth-child(3n) { animation-delay: 45ms; }
   #draftBody.rows-in tbody tr:nth-child(n+12) { animation-delay: 70ms; }
   @keyframes rpRow { from { opacity: 0; transform: translateX(-6px); } to { opacity: 1; transform: none; } }
-  .detail-row > td > * { animation: rpRise 0.4s cubic-bezier(.2,.8,.2,1) both; }
+  
   .draft-stages li { transition: transform 0.15s ease, border-color 0.2s ease; }
   .draft-stages li.done:hover { transform: translateY(-1px); }
   @media (prefers-reduced-motion: reduce) {
-    #draftBody tbody tr, .detail-row > td > * { animation: none !important; }
+    #draftBody tbody tr { animation: none !important; }
   }
   /* Big-game résumé in a prospect's detail */
   .big-games { border-top: 1px solid var(--border); margin-top: 0.6rem; padding-top: 0.2rem; }
@@ -609,6 +531,65 @@
   .big-games-list .bg-arrow { font-size: 0.72rem; }
   .big-games-list li.up .bg-arrow { color: #3ddc84; }
   .big-games-list li.down .bg-arrow { color: #e5484d; }
+  /* ---------- the tiered board ---------- */
+  .draft-container { margin-top: 1rem; }
+  .draft-stages[hidden] { display: none; }
+  .board-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.45rem; margin-bottom: 0.7rem; }
+  .board-tiles div { background: var(--card-bg); border: 1px solid var(--border); border-radius: 12px; padding: 0.55rem 0.65rem; min-width: 0; }
+  .board-tiles b { display: block; font-size: 1.35rem; line-height: 1.15; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .board-tiles b.long { font-size: 1.05rem; line-height: 1.48; }
+  .tier-view { max-width: 920px; margin: 0 auto; }
+  .board-tiles span { display: block; font-size: 0.75rem; line-height: 1.25; color: var(--text-muted); }
+  .board-chips { display: flex; gap: 0.3rem; overflow-x: auto; scrollbar-width: none; margin-bottom: 0.7rem; }
+  .board-chips button { flex: none; background: none; border: 1px solid var(--border); border-radius: 999px; color: var(--text-muted); font: 700 0.82rem/1 'Barlow Semi Condensed', sans-serif; padding: 0.45rem 0.75rem; cursor: pointer; }
+  .board-chips button.active { color: var(--text-main); border-color: var(--accent); background: var(--accent-soft); }
+  .tier-card { background: var(--card-bg); border: 1px solid var(--border); border-radius: 12px; margin-bottom: 0.7rem; overflow: hidden; }
+  .tier-card h3 { margin: 0; padding: 0.55rem 0.75rem; font-size: 0.8rem; letter-spacing: 0.6px; color: var(--accent); border-bottom: 1px solid var(--border); }
+  .board-row { display: grid; grid-template-columns: 2rem 30px minmax(0, 1fr) auto; align-items: center; gap: 0.55rem; width: 100%; margin: 0; padding: 0.55rem 0.7rem; background: none; border: 0; border-bottom: 1px solid var(--border); color: var(--text-main); font: inherit; text-align: left; cursor: pointer; }
+  .board-row:last-child { border-bottom: 0; }
+  .board-row:hover { background: var(--card-hover); }
+  .br-rank { text-align: center; line-height: 1.1; }
+  .br-rank b { display: block; font-size: 1.15rem; }
+  .br-rank small { font-size: 0.68rem; font-weight: 700; }
+  .br-rank small.up { color: #3ddc84; }
+  .br-rank small.down { color: #ff6b6b; }
+  .br-logo img { display: block; width: 30px; height: 30px; object-fit: contain; }
+  .br-who { min-width: 0; line-height: 1.2; }
+  .br-who b { display: block; font-size: 1rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .br-who small { display: block; font-size: 0.76rem; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .br-stats { display: flex; gap: 0.55rem; text-align: center; }
+  .br-stat b { display: block; font-size: 0.92rem; font-variant-numeric: tabular-nums; }
+  .br-stat small { display: block; font-size: 0.62rem; color: var(--text-muted); }
+  @media (max-width: 520px) {
+    .board-row { grid-template-columns: 1.7rem 26px minmax(0, 1fr) auto; gap: 0.4rem; padding: 0.5rem 0.5rem; }
+    .br-logo img { width: 26px; height: 26px; }
+    .br-stats { gap: 0.4rem; }
+    .br-stat b { font-size: 0.84rem; }
+  }
+  /* ---------- picks on a phone: one card row each, no sideways scroll ---------- */
+  .pick-meta, .lt-short { display: none; }
+  @media (max-width: 700px) {
+    .pick-table, .pick-table tbody { display: block; width: 100%; }
+    .pick-table thead { display: none; }
+    .pick-table tbody tr.prospect-row { display: grid; grid-template-columns: 2.4rem minmax(0, 1fr) auto; grid-template-areas: "pick who add" "pick team add"; align-items: center; column-gap: 0.55rem; padding: 0.55rem 0.7rem; border-bottom: 1px solid var(--border); }
+    .pick-table tbody tr td { display: block; border: 0; padding: 0; min-width: 0; white-space: normal; text-align: left; }
+    .pick-table tbody tr td:nth-child(n+4) { display: none; }
+    .pick-table tbody tr td:nth-child(1) { grid-area: pick; text-align: center; }
+    .pick-table tbody tr td:nth-child(2) { grid-area: team; margin-top: 0.3rem; }
+    .pick-table tbody tr td:nth-child(3) { grid-area: who; }
+    .pick-table tbody tr td.board-controls { display: block; grid-area: add; }
+    .pick-table .pick-meta { display: block; }
+    .pick-table .nba-team-cell .nba-logo-sm { width: 18px; height: 18px; }
+    .pick-table .nba-team-cell .player-name { font-size: 0.82rem; font-weight: 600; }
+    .pick-table .nba-team-cell .player-archetype { display: inline; margin-left: 0.3rem; }
+    .lottery-strip { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .lottery-strip .lottery-label { grid-column: 1 / -1; }
+    .lottery-strip .lt-full { display: none; }
+    .lottery-strip .lt-short { display: inline; }
+    .lottery-record { white-space: nowrap; margin-left: auto; }
+    .lottery-winner { min-width: 0; }
+    .lottery-team { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  }
 </style>
 </head>
 <body>
@@ -617,33 +598,43 @@
 <script src="js/cloud-config.js"></script>
 <script src="js/cloud.js"></script>
 
-<main id="main" class="draft-container">
-
-  <div class="draft-header-card">
-    <div class="draft-brand">
-      <img src="icons/draft-badge.png" alt="NBA Draft RP" class="draft-brand-logo">
-      <div class="draft-title">
-        <h1>NBA Draft RP</h1>
-        <p id="draftStatus">Loading draft class…</p>
+<header class="rp-band is-draft">
+  <div class="rp-band-inner">
+    <button type="button" class="rp-wordmark" onclick="DraftRP.setView('master')" aria-label="Draft RP big board">
+      <img src="draftrplogo.png" alt="BYTHERIM Draft RP" width="1200" height="285">
+    </button>
+    <nav class="draft-view-nav rp-nav" aria-label="Draft RP sections">
+      <button class="draft-view-btn active" data-view="master" onclick="DraftRP.setView('master')">Big Board</button>
+      <button class="draft-view-btn" data-view="custom" onclick="DraftRP.setView('custom')">My Board</button>
+      <button class="draft-view-btn" data-view="mock" onclick="DraftRP.setView('mock')">Mock Draft</button>
+      <a class="tab-link" href="./ncaa.html">NCAA <span aria-hidden="true">&nearr;</span></a>
+        <a class="tab-link" href="../recruiting/">Recruiting <span aria-hidden="true">&nearr;</span></a>
+    </nav>
+    <div class="rp-bar">
+      <p class="rp-when" id="draftStatus">Loading draft class…</p>
+      <div id="draftSource"></div>
+      <div class="app-menu-wrap">
+        <button type="button" class="rp-more" id="draftMenuBtn" aria-haspopup="true" aria-expanded="false" aria-label="Settings" onclick="DraftRP.toggleMenu()">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>
+        </button>
+        <div class="app-menu" id="draftMenu" role="menu">
+          <div class="app-menu-group">
+            <span class="app-menu-label">Settings</span>
+            <button type="button" role="menuitem" data-cutscene-toggle onclick="Cutscene.setEnabled(!Cutscene.enabled())">Cutscenes: On</button>
+            <button type="button" role="menuitem" onclick="DraftRP.toggleMenu(false); window.Tour && Tour.start('draft-rp')">Take the tour</button>
+            <a role="menuitem" href="./guide.html">How the RP works</a>
+          </div>
+        </div>
       </div>
     </div>
-    <div class="draft-header-actions">
-      <div id="draftSource"></div>
-      <button class="sim-btn sim-btn-secondary btn-sm cutscene-toggle" type="button" data-cutscene-toggle onclick="Cutscene.setEnabled(!Cutscene.enabled())">Cutscenes: On</button>
-      <button type="button" class="sim-btn sim-btn-secondary btn-sm" onclick="window.Tour && Tour.start('draft-rp')">Tour</button>
-      <a href="./ncaa.html" class="sim-btn sim-btn-secondary btn-sm">NCAA RP</a>
-    </div>
   </div>
+</header>
+
+<main id="main" class="draft-container">
 
   <ol class="draft-stages" id="draftStages" aria-label="Where the draft stands"></ol>
 
   <div id="draftCycleBar"></div>
-
-  <div class="draft-view-nav">
-    <button class="draft-view-btn active" data-view="master" onclick="DraftRP.setView('master')">Big Board</button>
-    <button class="draft-view-btn" data-view="custom" onclick="DraftRP.setView('custom')">My Big Board</button>
-    <button class="draft-view-btn" data-view="mock" onclick="DraftRP.setView('mock')">Mock Draft</button>
-  </div>
 
   <div id="draftBody">
     <div class="draft-empty"><p>Loading draft class…</p></div>
@@ -661,6 +652,8 @@
 <script src="js/nba-core.js"></script>
 <script src="js/draft-cycle.js"></script>
 <script src="js/cutscene.js"></script>
+<script src="js/scout-core.js"></script>
+<script src="js/profile.js"></script>
 <script src="js/draft-rp.js"></script>
 <script>
   document.addEventListener('DOMContentLoaded', () => {
