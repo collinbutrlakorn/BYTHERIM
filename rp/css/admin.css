@@ -12,7 +12,7 @@ body { background: var(--bg-color); color: var(--text-main); }
 .adm-empty { color: var(--text-muted); padding: 2rem 0; text-align: center; }
 .adm .card { margin-bottom: 1rem; }
 .adm-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 0.75rem; margin-bottom: 1rem; }
-.adm-card { background: var(--card-bg); border: 1px solid var(--border); border-radius: var(--r-md); padding: 0.9rem 1rem; display: flex; flex-direction: column; gap: 0.1rem; }
+.adm-card { background: none; border: 0; padding: 0.9rem 0; display: flex; flex-direction: column; gap: 0.1rem; border-top: 1px solid var(--border); padding-left: 0; padding-right: 0; }
 .adm-card-label { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); font-weight: 700; }
 .adm-card b { font-family: 'Barlow Semi Condensed', sans-serif; font-size: 1.6rem; }
 .adm-card small { color: var(--text-muted); }
@@ -22,7 +22,7 @@ body { background: var(--bg-color); color: var(--text-main); }
 .adm-hist-lbl, .adm-hist-n { color: var(--text-muted); font-variant-numeric: tabular-nums; }
 .adm-hist-n { text-align: right; }
 .adm-hist-bars { display: flex; flex-direction: column; gap: 2px; }
-.adm-hist-bars i, .adm-legend i { display: block; height: 7px; border-radius: 4px; min-width: 1px; }
+.adm-hist-bars i, .adm-legend i { display: block; height: 7px; border-radius: 3px; min-width: 1px; }
 .adm-legend { display: flex; align-items: center; gap: 0.4rem; font-size: 0.82rem; color: var(--text-muted); margin-top: 0.6rem; }
 .adm-legend i { width: 14px; display: inline-block; margin-left: 0.6rem; }
 .adm .real { background: var(--accent); }
@@ -58,15 +58,15 @@ body { background: var(--bg-color); color: var(--text-main); }
 
 /* 2K draft class */
 .tk-controls { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; }
-.tk-controls select { font: inherit; padding: 0.35rem 0.5rem; border-radius: 8px; border: 1px solid var(--border); background: var(--card-bg); color: var(--text-main); margin-left: 0.35rem; }
+.tk-controls select { font: inherit; padding: 0.35rem 0.5rem; border-radius: 3px; border: 1px solid var(--border); background: var(--card-bg); color: var(--text-main); margin-left: 0.35rem; }
 .tk-num { font-variant-numeric: tabular-nums; text-align: center; }
 .tk-ovr { font-weight: 700; color: var(--accent); }
-.tk-flag { font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.05em; border: 1px dashed var(--border); border-radius: 6px; padding: 0 0.3rem; color: var(--text-muted); }
+.tk-flag { font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.05em; border: 1px dashed var(--border); border-radius: 3px; padding: 0 0.3rem; color: var(--text-muted); }
 .tk-est { color: var(--text-muted); }
 .tk-detail > td { white-space: normal !important; background: var(--card-bg); padding: 0 !important; }
 .tk-card { padding: 1rem 1.1rem 0.6rem; box-sizing: border-box; position: sticky; left: 0; width: min(100%, calc(100vw - 34px)); }
 .tk-top { display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; }
-.tk-id { display: flex; flex-direction: column; align-items: center; min-width: 3.4rem; border: 1px solid var(--border); border-radius: 10px; padding: 0.35rem 0.5rem; }
+.tk-id { display: flex; flex-direction: column; align-items: center; min-width: 3.4rem; border: 1px solid var(--border); border-radius: 3px; padding: 0.35rem 0.5rem; }
 .tk-big { font-family: 'Barlow Semi Condensed', sans-serif; font-size: 1.7rem; line-height: 1.1; }
 .tk-bio { flex: 1 1 260px; line-height: 1.45; }
 .tk-lore { margin: 0.8rem 0 0.2rem; line-height: 1.5; max-width: 80ch; }

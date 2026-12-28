@@ -6,14 +6,10 @@
    ============================================================ */
 .rp-band {
   --accent: #4FAEF5; --accent-dark: #1E7FC4; --accent-contrast: #06131f;
-  --accent-soft: rgba(79, 174, 245, 0.14); --accent-soft-strong: rgba(79, 174, 245, 0.30);
-  --bg-color: #06070a; --card-bg: #101319; --card-hover: #191d26;
-  --text-main: #ffffff; --text-muted: #98a2b3; --border: #222833;
-  position: relative;
-  color: var(--text-main);
-  background: #0c0e13;
-  border-bottom: 2px solid var(--accent);
-  font-family: 'Barlow Semi Condensed', system-ui, sans-serif;
+  --accent-soft: rgba(79, 174, 245, 0.14); --accent-soft-strong: rgba(79, 174, 245, 0.30); --bg-color: #06070a;
+  --card-bg: #101319; --card-hover: #191d26; --text-main: #ffffff; --text-muted: #98a2b3; --border: #222833;
+  position: relative; color: var(--text-main); font-family: 'Barlow Semi Condensed', system-ui, sans-serif;
+  background: #0c0e13; border-bottom: 2px solid var(--accent);
 }
 .rp-band.is-draft {
   --accent: #F25569; --accent-dark: #C0283F; --accent-contrast: #1a0509;
@@ -33,20 +29,20 @@
 
 .rp-band .rp-nav { display: flex; flex-wrap: wrap; gap: 2px; margin: 0; padding: 0; min-width: 0; }
 .rp-band .rp-nav > button, .rp-band .rp-nav > a {
-  display: inline-flex; align-items: center; gap: 3px; margin: 0;
-  background: none; border: 1px solid transparent; border-radius: 999px; padding: 6px 8px; min-height: 32px;
-  font: 700 13px/1.2 'Barlow Semi Condensed', system-ui, sans-serif; letter-spacing: 0.4px; text-transform: uppercase;
-  color: var(--text-muted); cursor: pointer; text-decoration: none; white-space: nowrap;
-  transition: color 0.15s ease, border-color 0.15s ease;
+  display: inline-flex; align-items: center; gap: 3px; margin: 0; background: none;
+  border: 0; border-bottom: 2px solid transparent; border-radius: 0; padding: 6px 8px; min-height: 32px;
+  font: 700 13px/1.2 'Barlow Semi Condensed', system-ui, sans-serif; letter-spacing: 0.4px;
+  text-transform: uppercase; color: var(--text-muted); cursor: pointer; text-decoration: none;
+  white-space: nowrap; transition: color 0.15s ease, border-color 0.15s ease;
 }
 .rp-band .rp-nav > button:hover, .rp-band .rp-nav > a:hover { color: var(--text-main); background: none; }
-.rp-band .rp-nav > .active, .rp-band .rp-nav > .active:hover { color: var(--accent); border-color: var(--accent); background: none; }
+.rp-band .rp-nav > .active, .rp-band .rp-nav > .active:hover { color: var(--accent); border-bottom-color: var(--accent); background: none; }
 
 .rp-band .rp-bar { position: relative; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-height: 36px; }
 .rp-band .rp-when { flex: 1 1 140px; min-width: 0; margin: 0; font-size: 14px; font-weight: 600; line-height: 1.3; color: var(--text-muted); }
 .rp-band .rp-when b { color: var(--text-main); }
 .rp-band .rp-bar .sim-btn, .rp-band .rp-bar .rp-action {
-  height: 36px; min-height: 0; margin: 0; padding: 0 16px; border-radius: 8px;
+  height: 36px; min-height: 0; margin: 0; padding: 0 16px; border-radius: 3px;
   font: 700 14px/1 'Barlow Semi Condensed', system-ui, sans-serif; letter-spacing: 0.3px; white-space: nowrap;
   box-shadow: none;
 }
@@ -56,7 +52,7 @@
 .rp-band .rp-bar .rp-action:disabled { opacity: 0.55; cursor: default; }
 .rp-band .rp-more {
   width: 40px; height: 36px; flex-shrink: 0; display: grid; place-items: center; cursor: pointer; padding: 0;
-  background: none; border: 1px solid var(--border); border-radius: 8px; color: var(--text-main);
+  background: none; border: 1px solid var(--border); border-radius: 3px; color: var(--text-main);
 }
 .rp-band .rp-more svg { fill: currentColor; }
 .rp-band .rp-more:hover, .rp-band .rp-more[aria-expanded="true"] { border-color: var(--accent); background: var(--accent-soft); }
@@ -103,3 +99,4 @@
 @media (max-width: 420px) {
   .rp-band.is-draft .rp-nav > button, .rp-band.is-draft .rp-nav > a { padding-left: 5px; padding-right: 5px; letter-spacing: 0; font-size: 12.5px; }
 }
+.rp-band .rp-more, .rp-band .rp-bar .rp-action.quiet { border-color: transparent; }

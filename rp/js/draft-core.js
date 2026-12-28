@@ -83,7 +83,7 @@ function scoutHash(str) {
   for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
   return (h >>> 0) / 4294967296;
 }
-function internationalUpside(player, pedigree, opts) {
+function internationalUpside(player, pedigree, opts, evidence = 0, dominance = 0) {
   if (!player.isPro) return 0;
   const yrs = num(player.proYears, 1);
   const young = yrs <= 0 ? 4 : yrs === 1 ? 2 : 0;
@@ -91,7 +91,24 @@ function internationalUpside(player, pedigree, opts) {
   // His recruiting rating is what scouts project (an 85 is a first-round
   // flier, a 93 a top-five talent); a breakout season adds to it.
   const rec = num(player.recRating, 0) || (70 + (num(player.rating, 70) - 70) / 1.15);
-  return 2 + Math.max(0, rec - 80) * 1.4 + num(player.breakout) * 0.5 + young + swing;
+  const promise = 2 + Math.min(18, Math.max(0, rec - 80) * 1.1) + young;
+  // Projection only carries so far: the longer he's played without
+  // producing, the less of it scouts keep believing.
+  const quiet = 1 - Math.max(0, Math.min(1, (dominance - 4) / 18));
+  return promise * (1 - 0.65 * evidence * quiet) + num(player.breakout) * 0.5 + swing;
+}
+
+// Small guards who stayed in school: the league rarely spends a lottery
+// pick on a junior or senior under 6'2". Only a truly elite season buys
+// some of it back.
+const SMALL_GUARD = { JR: 10, SR: 15, GR: 17 };
+function smallGuardPenalty(player, cls, dominance) {
+  if (player.isPro || !/^(PG|SG|CG|G)$/i.test(String(player.pos || ''))) return 0;
+  const h = parseHeightInches(player.ht);
+  if (!h || h >= 74) return 0;
+  const base = SMALL_GUARD[cls] || 0;
+  const bpm = num((player.stats || {}).bpm);
+  return dominance >= 44 && bpm >= 11 ? base * 0.5 : base;
 }
 
 // How consistent a prospect is, 0-100, or null when unknown (a pro, or the
@@ -222,7 +239,8 @@ function scoreProspect(player, teamWinPct = 0.5, opts = {}) {
   // Reset every season.
   const bigGames = num(player.bigGameStock);
   const upside = POTENTIAL_UPSIDE[player.potentialGrade] || 0;
-  const intl = internationalUpside(player, pedigree, opts);
+  const intl = internationalUpside(player, pedigree, opts, evidence, production + efficiency);
+  const smallGuard = smallGuardPenalty(player, cls, production + efficiency);
 
   // Low usage is judged on real evidence only.
   const usagePenalty = lowUsage * evidence;
@@ -237,7 +255,7 @@ function scoreProspect(player, teamWinPct = 0.5, opts = {}) {
   // bad ones; the read firms up as the games pile up.
   const cons = consistencyOf(player);
   const consistency = cons != null ? (cons - 50) * 0.10 * (0.4 + 0.6 * evidence) : 0;
-  return { score: score + stock + bigGames + upside + intl + positionValue + consistency - usagePenalty - midMajorPenalty, consistency, upside, intl, positionValue, usagePenalty, midMajorPenalty, gp, evidence, youth, sizeEdge, production, efficiency, winning, pedigree, level, stock, bigGames };
+  return { score: score + stock + bigGames + upside + intl + positionValue + consistency - usagePenalty - midMajorPenalty - smallGuard, smallGuard, consistency, upside, intl, positionValue, usagePenalty, midMajorPenalty, gp, evidence, youth, sizeEdge, production, efficiency, winning, pedigree, level, stock, bigGames };
 }
 
 // Ranks a list of players. `winPctFor` maps a school name to that team's
@@ -283,13 +301,31 @@ function buildBigBoard(players, winPctFor, limit = 60, opts = {}) {
       if (i === 0) {
         const top = all.filter(e => !e.player.isPro).slice(0, 8);
         const strength = top.reduce((n, e) => n + e.score, 0) / Math.max(1, top.length);
-        all.weakBonus = Math.max(0, Math.min(12, (WEAK_DRAFT_REF - strength) * 0.8));
+        // Judged on how much of a season there is to go on: in November
+        // every class looks thin.
+        const seen = top.reduce((n, e) => n + e.evidence, 0) / Math.max(1, top.length);
+        all.weakBonus = Math.max(0, Math.min(12, (WEAK_DRAFT_REF - strength) * 0.8)) * seen * seen;
       }
       if (x.player.isPro && all.weakBonus) { x.score += all.weakBonus; x.intl += all.weakBonus; }
       return x;
     })
     .sort((a, b) => b.score - a.score)
+    .map(stashPlacement(opts.draftYear))
+    .sort((a, b) => b.score - a.score)
     .slice(0, limit);
+}
+
+// The older professionals teams draft and leave overseas: their club
+// numbers never match a college senior's, so in the draft they're
+// expected to go, they hold the second-round spot scouts have them in.
+// Workouts still move them up or down from there.
+function stashPlacement(draftYear) {
+  return (x, i, all) => {
+    const p = x.player;
+    if (!p.stashRank || p.stashYear !== draftYear || all.length < p.stashRank + 15) return x;
+    const score = all[p.stashRank - 1].score + (x.stock || 0) * 0.6 + num(p.breakout);
+    return { ...x, score, intl: x.intl + (score - x.score) };
+  };
 }
 // What the domestic top eight of a typical class scores (measured on the
 // live universe): below it, the class is thin.

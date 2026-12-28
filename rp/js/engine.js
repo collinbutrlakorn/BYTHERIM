@@ -242,6 +242,7 @@ window.SimEngine = {
     this.state.rosterArchive = {};
     this.state.pendingWire = [];
     this.state.proPlayers = [];
+    this.state.intlSeed = null;
     this.state.clubSeason = null;
     this.state.year = 2028;
     this.state.week = 0;
@@ -348,6 +349,7 @@ window.SimEngine = {
           this.state.scheduleViewWeek = savedState.scheduleViewWeek || 1;
           this.state.hsCalendar = savedState.hsCalendar || null;
           this.state.proPlayers = savedState.proPlayers || [];
+          this.state.intlSeed = savedState.intlSeed || null;
           this.state.clubSeason = savedState.clubSeason || null;
           // The generated classes this save was built with (see
           // applyGeneratedResets for classes an admin has reset since).
@@ -378,7 +380,8 @@ window.SimEngine = {
             // Pending recruits aren't saved on their own; rebuild them from
             // the saved class list or the Recruits tab comes back empty.
             this.refreshRecruitPool();
-            if (!(this.state.proPlayers || []).length) this.refreshProPool();
+            // (Saves from before the generated internationals get them too.)
+            if (!(this.state.proPlayers || []).some(p => p.generated)) this.refreshProPool();
             this.updateProSeasons();
             this.advanceHsCalendar();
             // Shot splits from an older version are redone (and saved, so the
@@ -517,6 +520,7 @@ window.SimEngine = {
           scheduleViewWeek: this.state.scheduleViewWeek,
           hsCalendar: this.state.hsCalendar || null,
           proPlayers: this.state.proPlayers || [],
+          intlSeed: this.state.intlSeed || null,
           clubSeason: this.state.clubSeason || null,
           genResets: this.state.genResets || {},
           savedAt: this.stampSave()
@@ -5631,14 +5635,18 @@ window.SimEngine = {
       else if (this.listedNextSeason(p)) declares = false;
       // Too young for this draft (the sheet's scripted pick still stands).
       if (declares && !(scripted && scripted.year === draftYear) && typeof DraftCore !== 'undefined' && !DraftCore.ageEligible(p, draftYear)) declares = false;
-      // NIL money keeps fringe prospects in school. A projected first-round
-      // pick goes about 99 times in 100, whatever he's paid.
+      // NIL money keeps players in school when it beats what the NBA would
+      // pay: a lottery pick still goes about 99 times in 100, but past the
+      // first round nothing is guaranteed.
       // A serious injury this season sends most fringe prospects back to
       // school to prove they're healthy.
       const hurt = p.injury && p.injury.year === this.state.year && p.injury.severity >= 3;
       if (declares && hurt && !(scripted && scripted.year === draftYear) && rank > 15 && Math.random() < 0.8) declares = false;
       p.nil = this.nilValue(p);
-      if (declares && !mandatory && !(scripted && scripted.year === draftYear) && Math.random() < this.nilStayChance(p.nil, rank)) declares = false;
+      if (declares && !mandatory && !(scripted && scripted.year === draftYear) && Math.random() < this.nilStayChance(p.nil, rank)) {
+        declares = false;
+        if (rank <= 75) this.logNews(`${p.name} passes on the ${draftYear} NBA Draft: a bigger, surer payday waits in NIL if he returns to ${p.school}`);
+      }
 
       if (declares) {
         declarations.push({
@@ -5691,14 +5699,17 @@ window.SimEngine = {
     return declarations;
   },
 
-  // How likely NIL money keeps an early entrant in school: about 1 in 100
-  // for a projected first-rounder with an elite deal, more the further
-  // down the board he is and the more he's paid.
+  // How likely NIL money keeps an early entrant in school. It comes down
+  // to money and security: a top-20 pick's guaranteed contract wins almost
+  // every time (1 in 100 stays, on an elite deal); a late first is a
+  // closer call; a second-rounder has no guarantee at all, so a well-paid
+  // one usually comes back.
   nilStayChance(nil, rank) {
     if (!(nil > 40)) return 0;
-    if (rank <= 30) return nil >= 80 ? 0.01 : 0;
-    const k = Math.min(1, (nil - 40) / 50);
-    return rank <= 60 ? 0.3 * k : 0.55 * k;
+    if (rank <= 20) return nil >= 80 ? 0.01 : 0;
+    const k = Math.min(1, (nil - 40) / 45);
+    if (rank <= 30) return nil >= 68 ? 0.15 * k : 0;
+    return rank <= 45 ? 0.6 * k : 0.75 * k;
   },
 
   setDeclarationSort(mode) {
@@ -6262,9 +6273,34 @@ window.SimEngine = {
     return moved;
   },
 
+  // Next season's signed recruits good enough to walk into a starting job,
+  // by school.
+  incomingStarsBySchool() {
+    const next = this.state.year + 1, out = {};
+    (this.state.recruits || []).forEach(r => {
+      if (r.fromOthers || r.enrolled || Number(r.recClassYear) !== next) return;
+      const rank = parseFloat(r.rsci) || 999;
+      if (rank > 60 || !r.school || r.school === 'Uncommitted' || r.school === 'Free Agent') return;
+      (out[r.school] = out[r.school] || []).push(r);
+    });
+    return out;
+  },
+
+  // The arriving recruit who takes this player's spot, if there is one.
+  // Only one point guard and one center play at a time; wings and forwards
+  // can usually share the floor, unless the newcomer is a true star.
+  blockingRecruit(player, recruits) {
+    const spot = String(player.pos || '').toUpperCase();
+    return (recruits || []).find(r => {
+      if (String(r.pos || '').toUpperCase() !== spot) return false;
+      return spot === 'PG' || spot === 'C' || (parseFloat(r.rsci) || 999) <= 15;
+    }) || null;
+  },
+
   computeTransfers(excludeIds) {
     const transfers = [];
     const declaredIds = new Set((this.state.draftDeclarations || []).map(d => d.id));
+    const incoming = this.incomingStarsBySchool();
 
     this.state.teams.forEach(team => {
       const sosPercentile = team.sosRank ? 1 - (team.sosRank / this.state.teams.length) : 0.5;
@@ -6308,6 +6344,14 @@ window.SimEngine = {
         if (mpg < 10) {
           chance = Math.max(chance, 0.26);
           reason = reason || 'Buried in the rotation';
+        }
+
+        // A down year with a top recruit arriving at the same spot: the two
+        // can't share the floor, so he often looks elsewhere.
+        const rival = this.blockingRecruit(p, incoming[team.school]);
+        if (rival && (bpm < 3 || p.lostSpot || (highPedigree && (parseFloat(st.ppg) || 0) < 9))) {
+          const c = (parseFloat(rival.rsci) || 999) <= 25 ? 0.55 : 0.35;
+          if (c > chance) { chance = c; reason = 'Top recruit at his position'; }
         }
 
         // In the portal; where he lands is settled once every entrant is
@@ -6742,7 +6786,43 @@ window.SimEngine = {
       p.draftClass = ['FR', 'SO', 'JR', 'SR'][Math.min(3, p.proYears)];
       out.push(p);
     });
+    this.addGeneratedPros(out, draftYear, have);
     this.state.proPlayers = out;
+  },
+
+  // Internationals who never appear in the recruiting rankings (see
+  // intl-core.js): young stars, and the older pros taken in round two.
+  // Every birth year still young enough to be drafted has its own class.
+  addGeneratedPros(out, draftYear, have) {
+    if (typeof IntlCore === 'undefined' || typeof RosterGen === 'undefined') return;
+    if (!this.state.intlSeed) this.state.intlSeed = 1 + Math.floor(Math.random() * 2147483646);
+    const isD1 = n => this.isD1School(n);
+    const used = new Set((this.state.allRecruits || []).map(r => r.name));
+    const departed = this.departedKeys();
+    for (let born = draftYear - 22; born <= draftYear - 19; born++) {
+      IntlCore.cohort(this.state.intlSeed, born, {
+        used,
+        identity: rng => RosterGen.internationalIdentity(rng),
+        build: (pos, rng) => RosterGen.generateBuild(pos, rng),
+        club: p => HSCore.clubFor(p, isD1)
+      }).forEach(fresh => {
+        if (departed.has(this.personKey(fresh)) || !IntlCore.inDraft(fresh, draftYear)) return;
+        const p = have.get(fresh.id) || { ...fresh, isRecruit: false, gameLog: [], accolades: [], seasonHistory: [] };
+        p.isPro = true;
+        p.school = p.club;
+        p.conference = 'Pro';
+        p.school_logo = p.school_logo || this.proLogo(p.club);
+        p.collegeHistory = [p.club];
+        p.proYears = draftYear - (born + 19);
+        // This season's breakout only: the base rating already covers his past.
+        p.breakout = HSCore.proBreakout ? HSCore.proBreakout({ name: p.name, dob: p.dob, recClassYear: this.state.year }, this.state.year) : 0;
+        p.rating = Math.round(IntlCore.ratingIn(p, draftYear) + p.breakout);
+        p.rsci = p.recRating ? HSCore.proPedigreeRank(p) : null;
+        p.class = 'Pro';
+        p.draftClass = ['FR', 'SO', 'JR', 'SR'][Math.min(3, p.proYears)];
+        out.push(p);
+      });
+    }
   },
 
   // The draft an international is automatically eligible for: the year he
@@ -6769,7 +6849,8 @@ window.SimEngine = {
       if (d.college !== undefined) return;            // already settled
       const rec = recById.get(d.id), pro = pros.get(d.id);
       d.college = null;
-      if (!rec || !pro) return;
+      if (!pro) return;
+      if (!rec) { back2club.push(d.name + (pro.club ? ` returns to ${pro.club}` : ' returns to his club')); return; }
       const rng = HSCore.rngFor(`pro-to-college|${d.id}|${draftYear}`);
       // Rare, likelier for a younger pro and one whose stock didn't land.
       const chance = 0.10 + ((pro.proYears || 0) === 0 ? 0.06 : 0) + ((d.boardRank || 999) > 60 ? 0.04 : 0);
@@ -6881,7 +6962,7 @@ window.SimEngine = {
       const prev = cs.prev[x.id] || null;
       const old = prev ? { s: prev.season, lb: this.seasonLabelFor(prev.season), t: prev.club, lg: ClubSeason.leagueInfo(prev.lg).name, line: prev.line } : null;
       const past = this.clubPast(cs, x.id);
-      if (line || old || past.length) {
+      if (!x.obj.generated && (line || old || past.length)) {
         cs.view[x.id] = { n: x.name, c: Number(x.obj.recClassYear) || null, k: x.kind, t: rec.team || rec.club, lg: L.name, s: year, lb: label,
           live: prog < 1 ? 1 : 0, line: line || null, prev: old, ...(past.length ? { past } : {}) };
       }
@@ -8287,7 +8368,8 @@ window.SimEngine = {
   },
 
   findPlayerRef(idOrName) {
-    const pool = this.state.activePlayers.concat(this.state.recruits || [], this.state.proPlayers || [], this.state.departedArchive || [], this.state.allRecruits || []);
+    // A pro is also still on the recruiting list: his pro record comes first.
+    const pool = this.state.activePlayers.concat(this.state.proPlayers || [], this.state.recruits || [], this.state.departedArchive || [], this.state.allRecruits || []);
     return pool.find(p => p.id === idOrName) || pool.find(p => p.name === idOrName);
   },
 
@@ -10146,52 +10228,35 @@ window.SimEngine = {
   // The team statistics grids (box score and advanced), each number with
   // its national rank underneath.
   teamStatGrids(st, rk = {}) {
-    const statCell = (label, value, rankKey) => `
-      <div class="team-stat-cell">
-        <span class="team-stat-label">${label}</span>
-        <span class="team-stat-value"${/^-?\d/.test(String(value)) ? ` data-count="${value}"` : ''}>${value}</span>
-        <span class="team-stat-rank">${rk[rankKey] ? this.ordinal(rk[rankKey]) : '—'}</span>
-      </div>`;
-    return `      <div class="flex-between wrap-gap mb-1">
-        <h3 class="uppercase-title">Team Statistics</h3>
-      </div>
-      <p class="sub-text-sm mb-1">Small number under each stat is this team's national rank.</p>
-      <div class="team-stat-cell-grid mb-1-5">
-        ${statCell('PPG', st.ppg, 'ppg')}
-        ${statCell('OPP PPG', st.oppPpg, 'oppPpg')}
-        ${statCell('DIFF', st.diff, 'diff')}
-        ${statCell('OREB', st.oreb, 'oreb')}
-        ${statCell('DREB', st.dreb, 'dreb')}
-        ${statCell('RPG', st.rpg, 'rpg')}
-        ${statCell('APG', st.apg, 'apg')}
-        ${statCell('SPG', st.stl, 'stl')}
-        ${statCell('BPG', st.blk, 'blk')}
-        ${statCell('TOV', st.tov, 'tov')}
-        ${statCell('PF', st.pf, 'pf')}
-        ${statCell('FGM', st.fgm, 'fgm')}
-        ${statCell('FGA', st.fga, 'fga')}
-        ${statCell('FG%', st.fgPct, 'fgPct')}
-        ${statCell('3PM', st.threePm, 'threePm')}
-        ${statCell('3PA', st.threePa, 'threePa')}
-        ${statCell('3P%', st.threePPct, 'threePPct')}
-        ${statCell('FTM', st.ftm, 'ftm')}
-        ${statCell('FTA', st.fta, 'fta')}
-        ${statCell('FT%', st.ftPct, 'ftPct')}
-      </div>
+    const table = (title, cols) => `
+      <h4 class="ref-heading">${title}</h4>
+      <div class="table-scroll"><table class="data-table ref-table">
+        <thead><tr><th></th>${cols.map(c => `<th>${c[0]}</th>`).join('')}</tr></thead>
+        <tbody>
+          <tr><td>Team</td>${cols.map(c => `<td>${st[c[1]] !== undefined && st[c[1]] !== null ? st[c[1]] : '—'}</td>`).join('')}</tr>
+          <tr class="ref-rank"><td>Rank</td>${cols.map(c => `<td>${rk[c[1]] ? this.ordinal(rk[c[1]]) : '—'}</td>`).join('')}</tr>
+        </tbody>
+      </table></div>`;
+    return table('Team Statistics', [['PPG', 'ppg'], ['Opp PPG', 'oppPpg'], ['Diff', 'diff'], ['OREB', 'oreb'], ['DREB', 'dreb'], ['RPG', 'rpg'],
+      ['APG', 'apg'], ['SPG', 'stl'], ['BPG', 'blk'], ['TOV', 'tov'], ['PF', 'pf'], ['FGM', 'fgm'], ['FGA', 'fga'], ['FG%', 'fgPct'],
+      ['3PM', 'threePm'], ['3PA', 'threePa'], ['3P%', 'threePPct'], ['FTM', 'ftm'], ['FTA', 'fta'], ['FT%', 'ftPct']])
+      + table('Advanced', [['ORtg', 'ortg'], ['DRtg', 'drtg'], ['Net', 'netRtg'], ['Pace', 'pace'], ['eFG%', 'eFgPct'], ['TS%', 'tsPct'],
+        ['A/TO', 'astToRatio'], ['3PAr', 'threePar'], ['FTr', 'ftr']]);
+  },
 
-      <h4 class="award-section-title">Advanced</h4>
-      <div class="team-stat-cell-grid mb-1-5">
-        ${statCell('ORtg', st.ortg, 'ortg')}
-        ${statCell('DRtg', st.drtg, 'drtg')}
-        ${statCell('Net', st.netRtg, 'netRtg')}
-        ${statCell('Pace', st.pace, 'pace')}
-        ${statCell('eFG%', st.eFgPct, 'eFgPct')}
-        ${statCell('TS%', st.tsPct, 'tsPct')}
-        ${statCell('A/TO', st.astToRatio, 'astToRatio')}
-        ${statCell('3PAr', st.threePar, 'threePar')}
-        ${statCell('FTr', st.ftr, 'ftr')}
+  // A team's page heading, the way a reference book prints it: the logo,
+  // the season, then one plain line per fact.
+  teamHeadHtml({ school, season, subtitle = 'Roster and stats', lines = [], actions = '' }) {
+    return `
+      <div class="ref-head">
+        <img src="${this.getTeamLogo(school)}" class="ref-logo" alt="">
+        <div class="ref-id">
+          <h2 class="ref-title"><span>${season}</span> ${this.esc(school)}</h2>
+          <p class="ref-sub">${subtitle}</p>
+          ${lines.filter(l => l && l[1] !== '' && l[1] != null).map(([label, value]) => `<p><b>${label}:</b> ${value}</p>`).join('')}
+        </div>
       </div>
-`;
+      ${actions ? `<div class="ref-actions">${actions}</div>` : ''}`;
   },
 
   renderTeamDetail(team) {
@@ -10203,50 +10268,37 @@ window.SimEngine = {
       ? `<span class="ap-rank-tag">AP #${team.apRank}</span>` : '';
 
     const pollRank = this.pollRankOf(team);
-    let html = `
-      <div class="team-header team-hero">
-        <img src="${this.getTeamLogo(team.school)}" class="team-hero-mark" alt="" aria-hidden="true">
-        <img src="${this.getTeamLogo(team.school)}" class="team-logo" alt="">
-        <div class="team-title-block">
-          <span class="modal-team-year">
-            ${this.getConferenceLogoImg(team.conference, 'conf-logo-sm')} ${team.conference}
-            &bull; ${this.state.year}-${(this.state.year + 1).toString().slice(2)}
-          </span>
-          <div class="modal-team-title-wrap">
-            <h2 class="modal-team-name">${team.school}</h2>${apTag || (pollRank ? `<span class="ap-rank-tag">No. ${pollRank}</span>` : '')}
-          </div>
-          <span class="team-hero-meta">${team.simData.wins}-${team.simData.losses} &middot; ${team.simData.confWins}-${team.simData.confLosses} conference</span>
-        </div>
-        <div class="team-hero-actions">
-          <button class="outline-btn btn-sm" onclick="SimEngine.setTeamPageView('gamelog')">Game log</button>
-          <button class="outline-btn btn-sm" onclick="SimEngine.setTeamPageView('history')">Team History</button>
-          <button class="outline-btn btn-sm" onclick="SimEngine.backToTeamIndex()">All teams</button>
-          ${this.teamFinderHtml()}
-        </div>
-      </div>
+    const conf = `${this.getConferenceLogoImg(team.conference, 'conf-logo-sm')} ${team.conference}`;
+    // A figure with where it ranks nationally.
+    const ranked = key => (st.gp && st[key] !== undefined ? `${st[key]}${rk[key] ? ` <span class="ref-dim">(${this.ordinal(rk[key])} of ${this.state.teams.length})</span>` : ''}` : '');
+    const trend = team.prestigeHistory != null && team.prestige != null && Math.abs(team.prestige - team.prestigeHistory) >= 3
+      ? `, ${team.prestige > team.prestigeHistory ? 'up' : 'down'} from ${team.prestigeHistory}` : '';
+    const coach = team.coach ? `<span class="ref-strong">${this.esc(team.coach.name)}</span> <span class="ref-dim">${this.coachMetaLine(team)}</span>` : '';
+    const style = team.coach ? [(team.coachTags || []).join(', '), team.coach.style].filter(Boolean).join('. ') : '';
+    let html = this.teamHeadHtml({
+      school: team.school, season: `${this.state.year}-${(this.state.year + 1).toString().slice(2)}`,
+      lines: [
+        ['Record', `${team.simData.wins}-${team.simData.losses} (${team.simData.confWins}-${team.simData.confLosses} ${conf})`],
+        ['Rank', [this.state.regularSeasonDone && team.apRank && team.apRank <= 25 ? `AP #${team.apRank}` : pollRank ? `No. ${pollRank} in the poll` : 'Unranked',
+          team.preseasonRank ? `preseason #${team.preseasonRank}` : ''].filter(Boolean).join(', ')],
+        ['Coach', coach],
+        ['Style', style],
+        ['PS/G', ranked('ppg')],
+        ['PA/G', ranked('oppPpg')],
+        ['ORtg', ranked('ortg')],
+        ['DRtg', ranked('drtg')],
+        ['SOS', team.sosRank ? `${this.ordinal(team.sosRank)} of ${this.state.teams.length}` : ''],
+        ['Prestige', team.prestige != null ? `${team.prestige}, ${Prestige.label(team.prestige, team.prestigeHistory)}${trend}` : ''],
+        ['NIL', typeof NilCore !== 'undefined' && team.prestige != null ? this.nilTier(this.nilBudget(team)) : ''],
+        ['Season', this.getSeasonResultText(team)]
+      ],
+      actions: `<button type="button" onclick="SimEngine.setTeamPageView('gamelog')">Game log</button>
+          <button type="button" onclick="SimEngine.setTeamPageView('history')">Team History</button>
+          <button type="button" onclick="SimEngine.backToTeamIndex()">All teams</button>
+          ${this.teamFinderHtml()}`
+    });
 
-      ${team.coach ? `<div class="coach-card mb-1-5">
-        <div class="coach-head">
-          <span class="coach-label">Head Coach</span>
-          <span class="coach-name">${this.esc(team.coach.name)}</span>
-          <span class="coach-meta">${this.coachMetaLine(team)}</span>
-        </div>
-        ${team.coachTags && team.coachTags.length ? `<div class="coach-tags">${team.coachTags.map(t => `<span class="coach-tag">${t}</span>`).join('')}</div>` : ''}
-        ${team.coach.style ? `<p class="coach-style">${team.coach.style}</p>` : ''}
-      </div>` : ''}
-
-      <div class="team-stats-grid mb-1-5${team.prestige != null ? ' five' : ''}">
-        <div class="stat-box"><span class="stat-label">RECORD</span><span class="stat-value">${team.simData.wins}-${team.simData.losses}</span><span class="sub-text-sm">(${team.simData.confWins}-${team.simData.confLosses} conf)</span></div>
-        ${team.prestige != null ? `<div class="stat-box"><span class="stat-label">PRESTIGE</span><span class="stat-value">${team.prestige}</span><span class="sub-text-sm">${Prestige.label(team.prestige, team.prestigeHistory)}${team.prestigeHistory != null && Math.abs(team.prestige - team.prestigeHistory) >= 3 ? ` (${team.prestige > team.prestigeHistory ? '▲' : '▼'} from ${team.prestigeHistory})` : ''}${typeof NilCore !== 'undefined' ? ` &middot; NIL: ${this.nilTier(this.nilBudget(team))}` : ''}</span></div>` : ''}
-        <div class="stat-box"><span class="stat-label">PRESEASON</span><span class="stat-value">${team.preseasonRank ? '#' + team.preseasonRank : '—'}</span><span class="sub-text-sm">roster strength</span></div>
-        <div class="stat-box"><span class="stat-label">SOS</span><span class="stat-value">${team.sosRank ? this.ordinal(team.sosRank) : '—'}</span><span class="sub-text-sm">of ${this.state.teams.length}</span></div>
-        <div class="stat-box"><span class="stat-label">GAMES</span><span class="stat-value">${st.gp}</span><span class="sub-text-sm">played</span></div>
-      </div>
-
-      <div class="season-result-banner mb-1-5">${this.getSeasonResultText(team)}</div>
-
-      ${st.gp ? this.teamStatGrids(st, rk) : `<div class="card empty-card"><h3 class="uppercase-title">Team Statistics</h3><p class="sub-text">Team and national-rank numbers fill in after the first week of games.</p></div>`}
-    `;
+    html += st.gp ? this.teamStatGrids(st, rk) : `<h4 class="ref-heading">Team Statistics</h4><p class="sub-text">Team and national-rank numbers fill in after the first week of games.</p>`;
 
     html += this.renderTeamPlayerTable(team, 'box');
     html += this.renderTeamPlayerTable(team, 'adv');
@@ -10272,32 +10324,24 @@ window.SimEngine = {
     const conf = d.conf || team.conference;
     const pseudo = { school: team.school, past: true, year, roster: d.players };
     const st = d.stats;
-    return `
-      <div class="team-header team-hero">
-        <img src="${this.getTeamLogo(team.school)}" class="team-hero-mark" alt="" aria-hidden="true">
-        <img src="${this.getTeamLogo(team.school)}" class="team-logo" alt="">
-        <div class="team-title-block">
-          <span class="modal-team-year">${this.getConferenceLogoImg(conf, 'conf-logo-sm')} ${this.esc(conf)} &bull; ${label}</span>
-          <div class="modal-team-title-wrap">
-            <h2 class="modal-team-name">${team.school}</h2>${h.apRank ? `<span class="ap-rank-tag">AP #${h.apRank}</span>` : ''}
-          </div>
-          <span class="team-hero-meta">${h.wins != null ? `${h.wins}-${h.losses} &middot; ${h.confWins}-${h.confLosses} conference` : 'Record not on file'}</span>
-        </div>
-        <div class="team-hero-actions">
-          ${sel}
-          <button class="outline-btn btn-sm" onclick="SimEngine.goToTeamPage('${this.jsArg(team.school)}')">${this.state.year}-${(this.state.year + 1).toString().slice(2)} team</button>
-          <button class="outline-btn btn-sm" onclick="SimEngine.setTeamPageView('history')">Team History</button>
-        </div>
-      </div>
-      ${d.coach ? `<div class="coach-card mb-1-5"><div class="coach-head"><span class="coach-label">Head Coach</span><span class="coach-name">${this.esc(d.coach)}</span></div></div>` : ''}
-      <div class="team-stats-grid mb-1-5">
-        <div class="stat-box"><span class="stat-label">RECORD</span><span class="stat-value">${h.wins != null ? `${h.wins}-${h.losses}` : '—'}</span><span class="sub-text-sm">${h.wins != null ? `(${h.confWins}-${h.confLosses} conf)` : ''}</span></div>
-        <div class="stat-box"><span class="stat-label">AP RANK</span><span class="stat-value">${h.apRank ? '#' + h.apRank : '—'}</span><span class="sub-text-sm">final poll</span></div>
-        <div class="stat-box"><span class="stat-label">PRESEASON</span><span class="stat-value">${d.preseason ? '#' + d.preseason : '—'}</span><span class="sub-text-sm">roster strength</span></div>
-        <div class="stat-box"><span class="stat-label">SOS</span><span class="stat-value">${d.sos ? this.ordinal(d.sos) : '—'}</span><span class="sub-text-sm">of ${this.state.teams.length}</span></div>
-      </div>
-      <div class="season-result-banner mb-1-5">${result}</div>
-      ${st && st.gp ? this.teamStatGrids(st, d.ranks) : `<div class="card empty-card"><h3 class="uppercase-title">Team Statistics</h3><p class="sub-text">Team totals weren't kept for this season (it was played before team seasons were saved). The players' own lines are below.</p></div>`}
+    const ranked = key => (st && st.gp && st[key] !== undefined ? `${st[key]}${d.ranks && d.ranks[key] ? ` <span class="ref-dim">(${this.ordinal(d.ranks[key])})</span>` : ''}` : '');
+    const head = this.teamHeadHtml({
+      school: team.school, season: label,
+      lines: [
+        ['Record', h.wins != null ? `${h.wins}-${h.losses} (${h.confWins}-${h.confLosses} ${this.getConferenceLogoImg(conf, 'conf-logo-sm')} ${this.esc(conf)})` : 'Not on file'],
+        ['Rank', [h.apRank ? `AP #${h.apRank} (final)` : 'Unranked', d.preseason ? `preseason #${d.preseason}` : ''].filter(Boolean).join(', ')],
+        ['Coach', d.coach ? `<span class="ref-strong">${this.esc(d.coach)}</span>` : ''],
+        ['PS/G', ranked('ppg')],
+        ['PA/G', ranked('oppPpg')],
+        ['SOS', d.sos ? `${this.ordinal(d.sos)} of ${this.state.teams.length}` : ''],
+        ['Season', result]
+      ],
+      actions: `${sel}
+          <button type="button" onclick="SimEngine.goToTeamPage('${this.jsArg(team.school)}')">${this.state.year}-${(this.state.year + 1).toString().slice(2)} team</button>
+          <button type="button" onclick="SimEngine.setTeamPageView('history')">Team History</button>`
+    });
+    return `${head}
+      ${st && st.gp ? this.teamStatGrids(st, d.ranks) : `<h4 class="ref-heading">Team Statistics</h4><p class="sub-text">Team totals weren't kept for this season (it was played before team seasons were saved). The players' own lines are below.</p>`}
       ${this.renderTeamPlayerTable(pseudo, 'box')}
       ${this.renderTeamPlayerTable(pseudo, 'adv')}`;
   },
@@ -10387,7 +10431,7 @@ window.SimEngine = {
     });
 
     return `
-      <h4 class="award-section-title">${mode === 'box' ? 'Player Box Score Stats' : 'Player Advanced Stats'}</h4>
+      <h4 class="ref-heading">${mode === 'box' ? 'Player Box Score Stats' : 'Player Advanced Stats'}</h4>
       <div class="table-scroll${legend ? '' : ' mb-1-5'}"><table class="data-table">
         <thead><tr>${cols.map(([id, label]) => {
           const isActive = id === activeCol;
@@ -10449,10 +10493,7 @@ window.SimEngine = {
 
     return `
       <button class="outline-btn mb-1" onclick="SimEngine.setTeamPageView('team')">&larr; Back to ${team.school}</button>
-      <div class="team-header">
-        <img alt="" src="${this.getTeamLogo(team.school)}" class="team-logo">
-        <div class="team-title-block"><h2 class="modal-team-name">${team.school}</h2><span class="modal-team-year">Game Log</span></div>
-      </div>
+      ${this.teamHeadHtml({ school: team.school, season: '', subtitle: 'Game Log' })}
       <div class="table-scroll"><table class="data-table">
         <thead><tr><th>Game</th><th></th><th>Opponent</th><th>Type</th><th>W/L</th><th>Score</th></tr></thead>
         <tbody>${rows || `<tr><td colspan="6" class="empty-table-msg">No games scheduled yet.</td></tr>`}</tbody>
@@ -10480,10 +10521,7 @@ window.SimEngine = {
       </tr>`;
     });
     return back + `
-      <div class="team-header">
-        <img alt="" src="${this.getTeamLogo(team.school)}" class="team-logo">
-        <div class="team-title-block"><h2 class="modal-team-name">${team.school}</h2><span class="modal-team-year">Team History</span></div>
-      </div>
+      ${this.teamHeadHtml({ school: team.school, season: '', subtitle: 'Team History' })}
       <p class="sub-text-sm mb-1">Pick a season for that team's roster and stats.</p>
       <div class="table-scroll"><table class="data-table">
         <thead><tr><th>Season</th><th>Record</th><th>Conf</th><th>AP Rank</th><th>Result</th></tr></thead>
@@ -10761,6 +10799,7 @@ window.SimEngine = {
       isPro: !!p.isPro, draftClass: p.draftClass || null, dob: p.dob || null,
       born: p.dob ? null : (this.birthdayFor(p) && p.born) || null,
       // What the board reads to value an international pro.
+      ...(p.stashRank ? { stashRank: p.stashRank, stashYear: p.stashYear } : {}),
       ...(p.isPro ? { recRating: p.recRating || null, proYears: p.proYears || 0, breakout: p.breakout || 0, club: p.club || null, proLeague: p.proLeague || null, proLevel: p.proLevel || null, proTeam: p.proTeam || null } : {}),
       // The sheet's Draft column, so the Draft RP's mock agrees with draft night.
       scriptedDraft: this.scriptedDraftFor(p) || null,
@@ -11257,35 +11296,46 @@ window.SimEngine = {
     const cal = s.hsCalendar && s.hsCalendar.year === s.year ? s.hsCalendar : null;
     const picked = cal ? Object.keys(cal.events).filter(k => Object.values(cal.events[k].rosters || {}).some(ids => ids.includes(r.id)))
       .map(k => { const t = Object.keys(cal.events[k].rosters).find(n => cal.events[k].rosters[n].includes(r.id)); return `${HSCore.EVENTS[k].name} · ${t}`; }) : [];
-    const commit = e.school ? `<div class="rc-commit"><img src="${this.getTeamLogo(e.school)}" class="sm-logo" alt=""><div><small>Committed to</small><b>${this.esc(e.school)}</b></div></div>`
-      : e.club ? `<div class="rc-commit"><img src="${this.proLogo(e.club)}" class="sm-logo" alt=""><div><small>Turning pro</small><b>${this.esc(e.club)}</b></div></div>`
-      : `<div class="rc-commit open"><div><small>Status</small><b>Uncommitted</b></div></div>`;
+    const line = (label, value) => (value ? `<p><b>${label}:</b> ${value}</p>` : '');
+    const known = v => (v && v !== 'N/A' ? this.esc(v) : '');
+    const commit = e.school ? line('Committed to', `<img src="${this.getTeamLogo(e.school)}" alt="" onerror="this.remove()"> ${this.esc(e.school)}`)
+      : e.club ? line('Turning pro', `<img src="${this.proLogo(e.club)}" alt="" onerror="this.remove()"> ${this.esc(e.club)}`)
+      : line('Status', 'Uncommitted');
     const move = e.arrived ? '<span class="rec-move new">NEW</span>' : e.delta >= 1 ? `<span class="rec-move up">▲${e.delta} since the preseason</span>` : e.delta <= -1 ? `<span class="rec-move down">▼${-e.delta} since the preseason</span>` : '';
     const sc = r.scout || {};
-    const fact = (k, v) => v ? `<div class="rc-fact"><small>${k}</small><b>${this.esc(v)}</b></div>` : '';
+    const born = typeof PlayerCore !== 'undefined' ? PlayerCore.parseDob(r.dob) : null;
     const from = HSCore.reclassFrom(r);
-    const reclassNote = from ? (cls === Number(r.recClassYear) ? `Reclassified from the class of ${from}.` : '') : '';
-    return `<div class="recruit-card">
-      <div class="pp-top"><button class="nav-back-btn" onclick="SimEngine.closePlayerPage()">&larr; Back</button></div>
-      <div class="rc-head card">
-        <div class="rc-rank"><small>${cls} rank</small><b>${e.rank ? '#' + e.rank : (e.intl ? 'INTL' : 'NR')}</b>${move}</div>
-        <div class="rc-id">
-          <span class="rc-kicker">Class of ${cls} · ${this.esc(r.pos || '')}</span>
-          <h2>${this.esc(r.name)}</h2>
-          <div>${e.stars ? star(e.stars) : ''}</div>
-          ${reclassNote ? `<span class="rec-tag">${reclassNote}</span>` : ''}
-          ${r.liveDecommitFrom ? `<span class="rec-tag">Reopened his recruitment after ${this.esc(r.liveDecommitFrom)}'s coaching change</span>` : ''}
-          ${e.school && r.liveWith ? `<span class="rec-tag">Joining teammate ${this.esc(r.liveWith)}</span>` : ''}
+    const notes = [
+      from && cls === Number(r.recClassYear) ? `Reclassified from the class of ${from}.` : '',
+      r.liveDecommitFrom ? `Reopened his recruitment after ${this.esc(r.liveDecommitFrom)}'s coaching change.` : '',
+      e.school && r.liveWith ? `Joining teammate ${this.esc(r.liveWith)}.` : ''
+    ].filter(Boolean).map(n => `<p class="rec-tag">${n}</p>`).join('');
+    const section = (title, html) => `<div class="pf-card"><div class="pf-card-head"><h3>${title}</h3></div>${html}</div>`;
+    const photo = this.avatarUrl(r.avatar) || '../emptypfpicon.png';
+    return `<div class="pf recruit-card">
+      <div class="pf-top"><img src="ncaarplogo.png" class="pf-wordmark" alt="NCAA RP"><button type="button" class="pf-back nav-back-btn" onclick="SimEngine.closePlayerPage()">&larr; Back</button></div>
+      <div class="pf-head">
+        <div class="pf-photo"><img src="${this.esc(photo)}" alt="" onerror="this.onerror=null;this.src='../emptypfpicon.png';"></div>
+        <div class="pf-id">
+          <h1 class="pf-name player-page-name">${this.esc(r.name)}</h1>
+          <div class="pf-lines">
+            ${e.stars ? `<p>${star(e.stars)}</p>` : ''}
+            <p class="pf-line">${[this.esc(r.pos || ''), [known(r.ht), r.wt ? this.esc(r.wt) + ' lb' : ''].filter(Boolean).join(', '), `Class of ${cls}`].filter(Boolean).join(' · ')}</p>
+            ${line(`${cls} rank`, `${e.rank ? '#' + e.rank : (e.intl ? 'INTL' : 'NR')} ${move}`)}
+            ${commit}
+            ${line('Born', born ? PlayerCore.birthdayLabel(born) : '')}
+            ${line('Wingspan', known(r.wingspan))}
+            ${line('High school', known(r.hs))}
+            ${line('Hometown', known(r.hometown))}
+          </div>
         </div>
-        ${commit}
       </div>
-      <div class="rc-facts card">${fact('Height', r.ht)}${fact('Weight', r.wt ? r.wt + ' lb' : '')}${fact('Wingspan', r.wingspan)}${(() => { const b = typeof PlayerCore !== 'undefined' ? PlayerCore.parseDob(r.dob) : null; return b ? fact('Born', PlayerCore.birthdayLabel(b)) : ''; })()}${fact('Hometown', r.hometown && r.hometown !== 'N/A' ? r.hometown : '')}${fact('High school', r.hs)}</div>
+      ${notes}
       ${this.summerCardHTML(r)}
-      ${picked.length ? `<div class="card rc-block"><h3 class="section-title">All-star games</h3><ul>${picked.map(x => `<li>${this.esc(x)}</li>`).join('')}</ul></div>` : ''}
-      ${sc.strengths || sc.weaknesses || sc.scouting ? `<div class="card rc-block"><h3 class="section-title">Scouting report</h3>
-        ${sc.scouting ? `<p>${this.esc(sc.scouting)}</p>` : ''}
-        ${sc.strengths ? `<p><b>Strengths:</b> ${this.esc(sc.strengths)}</p>` : ''}${sc.weaknesses ? `<p><b>Weaknesses:</b> ${this.esc(sc.weaknesses)}</p>` : ''}</div>` : ''}
-      <p class="sub-text rc-foot">Rankings and commitments are where things stand in the ${this.seasonLabelFor(s.year)} season. The full profile is on the <a class="text-link" href="../recruiting/">Recruiting</a> page.</p>
+      ${picked.length ? section('All-star games', `<ul class="pf-honor-list">${picked.map(x => `<li>${this.esc(x)}</li>`).join('')}</ul>`) : ''}
+      ${sc.strengths || sc.weaknesses || sc.scouting ? section('Scouting report', `${sc.scouting ? `<p>${this.esc(sc.scouting)}</p>` : ''}
+        ${sc.strengths ? `<p><b>Strengths:</b> ${this.esc(sc.strengths)}</p>` : ''}${sc.weaknesses ? `<p><b>Weaknesses:</b> ${this.esc(sc.weaknesses)}</p>` : ''}`) : ''}
+      <p class="pf-note">Rankings and commitments are where things stand in the ${this.seasonLabelFor(s.year)} season. The full profile is on the <a class="pf-link" href="../recruiting/">Recruiting</a> page.</p>
     </div>`;
   },
 
@@ -12601,23 +12651,18 @@ window.SimEngine = {
 
     container.innerHTML = `
       <button class="outline-btn mb-1" onclick="SimEngine.setHistorySeason(${year})">&larr; Back to ${year}-${(year + 1).toString().slice(2)} Season</button>
-      <div class="team-header">
-        <img alt="" src="${this.getTeamLogo(school)}" class="team-logo">
-        <div class="team-title-block">
-          <h2 class="modal-team-name">${school}</h2>
-          <span class="modal-team-year">${year}-${(year + 1).toString().slice(2)} Season</span>
-        </div>
-      </div>
-      <div class="team-stats-grid mb-1-5">
-        <div class="stat-box"><span class="stat-label">RECORD</span><span class="stat-value">${hist ? `${hist.wins}-${hist.losses}` : '—'}</span><span class="sub-text-sm">${hist ? `(${hist.confWins}-${hist.confLosses} conf)` : ''}</span></div>
-        <div class="stat-box"><span class="stat-label">AP RANK</span><span class="stat-value">${hist && hist.apRank ? '#' + hist.apRank : '—'}</span></div>
-        <div class="stat-box"><span class="stat-label">NCAA SEED</span><span class="stat-value">${hist && hist.ncaaSeed ? '#' + hist.ncaaSeed : '—'}</span></div>
-        <div class="stat-box"><span class="stat-label">CONFERENCE</span><span class="stat-value">${team ? team.conference : '—'}</span></div>
-      </div>
-      <div class="season-result-banner mb-1-5">${result}</div>
+      ${this.teamHeadHtml({
+        school, season: `${year}-${(year + 1).toString().slice(2)}`,
+        lines: [
+          ['Record', hist ? `${hist.wins}-${hist.losses} (${hist.confWins}-${hist.confLosses} ${team ? team.conference : 'conference'})` : 'Not on file'],
+          ['Rank', hist && hist.apRank ? `AP #${hist.apRank} (final)` : 'Unranked'],
+          ['NCAA seed', hist && hist.ncaaSeed ? `#${hist.ncaaSeed}` : ''],
+          ['Season', result]
+        ]
+      })}
       ${season && season.champion === school ? `<p class="sub-text mb-1">Won the national championship${season.runnerUp ? ` over ${season.runnerUp}` : ''}.</p>` : ''}
 
-      <h4 class="award-section-title">${year}-${(year + 1).toString().slice(2)} Roster Statistics</h4>
+      <h4 class="ref-heading">${year}-${(year + 1).toString().slice(2)} Roster Statistics</h4>
       <div class="table-scroll"><table class="data-table">
         <thead><tr><th>Player</th><th>Cl</th><th>Pos</th>${cols.map(c => `<th>${c[1]}</th>`).join('')}</tr></thead>
         <tbody>${roster.length ? roster.map(({ player, line }) => `<tr>

@@ -14,13 +14,12 @@
    so existing rules keep working without a sweep through the whole file.
    ============================================================ */
 :root {
-  --r-sm: 10px;
-  --r-md: 14px;
-  --r-lg: 20px;
-  --r-pill: 999px;
-  --shadow-soft: 0 4px 16px rgba(0, 0, 0, 0.28);
+  --r-sm: 3px;
+  --r-md: 4px;
+  --r-lg: 4px;
+  --r-pill: 3px;
+  --shadow-soft: none;
   --shadow-lift: 0 10px 28px rgba(0, 0, 0, 0.4);
-
   --bg-color: #06070a;
   --card-bg: #101319;
   --card-hover: #191d26;
@@ -43,7 +42,6 @@
   --gold: #d4af37;
   --accent-soft: rgba(240, 118, 31, 0.15);
   --accent-soft-strong: rgba(240, 118, 31, 0.32);
-
   /* Back-compatible aliases for the original stylesheet. */
   --bg-dark: var(--bg-color);
   --bg-card: var(--card-bg);
@@ -73,7 +71,7 @@
   --gold: #9a7611;
   --accent-soft: rgba(192, 78, 0, 0.11);
   --accent-soft-strong: rgba(192, 78, 0, 0.24);
-  --shadow-soft: 0 4px 16px rgba(15, 23, 42, 0.10);
+  --shadow-soft: none;
   --shadow-lift: 0 10px 28px rgba(15, 23, 42, 0.16);
 }
 
@@ -110,11 +108,11 @@ header {
   user-select: none;
 }
 
-.brand-logo-img { 
-  height: 40px; 
-  width: auto; 
-  object-fit: contain; 
-  border-radius: 6px;
+.brand-logo-img {
+  height: 40px;
+  width: auto;
+  object-fit: contain;
+  border-radius: 3px;
 }
 
 .brand-title { 
@@ -124,16 +122,16 @@ header {
 }
 
 nav { display: flex; gap: 10px; flex-wrap: wrap; }
-.nav-btn { 
-  background: transparent; 
-  border: none; 
-  color: var(--text-muted); 
-  padding: 10px 18px; 
-  font-weight: 500; 
-  font-size: 0.85rem; 
-  cursor: pointer; 
-  border-radius: 8px; 
-  transition: all 0.2s ease; 
+.nav-btn {
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
+  padding: 10px 18px;
+  font-weight: 500;
+  font-size: 0.85rem;
+  cursor: pointer;
+  border-radius: 3px;
+  transition: all 0.2s ease;
   text-transform: uppercase;
   letter-spacing: 0.5px;
 }
@@ -155,14 +153,14 @@ nav { display: flex; gap: 10px; flex-wrap: wrap; }
 
 .filter-group { display: flex; gap: 10px; flex-wrap: wrap; }
 
-.search-input, .select-input { 
-  background: var(--bg-card); 
-  border: 1px solid var(--border-color); 
-  color: var(--text-main); 
-  padding: 10px 14px; 
-  border-radius: 8px; 
-  font-size: 0.8rem; 
-  outline: none; 
+.search-input, .select-input {
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  color: var(--text-main);
+  padding: 10px 14px;
+  border-radius: 3px;
+  font-size: 0.8rem;
+  outline: none;
   font-weight: 400;
 }
 
@@ -170,62 +168,57 @@ nav { display: flex; gap: 10px; flex-wrap: wrap; }
 .search-input:focus, .select-input:focus { border-color: var(--accent-main); }
 
 .stats-controls-bar {
+  background: none; border: 0;
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 15px;
   margin-bottom: 1rem;
   flex-wrap: wrap;
-  background: var(--bg-card);
-  padding: 10px 14px;
-  border-radius: 12px;
-  border: 1px solid var(--border-color);
+  padding: 10px 0;
+  border-top: 1px solid var(--border);
+  padding-left: 0;
+  padding-right: 0;
 }
 
 .sub-nav-group {
-  display: flex;
-  gap: 6px;
-  background: rgba(255, 255, 255, 0.05);
-  padding: 4px;
-  border-radius: 8px;
-  border: 1px solid var(--border-color);
+  background: none; border: 0;
+  display: flex; gap: 6px; padding: 4px 0;
 }
 
 .sub-nav-btn {
-  background: transparent;
-  border: none;
+  background: transparent; border: none;
   color: var(--text-muted);
   padding: 8px 16px;
   font-weight: 500;
   font-size: 0.75rem;
   cursor: pointer;
-  border-radius: 6px;
   transition: all 0.2s ease;
   text-transform: uppercase;
   letter-spacing: 0.5px;
 }
 
-.sub-nav-btn:hover { color: var(--text-main); background: rgba(255,255,255,0.05); }
-.sub-nav-btn.active { color: var(--bg-dark); background: var(--accent-main); font-weight: 700; }
+.sub-nav-btn:hover { color: var(--text-main); }
+.sub-nav-btn.active { background: none; border: 0; font-weight: 700; color: var(--accent); border-bottom-color: var(--accent); }
 
 .pos-filter-wrapper { display: flex; align-items: center; gap: 8px; }
 .pos-filter-label { font-size: 0.75rem; color: var(--text-muted); font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; }
-.pos-pill-group { display: flex; gap: 4px; background: rgba(255, 255, 255, 0.05); padding: 4px; border-radius: 8px; border: 1px solid var(--border-color); }
-.pos-pill { background: transparent; border: none; color: var(--text-muted); padding: 6px 12px; font-weight: 500; font-size: 0.75rem; cursor: pointer; border-radius: 6px; transition: all 0.2s ease; }
-.pos-pill:hover { color: var(--text-main); background: rgba(255, 255, 255, 0.05); }
-.pos-pill.active { color: var(--bg-dark); background: var(--accent-main); font-weight: 700; }
+.pos-pill-group { background: none; border: 0; display: flex; gap: 4px; padding: 4px 0; }
+.pos-pill { background: transparent; border: none; color: var(--text-muted); padding: 6px 12px; font-weight: 500; font-size: 0.75rem; cursor: pointer; transition: all 0.2s ease; }
+.pos-pill:hover { color: var(--text-main); }
+.pos-pill.active { background: none; border: 0; font-weight: 700; color: var(--accent); border-bottom-color: var(--accent); }
 
-.query-builder-box { background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 12px; padding: 12px 16px; margin-bottom: 1.25rem; }
+.query-builder-box { background: none; border: 0; padding: 12px 0; margin-bottom: 1.25rem; border-top: 1px solid var(--border); padding-left: 0; padding-right: 0; }
 .query-builder-header { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
-.query-badge { font-size: 0.65rem; font-weight: 700; padding: 2px 8px; border-radius: 4px; letter-spacing: 0.5px; }
-.query-rule-row { display: flex; align-items: center; gap: 8px; margin-top: 10px; flex-wrap: wrap; background: rgba(255, 255, 255, 0.02); padding: 8px 12px; border-radius: 8px; border: 1px solid var(--border-color); }
-.query-btn { background: rgba(255, 255, 255, 0.08); border: 1px solid var(--border-color); color: var(--text-main); padding: 6px 12px; border-radius: 6px; font-size: 0.75rem; cursor: pointer; transition: all 0.2s ease; font-weight: 600; }
+.query-badge { font-size: 0.65rem; font-weight: 700; padding: 2px 8px; border-radius: 3px; letter-spacing: 0.5px; }
+.query-rule-row { display: flex; align-items: center; gap: 8px; margin-top: 10px; flex-wrap: wrap; background: rgba(255, 255, 255, 0.02); padding: 8px 12px; border-radius: 3px; border: 1px solid var(--border-color); }
+.query-btn { background: rgba(255, 255, 255, 0.08); border: 1px solid var(--border-color); color: var(--text-main); padding: 6px 12px; border-radius: 3px; font-size: 0.75rem; cursor: pointer; transition: all 0.2s ease; font-weight: 600; }
 .query-btn:hover { background: rgba(255, 255, 255, 0.15); }
 .query-btn-danger { color: #ff6b6b; border-color: rgba(255, 107, 107, 0.3); }
 .query-btn-danger:hover { background: rgba(255, 107, 107, 0.15); }
 .query-btn-toggle.engaged { background: #27ae60; color: #ffffff; border-color: #27ae60; }
 
-.table-container { background: var(--bg-card); border-radius: 12px; border: 1px solid var(--border-color); overflow-x: auto; }
+.table-container { background: none; border: 0; overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
 th { background: rgba(255,255,255,0.02); color: var(--text-muted); padding: 12px 14px; text-transform: uppercase; font-size: 0.7rem; letter-spacing: 0.5px; border-bottom: 1px solid var(--border-color); text-align: center; white-space: nowrap; }
 th.sortable { cursor: pointer; user-select: none; transition: all 0.2s ease; }
@@ -240,142 +233,67 @@ tr:hover td { background-color: var(--bg-hover); cursor: pointer; }
 .rank-num { font-size: 1rem; color: var(--text-muted); }
 .player-name { font-weight: 700; color: var(--text-main); text-decoration: none; display: block; font-size: 0.9rem; }
 .player-sub { font-size: 0.7rem; color: var(--text-muted); margin-top: 2px; }
-.badge-pos, .badge-class, .badge-intl { background: var(--bg-hover); border: 1px solid var(--border-color); color: var(--text-main); padding: 4px 8px; border-radius: 6px; font-size: 0.7rem; display: inline-block; font-weight: 600; }
+.badge-pos, .badge-class, .badge-intl { background: var(--bg-hover); border: 1px solid var(--border-color); color: var(--text-main); padding: 4px 8px; border-radius: 3px; font-size: 0.7rem; display: inline-block; font-weight: 600; }
 .stars-5, .stars-4, .stars-3 { color: var(--star-color); font-weight: 700; letter-spacing: 1px; }
-.rating-pill { background: var(--bg-hover); color: var(--text-main); border: 1px solid var(--border-color); padding: 4px 10px; border-radius: 6px; font-size: 0.8rem; display: inline-block; font-weight: 700; }
+.rating-pill { background: var(--bg-hover); color: var(--text-main); border: 1px solid var(--border-color); padding: 4px 10px; border-radius: 3px; font-size: 0.8rem; display: inline-block; font-weight: 700; }
 
 .status-cell { display: flex; align-items: center; justify-content: flex-start; gap: 8px; }
 .school-logo { width: 22px; height: 22px; object-fit: contain; border-radius: 3px; background: rgba(255,255,255,0.05); }
-.school-logo-lg { width: 36px; height: 36px; object-fit: contain; border-radius: 4px; }
-.commit-tag { background: var(--bg-hover); border: 1px solid var(--border-color); padding: 4px 10px; border-radius: 6px; margin: 3px; display: inline-block; font-size: 0.75rem; }
+.school-logo-lg { width: 36px; height: 36px; object-fit: contain; border-radius: 3px; }
+.commit-tag { background: var(--bg-hover); border: 1px solid var(--border-color); padding: 4px 10px; border-radius: 3px; margin: 3px; display: inline-block; font-size: 0.75rem; }
 
 /* REDESIGNED PLAYER PROFILE STYLES */
-.profile-card { background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 14px; padding: 2rem; }
-
-.profile-header { 
-  display: flex; 
-  justify-content: space-between; 
-  align-items: flex-start; 
-  gap: 24px; 
-  border-bottom: 1px solid var(--border-color); 
-  padding-bottom: 1.75rem; 
-  margin-bottom: 1.5rem; 
-}
-
-.profile-header-left { display: flex; align-items: flex-start; gap: 24px; width: 100%; }
-.player-avatar-lg { width: 140px; height: 175px; border-radius: 12px; object-fit: cover; background: var(--bg-hover); border: 2px solid var(--border-color); flex-shrink: 0; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4); }
-
-.profile-title-area { flex: 1; text-align: left; }
-.profile-name-row { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 4px; }
-.profile-title-area h1 { font-size: 2.2rem; font-weight: 800; letter-spacing: -0.5px; line-height: 1.1; color: var(--text-main); }
-.bio-sub-info { font-size: 0.9rem; color: var(--text-muted); display: flex; align-items: center; gap: 8px; margin-bottom: 1rem; font-weight: 500; }
-.bio-dot { color: #444; font-size: 0.8rem; }
+.profile-card { background: none; border: 0; padding: 0; }
 
 /* Bio Badges Grid */
-.bio-badges-grid { display: flex; flex-wrap: wrap; gap: 10px; width: 100%; margin-top: 6px; }
-.bio-badge {
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid var(--border-color);
-  border-radius: 8px;
-  padding: 8px 12px;
-  display: flex;
-  flex-direction: column;
-  flex: 0 1 auto;
-  min-width: 100px;
-  max-width: 135px;
-}
-.bio-badge.highlight {
-  background: rgba(255, 255, 255, 0.08);
-  border-color: rgba(255, 255, 255, 0.2);
-}
-.bio-badge.clickable {
-  cursor: pointer;
-  transition: all 0.2s ease;
-}
-.bio-badge.clickable:hover {
-  background: rgba(255, 255, 255, 0.16);
-  border-color: var(--accent-main);
-  transform: translateY(-2px);
-}
-.bio-badge-label { font-size: 0.65rem; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px; }
-.bio-badge-val { font-size: 0.95rem; font-weight: 700; color: var(--text-main); margin-top: 2px; }
 
-.profile-top-row { display: flex; gap: 1.25rem; margin-bottom: 1.5rem; align-items: stretch; }
-.profile-top-row > div { flex: 1; min-width: 280px; margin-bottom: 0 !important; }
-.spec-box { background: rgba(255,255,255,0.03); padding: 1.2rem; border-radius: 10px; border: 1px solid var(--border-color); text-align: left; display: flex; flex-direction: column; justify-content: flex-start; }
-.spec-item { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid rgba(255,255,255,0.05); }
-.spec-item:last-child { border-bottom: none; }
-.spec-label { color: var(--text-muted); font-size: 0.78rem; font-weight: 700; }
-.spec-value { font-size: 0.85rem; font-weight: 600; }
-
-.recruiting-box { background: rgba(255,255,255,0.03); padding: 1.2rem; border-radius: 10px; border: 1px solid var(--border-color); text-align: left; display: flex; flex-direction: column; justify-content: flex-start; }
-.commit-standout-box { background: rgba(255, 255, 255, 0.05); border: 1px solid var(--border-color); border-radius: 10px; padding: 1rem 1.2rem; margin-bottom: 1rem; text-align: center; box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2); }
-.uncommitted-box { background: transparent; border: 1px dashed var(--border-color); border-radius: 10px; padding: 0.8rem 1.2rem; margin-bottom: 1rem; text-align: center; }
-.commit-label { font-size: 0.7rem; font-weight: 700; letter-spacing: 1px; color: var(--text-muted); text-transform: uppercase; }
-.commit-main-info { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 6px; }
-.commit-standout-logo { width: 36px; height: 36px; object-fit: contain; }
-.commit-school-name { font-size: 1.1rem; font-weight: 700; color: var(--text-main); letter-spacing: 0.5px; }
 .recruiting-section-title { font-size: 0.75rem; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 8px; margin-top: 8px; }
-.final-list-grid { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 0.8rem; }
-.final-school-card { background: var(--bg-hover); border: 1px solid var(--border-color); font-size: 0.85rem; color: var(--text-main); padding: 6px 12px; border-radius: 8px; display: inline-flex; align-items: center; gap: 8px; font-weight: 500; }
-.final-school-card.is-commit { background: var(--text-main); border-color: var(--text-main); color: var(--bg-dark); font-weight: 700; }
-.offers-flex { display: flex; flex-wrap: wrap; gap: 6px; }
-.offer-pill { background: transparent; border: 1px solid var(--border-color); color: var(--text-muted); font-size: 0.75rem; padding: 5px 10px; border-radius: 6px; display: inline-flex; align-items: center; gap: 6px; font-weight: 500; }
 
-.accolades-list { display: flex; flex-direction: column; gap: 8px; }
-.accolade-pill { background: var(--bg-hover); border: 1px solid var(--border-color); color: var(--text-main); padding: 10px 14px; border-radius: 8px; font-size: 0.8rem; display: flex; align-items: center; gap: 12px; cursor: pointer; transition: all 0.2s ease; font-weight: 600; }
-.accolade-pill:hover { background: rgba(255, 255, 255, 0.12); border-color: var(--accent-main); transform: translateY(-1px); }
 .accolade-logo { height: 24px; width: 24px; object-fit: contain; flex-shrink: 0; }
 
-.scouting-report-full { background: rgba(255, 255, 255, 0.03); border: 1px solid var(--border-color); border-radius: 10px; padding: 1.5rem; margin-bottom: 1.5rem; text-align: left; }
-.scouting-report-full h3 { font-size: 1rem; margin-bottom: 0.75rem; color: var(--text-main); font-weight: 700; }
-.scouting-report-full p { color: var(--text-muted); line-height: 1.7; margin-bottom: 1.5rem; font-size: 0.88rem; }
-.scouting-columns { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; font-size: 0.85rem; }
-
-.stats-box-full { background: rgba(255,255,255,0.03); border: 1px solid var(--border-color); border-radius: 10px; padding: 1.5rem; text-align: left; }
 .profile-stats-table-wrapper { overflow-x: auto; margin-top: 0.8rem; }
 .profile-stats-table { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
 .profile-stats-table th { background: rgba(255, 255, 255, 0.02); color: var(--text-muted); padding: 10px 12px; font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.5px; border-bottom: 1px solid var(--border-color); text-align: center; }
 .profile-stats-table td { padding: 12px 10px; border-bottom: 1px solid rgba(255,255,255,0.05); text-align: center; font-weight: 500; }
 .profile-stats-table tr:hover td { background: rgba(255, 255, 255, 0.02); }
 
-.back-btn { background: transparent; border: 1px solid var(--border-color); color: var(--text-main); padding: 8px 16px; border-radius: 8px; font-size: 0.8rem; cursor: pointer; margin-bottom: 1.25rem; display: inline-flex; align-items: center; gap: 6px; transition: all 0.2s ease; font-weight: 600; }
+.back-btn { background: transparent; border: 1px solid var(--border-color); color: var(--text-main); padding: 8px 16px; border-radius: 3px; font-size: 0.8rem; cursor: pointer; margin-bottom: 1.25rem; display: inline-flex; align-items: center; gap: 6px; transition: all 0.2s ease; font-weight: 600; }
 .back-btn:hover { background: var(--bg-hover); }
 
-.school-detail-header { display: flex; justify-content: space-between; align-items: center; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 14px; padding: 1.75rem 2rem; margin-bottom: 1.5rem; gap: 20px; flex-wrap: wrap; }
+.school-detail-header { background: none; border: 0; display: flex; justify-content: space-between; align-items: center; padding: 1.75rem 0; margin-bottom: 1.5rem; gap: 20px; flex-wrap: wrap; border-top: 1px solid var(--border); padding-left: 0; padding-right: 0; }
 .school-detail-brand { display: flex; align-items: center; gap: 20px; }
 .school-detail-logo { width: 64px; height: 64px; object-fit: contain; }
 .school-detail-stats { display: flex; gap: 1.5rem; align-items: center; }
-.school-stat-card { background: rgba(255, 255, 255, 0.03); border: 1px solid var(--border-color); padding: 12px 20px; border-radius: 10px; text-align: center; }
+.school-stat-card { background: none; border: 0; padding: 12px 0; text-align: center; border-top: 1px solid var(--border); padding-left: 0; padding-right: 0; }
 .school-stat-val { font-size: 1.3rem; font-weight: 700; color: var(--text-main); }
 .school-stat-lbl { font-size: 0.7rem; color: var(--text-muted); text-transform: uppercase; margin-top: 2px; }
 
 .school-commits-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 1rem; margin-top: 1rem; }
-.commit-player-card { background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 12px; padding: 1.2rem; display: flex; align-items: center; gap: 16px; cursor: pointer; transition: all 0.2s ease; }
-.commit-player-card:hover { background: var(--bg-hover); transform: translateY(-2px); }
+.commit-player-card { background: none; border: 0; padding: 1.2rem 0; display: flex; align-items: center; gap: 16px; cursor: pointer; transition: all 0.2s ease; border-top: 1px solid var(--border); padding-left: 0; padding-right: 0; }
+.commit-player-card:hover {}
 
 /* About Me & Feedback Styles */
-.about-card { background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 14px; padding: 2.5rem; max-width: 900px; margin: 0 auto; text-align: left; }
+.about-card { background: none; border: 0; padding: 2.5rem 0; max-width: 900px; margin: 0 auto; text-align: left; border-top: 1px solid var(--border); padding-left: 0; padding-right: 0; }
 .about-card h2 { font-size: 1.6rem; margin-bottom: 1rem; color: var(--text-main); }
 .about-card p { color: var(--text-muted); line-height: 1.8; margin-bottom: 1.2rem; font-size: 0.95rem; }
-.feedback-section { margin-top: 2.5rem; padding-top: 2rem; border-top: 1px solid var(--border-color); }
+.feedback-section { margin-top: 2.5rem; padding-top: 2rem; }
 .feedback-form { display: flex; flex-direction: column; gap: 14px; margin-top: 1rem; }
-.feedback-textarea { background: rgba(255, 255, 255, 0.03); border: 1px solid var(--border-color); color: var(--text-main); padding: 12px 14px; border-radius: 8px; font-size: 0.85rem; outline: none; resize: vertical; min-height: 120px; }
+.feedback-textarea { background: rgba(255, 255, 255, 0.03); border: 1px solid var(--border-color); color: var(--text-main); padding: 12px 14px; border-radius: 3px; font-size: 0.85rem; outline: none; resize: vertical; min-height: 120px; }
 .feedback-textarea:focus { border-color: var(--accent-main); }
-.feedback-success { background: rgba(39, 174, 96, 0.15); border: 1px solid #2ecc71; color: #2ecc71; padding: 12px 16px; border-radius: 8px; font-size: 0.85rem; margin-top: 1rem; display: none; }
+.feedback-success { background: rgba(39, 174, 96, 0.15); border: 1px solid #2ecc71; color: #2ecc71; padding: 12px 16px; border-radius: 3px; font-size: 0.85rem; margin-top: 1rem; display: none; }
 
 @media (max-width: 900px) {
-  .profile-top-row { flex-direction: column; }
-  .scouting-columns { grid-template-columns: 1fr; }
-  .profile-header { flex-direction: column; align-items: flex-start; }
-  .profile-header-left { flex-direction: column; align-items: flex-start; }
+  
+  
+  
+  
   .controls-bar, .stats-controls-bar { flex-direction: column; align-items: stretch; }
   .search-input { width: 100%; }
   .filter-group { width: 100%; justify-content: space-between; }
   .sub-nav-group { justify-content: center; }
   .school-detail-header { flex-direction: column; align-items: flex-start; }
   .pos-filter-wrapper { width: 100%; justify-content: space-between; }
-  .bio-badge { flex: 1 1 calc(50% - 8px); max-width: 100%; }
+  
 }
 
 /* Load / error state shown while the recruiting sheet is fetched, and when
@@ -436,7 +354,6 @@ body {
 
 h1, h2, h3, h4, h5,
 .recruiting-section-title,
-.profile-name-row,
 .nav-btn,
 .sub-nav-btn {
   font-family: 'Barlow Semi Condensed', system-ui, sans-serif;
@@ -460,66 +377,49 @@ h1, h2, h3, h4, h5,
 .nav-btn:hover { background: var(--card-hover); color: var(--text-main); }
 
 .nav-btn.active {
-  background: var(--accent-soft);
-  color: var(--accent);
-  border-color: var(--accent);
+  background: var(--accent-soft); color: var(--accent); border-color: var(--accent);
 }
 
 .sub-nav-group { display: flex; gap: 0.35rem; flex-wrap: wrap; }
 
 .sub-nav-btn {
-  background: var(--card-bg);
   color: var(--text-muted);
-  border: 1px solid var(--border);
-  border-radius: var(--r-pill);
   padding: 0.32rem 0.85rem;
   font-size: 0.78rem;
   text-transform: uppercase;
   cursor: pointer;
   transition: all 0.15s ease;
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
 }
 
-.sub-nav-btn:hover { border-color: var(--accent-dark); color: var(--text-main); }
-.sub-nav-btn.active { background: var(--accent); border-color: var(--accent); color: var(--accent-contrast); }
+.sub-nav-btn:hover { color: var(--text-main); }
+.sub-nav-btn.active { background: none; border: 0; color: var(--accent); border-bottom-color: var(--accent); }
 
 /* ---- Surfaces ---- */
-.recruiting-box,
-.profile-card,
+/* .profile-card stays flat */
 .about-card,
 .query-builder-box,
-.spec-box,
-.stats-box-full,
 .school-stat-card,
-.commit-standout-box,
-.uncommitted-box,
 .feedback-section {
-  background: var(--card-bg);
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  box-shadow: var(--shadow-soft);
+  border-top: 1px solid var(--border);
+  padding-left: 0;
+  padding-right: 0;
 }
 
 .recruiting-section-title {
-  font-size: 0.92rem;
-  text-transform: uppercase;
-  letter-spacing: 0.8px;
-  color: var(--accent);
-  border-bottom: 1px solid var(--border);
-  padding-bottom: 0.5rem;
-  margin-bottom: 0.85rem;
+  font-size: 0.92rem; text-transform: uppercase; letter-spacing: 0.8px; color: var(--accent);
+  border-bottom: 1px solid var(--border); padding-bottom: 0.5rem; margin-bottom: 0.85rem;
 }
 
 /* ---- Controls ---- */
 .controls-bar,
 .stats-controls-bar {
-  display: flex;
-  gap: 0.6rem;
-  flex-wrap: wrap;
-  align-items: center;
-  background: var(--card-bg);
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  padding: 0.7rem 0.9rem;
+  background: none; border: 0;
+  display: flex; gap: 0.6rem; flex-wrap: wrap; align-items: center; padding: 0.7rem 0;
+  border-top: 1px solid var(--border); padding-left: 0; padding-right: 0;
 }
 
 .search-input,
@@ -542,29 +442,17 @@ h1, h2, h3, h4, h5,
 }
 
 .pos-pill {
-  background: var(--bg-color);
-  border: 1px solid var(--border);
-  color: var(--text-muted);
-  border-radius: var(--r-pill);
-  padding: 0.25rem 0.7rem;
-  font-size: 0.76rem;
-  cursor: pointer;
-  transition: all 0.15s ease;
+  color: var(--text-muted); padding: 0.25rem 0.7rem; font-size: 0.76rem; cursor: pointer;
+  transition: all 0.15s ease; background: none; border: 0; border-bottom: 2px solid transparent;
+  border-radius: 0;
 }
 
-.pos-pill.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.pos-pill.active { background: none; border: 0; color: var(--accent); border-bottom-color: var(--accent); }
 
 .query-btn {
-  background: var(--accent);
-  color: var(--accent-contrast);
-  border: none;
-  border-radius: var(--r-sm);
-  padding: 0.4rem 0.85rem;
-  font-family: 'Barlow Semi Condensed', sans-serif;
-  font-size: 0.78rem;
-  text-transform: uppercase;
-  cursor: pointer;
-  transition: filter 0.15s ease;
+  background: var(--accent); color: var(--accent-contrast); border: none; border-radius: var(--r-sm);
+  padding: 0.4rem 0.85rem; font-family: 'Barlow Semi Condensed', sans-serif; font-size: 0.78rem;
+  text-transform: uppercase; cursor: pointer; transition: filter 0.15s ease;
 }
 
 .query-btn:hover { filter: brightness(1.12); }
@@ -572,19 +460,13 @@ h1, h2, h3, h4, h5,
 .query-btn-toggle { background: var(--card-hover); color: var(--text-main); border: 1px solid var(--border); }
 
 .query-badge {
-  background: var(--accent-soft);
-  color: var(--accent);
-  border-radius: var(--r-pill);
-  padding: 0.1rem 0.5rem;
-  font-size: 0.72rem;
-  font-weight: 700;
+  background: var(--accent-soft); color: var(--accent); border-radius: var(--r-pill); padding: 0.1rem 0.5rem;
+  font-size: 0.72rem; font-weight: 700;
 }
 
 /* ---- Tables ---- */
 .table-container {
-  background: var(--card-bg);
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
+  background: none; border: 0;
   /* auto, not hidden: rounded corners still clip, but a table wider than
      the window (the stats table on a laptop) scrolls instead of losing
      its right-hand columns. */
@@ -623,9 +505,7 @@ tbody tr:hover { background: var(--card-hover); }
 tbody tr:last-child td { border-bottom: none; }
 
 .rank-num {
-  font-family: 'Barlow Semi Condensed', sans-serif;
-  font-weight: 700;
-  color: var(--text-muted);
+  font-family: 'Barlow Semi Condensed', sans-serif; font-weight: 700; color: var(--text-muted);
 }
 
 .player-name { font-weight: 600; }
@@ -635,15 +515,11 @@ tbody tr:last-child td { border-bottom: none; }
    wordmarks and shields — cropping them to a circle cut off most of the
    logo, so they're shown whole. */
 .player-avatar-sm {
-  border-radius: 50%;
-  object-fit: cover;
-  background: var(--bg-color);
-  border: 1px solid var(--border);
+  border-radius: 50%; object-fit: cover; background: var(--bg-color); border: 1px solid var(--border);
 }
 
 .school-logo,
 .school-logo-lg,
-.commit-standout-logo,
 .accolade-logo {
   border-radius: 0;
   object-fit: contain;
@@ -659,21 +535,16 @@ tbody tr:last-child td { border-bottom: none; }
 
 /* ---- Ratings, stars, pills ---- */
 .rating-pill {
-  background: var(--accent-soft);
-  color: var(--accent);
-  border: 1px solid var(--accent-soft-strong);
-  border-radius: var(--r-pill);
-  padding: 0.12rem 0.55rem;
-  font-family: 'Barlow Semi Condensed', sans-serif;
-  font-weight: 700;
-  font-size: 0.82rem;
+  background: var(--accent-soft); color: var(--accent); border: 1px solid var(--accent-soft-strong);
+  border-radius: var(--r-pill); padding: 0.12rem 0.55rem; font-family: 'Barlow Semi Condensed', sans-serif;
+  font-weight: 700; font-size: 0.82rem;
 }
 
 .stars-5 { color: var(--gold); letter-spacing: 1px; }
 .stars-4 { color: var(--accent); letter-spacing: 1px; }
 .stars-3 { color: var(--text-muted); letter-spacing: 1px; }
 
-.badge-pos, .badge-class, .badge-intl, .commit-tag, .offer-pill, .accolade-pill {
+.badge-pos, .badge-class, .badge-intl, .commit-tag {
   display: inline-flex;
   align-items: center;
   gap: 0.3rem;
@@ -690,100 +561,35 @@ tbody tr:last-child td { border-bottom: none; }
 .commit-tag { color: var(--win); border-color: rgba(61, 220, 132, 0.3); }
 
 /* ---- Player profile ---- */
-.profile-header {
-  display: flex;
-  gap: 1.2rem;
-  align-items: center;
-  padding: 1.1rem;
-  background: linear-gradient(140deg, var(--accent-soft), var(--card-bg) 62%);
-  border: 1px solid var(--border);
-  border-radius: var(--r-lg);
-}
-
-.player-avatar-lg {
-  width: 116px;
-  height: 116px;
-  border-radius: var(--r-md);
-  object-fit: cover;
-  border: 2px solid var(--border);
-  background: var(--bg-color);
-}
-
-.profile-name-row { font-size: 1.85rem; line-height: 1.1; }
-
-.bio-badges-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
-  gap: 0.5rem;
-}
-
-.bio-badge {
-  background: var(--bg-color);
-  border: 1px solid var(--border);
-  border-radius: var(--r-sm);
-  padding: 0.45rem 0.6rem;
-}
-
-.bio-badge-label {
-  display: block;
-  font-size: 0.66rem;
-  text-transform: uppercase;
-  letter-spacing: 0.6px;
-  color: var(--text-muted);
-}
-
-.bio-badge-val { font-weight: 600; font-size: 0.95rem; }
-
-.spec-item { display: flex; justify-content: space-between; padding: 0.3rem 0; border-bottom: 1px solid var(--border); }
-.spec-item:last-child { border-bottom: none; }
-.spec-label { color: var(--text-muted); font-size: 0.82rem; }
-.spec-value { font-weight: 600; font-size: 0.88rem; }
-
-.scouting-report-full { line-height: 1.6; color: var(--text-muted); }
-.scouting-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 1rem; }
 
 /* ---- School rankings ---- */
 .school-detail-header {
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-  background: linear-gradient(140deg, var(--accent-soft), var(--card-bg) 62%);
-  border: 1px solid var(--border);
-  border-radius: var(--r-lg);
-  padding: 1rem 1.2rem;
+  background: none; border: 0;
+  display: flex; align-items: center; gap: 1rem; padding: 1rem 0; border-top: 1px solid var(--border);
+  padding-left: 0; padding-right: 0;
 }
 
 .school-detail-logo { width: 78px; height: 78px; object-fit: contain; }
 .school-detail-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 0.6rem; }
-.school-stat-card { padding: 0.7rem; text-align: center; }
+.school-stat-card { padding: 0.7rem 0; text-align: center; }
 .school-stat-lbl { display: block; font-size: 0.68rem; text-transform: uppercase; color: var(--text-muted); letter-spacing: 0.6px; }
 .school-stat-val { font-family: 'Barlow Semi Condensed', sans-serif; font-size: 1.4rem; font-weight: 700; color: var(--accent); }
 
 .school-commits-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 0.7rem; }
 
 .commit-player-card {
-  display: flex;
-  gap: 0.7rem;
-  align-items: center;
-  background: var(--card-bg);
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  padding: 0.7rem;
-  cursor: pointer;
-  transition: border-color 0.15s ease, transform 0.15s ease;
+  background: none; border: 0;
+  display: flex; gap: 0.7rem; align-items: center; padding: 0.7rem 0; cursor: pointer;
+  transition: border-color 0.15s ease, transform 0.15s ease; border-top: 1px solid var(--border);
+  padding-left: 0; padding-right: 0;
 }
 
-.commit-player-card:hover { border-color: var(--accent); transform: translateY(-2px); }
+.commit-player-card:hover {}
 
 /* ---- Back button ---- */
 .back-btn {
-  background: var(--card-bg);
-  border: 1px solid var(--border);
-  color: var(--text-main);
-  border-radius: var(--r-pill);
-  padding: 0.35rem 0.9rem;
-  font-size: 0.82rem;
-  cursor: pointer;
+  background: var(--card-bg); border: 1px solid var(--border); color: var(--text-main);
+  border-radius: var(--r-pill); padding: 0.35rem 0.9rem; font-size: 0.82rem; cursor: pointer;
   transition: all 0.15s ease;
 }
 
@@ -806,23 +612,17 @@ tbody tr:last-child td { border-bottom: none; }
 
 /* ---- Feedback ---- */
 .feedback-textarea {
-  background: var(--bg-color);
-  color: var(--text-main);
-  border: 1px solid var(--border);
-  border-radius: var(--r-sm);
-  padding: 0.7rem;
-  font-family: inherit;
-  width: 100%;
-  resize: vertical;
+  background: var(--bg-color); color: var(--text-main); border: 1px solid var(--border);
+  border-radius: var(--r-sm); padding: 0.7rem; font-family: inherit; width: 100%; resize: vertical;
 }
 
 .feedback-textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 .feedback-success { color: var(--win); font-weight: 600; }
 
 @media (max-width: 760px) {
-  .profile-header { flex-direction: column; text-align: center; }
-  .player-avatar-lg { width: 96px; height: 96px; }
-  .profile-name-row { font-size: 1.45rem; }
+  
+  
+  
   .table-container { overflow-x: auto; }
 }
 
@@ -885,10 +685,8 @@ tbody tr:last-child td { border-bottom: none; }
 
 /* ---- Recruiting section header ---- */
 
-
 /* Deliberately large and left-aligned, the way a recruiting site leads
    with its masthead. */
-
 
 /* ---- Footer ---- */
 .footer {
@@ -899,11 +697,7 @@ tbody tr:last-child td { border-bottom: none; }
 }
 
 .footer-container {
-  display: grid;
-  grid-template-columns: 2fr 1fr 1fr;
-  gap: 2rem;
-  max-width: 1200px;
-  margin: 0 auto;
+  display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 2rem; max-width: 1200px; margin: 0 auto;
 }
 
 .footer-logo { height: 40px; width: auto; margin-bottom: 0.7rem; }
@@ -941,17 +735,9 @@ tbody tr:last-child td { border-bottom: none; }
 @media (max-width: 860px) {
   .nav-toggle { display: block; }
   .nav-links {
-    display: none;
-    position: absolute;
-    top: 100%;
-    left: 0;
-    right: 0;
-    flex-direction: column;
-    align-items: stretch;
-    background: var(--card-bg);
-    border-bottom: 1px solid var(--border);
-    padding: 0.6rem 1rem;
-  }
+  display: none; position: absolute; top: 100%; left: 0; right: 0; flex-direction: column; align-items: stretch;
+  background: var(--card-bg); border-bottom: 1px solid var(--border); padding: 0.6rem 1rem;
+}
   .nav-links.active { display: flex; }
   .navbar { position: relative; }
   .footer-container { grid-template-columns: 1fr; gap: 1.4rem; }
@@ -1065,27 +851,17 @@ body.modal-open { overflow: hidden; }
 }
 .school-modal-close:hover { border-color: var(--accent); color: var(--accent); }
 
-.school-modal-head {
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-  flex-wrap: wrap;
-  padding-right: 2.6rem;
-  margin-bottom: 1rem;
-}
-.school-modal-logo { width: 64px; height: 64px; object-fit: contain; }
-.school-modal-title { flex: 1; min-width: 160px; }
-.school-modal-title h2 { font-size: 1.6rem; line-height: 1.1; text-transform: uppercase; }
-.school-modal-sub { color: var(--text-muted); font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.6px; margin-top: 2px; }
+.school-modal-head { display: flex; align-items: flex-start; gap: 1rem; padding-right: 2.6rem; padding-bottom: 0.8rem; margin-bottom: 0.7rem; border-bottom: 2px solid var(--accent); }
+.school-modal-logo { width: clamp(64px, 18vw, 96px); height: auto; aspect-ratio: 1; object-fit: contain; flex: none; }
+.school-modal-title { flex: 1; min-width: 0; }
+.school-modal-title h2 { font-size: clamp(1.4rem, 5vw, 1.9rem); line-height: 1.1; }
+.school-modal-title h2 span { color: var(--text-muted); font-weight: 600; }
+.school-modal-title p { margin: 0; line-height: 1.5; font-size: 0.93rem; }
+.school-modal-sub { color: var(--text-muted); margin-bottom: 0.35rem !important; }
+.school-modal-title .school-stat-val { font-family: inherit; font-size: inherit; font-weight: 700; }
+.school-stars { display: flex; align-items: baseline; gap: 0.4rem; font-size: 0.93rem; line-height: 1.5; }
+.school-modal-year { margin-bottom: 0.8rem; }
 
-.school-modal-stats {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 0.6rem;
-  margin-bottom: 1rem;
-}
-.school-modal-stats .school-stat-card { padding: 0.75rem 0.5rem; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.35rem; }
-.of-n { text-transform: none; letter-spacing: 0; }
 
 /* ============================================================
    Phones: rows become stacked cards so nothing scrolls sideways.
@@ -1168,11 +944,9 @@ body.modal-open { overflow: hidden; }
     padding: 1rem 0.75rem 2rem;
   }
   .school-modal-head { gap: 0.7rem; }
-  .school-modal-logo { width: 48px; height: 48px; }
-  .school-modal-title h2 { font-size: 1.25rem; }
   .school-modal-year { width: 100%; }
   .school-modal-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .school-modal .table-container { border-radius: var(--r-md); }
+  .school-modal .table-container {}
 }
 
 /* ============================================================
@@ -1279,16 +1053,11 @@ body.modal-open { overflow: hidden; }
 a.query-btn { text-decoration: none; display: inline-flex; align-items: center; }
 
 /* School logos and colours in the final list and offers */
-.final-school-card { border-left: 4px solid var(--school-color, var(--border-color)); padding-left: 10px; }
-.final-school-card.is-commit { border-left-color: var(--school-color, var(--text-main)); box-shadow: inset 0 0 0 1px var(--school-color, transparent); }
-.final-school-logo { width: 26px; height: 26px; object-fit: contain; flex-shrink: 0; }
-.offer-pill { border-left: 3px solid var(--school-color, var(--border-color)); }
-.offer-logo { width: 18px; height: 18px; object-fit: contain; flex-shrink: 0; }
 
 /* ---------- Class summary strip ---------- */
 .class-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(0, 1.4fr); gap: 0.75rem; margin: -0.5rem 0 1.25rem; }
 .class-summary[hidden] { display: none; }
-.cs-item { position: relative; overflow: hidden; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 12px; padding: 0.7rem 0.9rem; display: flex; flex-direction: column; gap: 2px; text-align: left; font: inherit; color: var(--text-main); }
+.cs-item { background: none; border: 0; position: relative; overflow: hidden; padding: 0.7rem 0.9rem; display: flex; flex-direction: column; gap: 2px; text-align: left; font: inherit; color: var(--text-main); border-bottom: 1px solid var(--border); }
 .cs-item b { font-family: 'Barlow Semi Condensed', sans-serif; font-size: 1.45rem; line-height: 1.1; }
 .cs-item span { font-size: 0.78rem; color: var(--text-muted); }
 .cs-item em { font-style: normal; opacity: 0.75; }
@@ -1300,7 +1069,7 @@ a.query-btn { text-decoration: none; display: inline-flex; align-items: center; 
 .cs-top b { font-size: 1.1rem; }
 @media (max-width: 760px) {
   .class-summary { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.45rem; margin-top: -0.25rem; }
-  .cs-item { padding: 0.5rem 0.55rem; border-radius: 10px; }
+  .cs-item { padding: 0.5rem 0.55rem; }
   .cs-item b { font-size: 1.15rem; }
   .cs-item span { font-size: 0.66rem; line-height: 1.2; }
   .cs-item em { display: none; }
@@ -1313,24 +1082,9 @@ a.query-btn { text-decoration: none; display: inline-flex; align-items: center; 
 .grade-avg { display: block; font-size: 0.72rem; color: var(--text-muted); margin-top: 3px; }
 
 /* ---------- Profile: commit chip, school colour, prev / next ---------- */
-.profile-name-row { flex-wrap: wrap; }
-.profile-commit-chip { display: inline-flex; align-items: center; gap: 8px; padding: 4px 12px 4px 6px; border-radius: 999px; border: 1px solid var(--school-color, var(--border-color)); background: color-mix(in srgb, var(--school-color, transparent) 18%, transparent); color: var(--text-main); font-family: 'Barlow Semi Condensed', system-ui, sans-serif; letter-spacing: 0; text-transform: none; font-weight: 600; font-size: 0.9rem; line-height: 1.2; cursor: pointer; }
-.profile-commit-chip img { width: 26px; height: 26px; object-fit: contain; }
-.profile-commit-chip.open { padding: 4px 12px; cursor: default; color: var(--text-muted); font-weight: 500; font-size: 0.9rem; }
-.profile-header { border-top: 4px solid var(--school-color, transparent); background-image: linear-gradient(120deg, color-mix(in srgb, var(--school-color, transparent) 16%, transparent), transparent 55%); }
-.profile-nav { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; margin-bottom: 1rem; }
-.profile-nav-pos { font-size: 0.8rem; color: var(--text-muted); text-align: center; }
-.profile-nav-right { display: flex; gap: 0.5rem; }
-.profile-nav-btn { background: transparent; border: 1px solid var(--border-color); color: var(--text-main); border-radius: 999px; padding: 5px 12px; font-family: inherit; font-weight: 600; font-size: 0.8rem; cursor: pointer; }
-.profile-nav-btn:hover { border-color: var(--accent); color: var(--accent); }
-@media (max-width: 600px) {
-  .profile-nav-pos { display: none; }
-  .profile-nav-btn span { display: none; }
-}
 
 .stat-warn { font-size: 0.75rem; color: #e0a24a; margin: -0.2rem 0 0.5rem; }
 
-.bio-badge-sub { display: block; font-size: 0.68rem; color: var(--text-muted); margin-top: 2px; line-height: 1.2; }
 .commit-flip-note { font-size: 0.75rem; color: var(--text-muted); margin-top: 6px; }
 
 /* ==========================================================================
@@ -1338,8 +1092,9 @@ a.query-btn { text-decoration: none; display: inline-flex; align-items: center; 
    ========================================================================== */
 .summer-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
 .summer-card {
-  background: var(--card-bg); border: 1px solid var(--border); border-radius: var(--r-lg);
-  padding: 1rem 1.1rem; display: flex; flex-direction: column; gap: 0.6rem; min-width: 0;
+  background: none; border: 0;
+  padding: 1rem 0; display: flex; flex-direction: column; gap: 0.6rem; min-width: 0;
+  border-top: 1px solid var(--border); padding-left: 0; padding-right: 0;
 }
 .summer-wide { grid-column: 1 / -1; }
 .summer-head { display: flex; flex-direction: column; gap: 0.1rem; }
@@ -1377,15 +1132,15 @@ a.query-btn { text-decoration: none; display: inline-flex; align-items: center; 
 .summer-steps.folded li.done { display: none; }
 .summer-steps li.current { border-color: var(--accent); color: var(--text-main); }
 .summer-tabs { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-bottom: 1rem; }
-.summer-tabs button { border: 1px solid var(--border); background: var(--card-bg); color: var(--text-muted); font: inherit; font-size: 0.82rem; font-weight: 700; padding: 0.4rem 0.9rem; border-radius: var(--r-pill); cursor: pointer; }
-.summer-tabs button.active { background: var(--accent); border-color: var(--accent); color: var(--accent-contrast); }
+.summer-tabs button { color: var(--text-muted); font: inherit; font-size: 0.82rem; font-weight: 700; padding: 0.4rem 0.9rem; cursor: pointer; background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; }
+.summer-tabs button.active { background: none; border: 0; color: var(--accent); border-bottom-color: var(--accent); }
 .summer-note { color: var(--text-muted); font-size: 0.8rem; margin: 0; }
 .summer-subhead { margin: 0.8rem 0 0.35rem; font-size: 0.85rem; color: var(--text-main); }
 .summer-table tr.cutline td { border-bottom: 2px solid var(--accent); }
 .summer-round h4 { margin: 0.5rem 0 0.35rem; font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); }
 .summer-games { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 0.4rem; }
-.summer-game { display: flex; flex-direction: column; gap: 2px; background: var(--bg-color); border: 1px solid var(--border); border-radius: var(--r-md); padding: 0.45rem 0.65rem; font-size: 0.85rem; cursor: pointer; }
-.summer-game:hover { border-color: var(--accent); }
+.summer-game { background: none; border: 0; display: flex; flex-direction: column; gap: 2px; padding: 0.45rem 0; font-size: 0.85rem; cursor: pointer; border-top: 1px solid var(--border); padding-left: 0; padding-right: 0; }
+.summer-game:hover {}
 .summer-game > span { display: flex; justify-content: space-between; gap: 0.5rem; color: var(--text-muted); }
 .summer-game > span.won { color: var(--text-main); font-weight: 700; }
 .summer-game small { color: var(--text-muted); font-size: 0.7rem; }
@@ -1395,7 +1150,7 @@ a.query-btn { text-decoration: none; display: inline-flex; align-items: center; 
 .summer-leaders li small { color: var(--text-muted); margin-left: 0.3rem; }
 .summer-leaders li b { float: right; }
 .summer-sheet { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.6); z-index: 1000; display: flex; align-items: flex-start; justify-content: center; padding: 4vh 16px; overflow-y: auto; }
-.summer-sheet-card { background: var(--card-bg); border: 1px solid var(--border); border-radius: var(--r-lg); padding: 1rem 1.1rem 1.2rem; width: min(820px, 100%); }
+.summer-sheet-card { background: none; border: 0; padding: 1rem 0 1.2rem; width: min(820px, 100%); border-top: 1px solid var(--border); padding-left: 0; padding-right: 0; }
 .summer-sheet-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; }
 .summer-sheet-top h3 { margin: 0.15rem 0 0; color: var(--text-main); font-size: 1.2rem; }
 .summer-close { border: 1px solid var(--border); background: transparent; color: var(--text-main); font-size: 1.3rem; line-height: 1; width: 2rem; height: 2rem; border-radius: 50%; cursor: pointer; }
@@ -1416,10 +1171,10 @@ a.query-btn { text-decoration: none; display: inline-flex; align-items: center; 
 }
 
 /* Summer: which summer, and playing it here */
-.summer-source { display: inline-flex; gap: 0.25rem; margin-left: auto; background: var(--card-bg); border: 1px solid var(--border); border-radius: var(--r-pill); padding: 3px; }
-.summer-source button { border: 0; background: transparent; color: var(--text-muted); font: inherit; font-size: 0.78rem; font-weight: 700; padding: 0.3rem 0.75rem; border-radius: var(--r-pill); cursor: pointer; }
-.summer-source button.active { background: var(--accent); color: var(--accent-contrast); }
-.summer-sim { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; margin: 0 0 0.9rem; padding: 0.75rem 0.9rem; background: var(--card-bg); border: 1px solid var(--border); border-radius: var(--r-lg); }
+.summer-source { background: none; border: 0; display: inline-flex; gap: 0.25rem; margin-left: auto; padding: 3px 0; }
+.summer-source button { background: transparent; border: 0; color: var(--text-muted); font: inherit; font-size: 0.78rem; font-weight: 700; padding: 0.3rem 0.75rem; cursor: pointer; }
+.summer-source button.active { background: none; border: 0; color: var(--accent); border-bottom-color: var(--accent); }
+.summer-sim { background: none; border: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; margin: 0 0 0.9rem; padding: 0.75rem 0; border-top: 1px solid var(--border); padding-left: 0; padding-right: 0; }
 .summer-sim-btn { font: inherit; font-size: 0.85rem; font-weight: 700; padding: 0.5rem 0.95rem; border-radius: var(--r-pill); border: 1px solid var(--border); background: transparent; color: var(--text-main); cursor: pointer; }
 .summer-sim-btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-contrast); }
 .summer-sim-btn:hover { filter: brightness(1.08); }
@@ -1427,8 +1182,12 @@ a.query-btn { text-decoration: none; display: inline-flex; align-items: center; 
 @media (max-width: 600px) { .summer-source { margin-left: 0; } .summer-sim-btn { flex: 1 1 auto; } }
 
 /* Box scores: starters marked and bold, a rule above the bench. */
-.starter-badge { display: inline-flex; align-items: center; justify-content: center; width: 1.05rem; height: 1.05rem; margin-right: 0.35rem;
-  border-radius: 4px; background: var(--accent, #F0761F); color: var(--accent-contrast, #140a03); font-size: 0.62rem; font-weight: 800; line-height: 1; vertical-align: 1px; }
+.starter-badge {
+  display: inline-flex; align-items: center; justify-content: center; width: 1.05rem; height: 1.05rem;
+  margin-right: 0.35rem; border-radius: 3px; background: var(--accent, #F0761F);
+  color: var(--accent-contrast, #140a03); font-size: 0.62rem; font-weight: 800; line-height: 1;
+  vertical-align: 1px;
+}
 .summer-box tr.is-starter td:first-child { font-weight: 700; }
 .summer-box tr.bench-start td { border-top: 1px solid var(--border); }
 
@@ -1477,10 +1236,10 @@ a.query-btn { text-decoration: none; display: inline-flex; align-items: center; 
 /* ---- Accolade rosters ---- */
 .roster-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; margin-bottom: 1rem; }
 .roster-controls .select-input { margin-left: auto; }
-.roster-seg { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--border); border-radius: var(--r-pill); overflow: hidden; }
+.roster-seg { background: none; border: 0; display: inline-flex; flex-wrap: wrap; overflow: hidden; }
 .roster-seg button { background: transparent; border: 0; color: var(--text-muted); font: 600 0.78rem 'Barlow Semi Condensed', sans-serif; padding: 0.4rem 0.8rem; cursor: pointer; }
-.roster-seg button.active { background: var(--accent); color: #fff; }
-.roster-board { border: 1px solid var(--border); border-radius: var(--r-lg); overflow: hidden; background: var(--card-bg); margin-bottom: 1.2rem; }
+.roster-seg button.active { background: none; border: 0; color: var(--accent); border-bottom-color: var(--accent); }
+.roster-board { background: none; border: 0; overflow: hidden; margin-bottom: 1.2rem; border-top: 1px solid var(--border); padding-left: 0; padding-right: 0; }
 .roster-board table { width: 100%; }
 .roster-board thead th { position: static; }
 .roster-team { font-family: 'Barlow Semi Condensed', sans-serif; text-transform: uppercase; letter-spacing: 1px; font-size: 1rem; margin: 1.2rem 0 0.6rem; }
@@ -1491,7 +1250,7 @@ a.query-btn { text-decoration: none; display: inline-flex; align-items: center; 
 .roster-table tbody:first-of-type tr.roster-gap td { border-top: 0; padding-top: 0.7rem; }
 
 /* McDonald's All-Americans: the red board. */
-.roster-mcd .roster-board { background: #74151c; border-color: #94242d; }
+.roster-mcd .roster-board { background: none; border: 0; border-top: 1px solid var(--border); padding-left: 0; padding-right: 0; }
 .roster-mcd .roster-board thead th { background: #591014; color: #fff; border-color: #591014; }
 .roster-mcd .recruit-table tbody tr.recruit-row { background: #7c1b21; border-color: #8c2830; }
 .roster-mcd .recruit-table tbody tr.recruit-row:nth-child(even) { background: #6e151b; }
@@ -1541,13 +1300,13 @@ a.query-btn { text-decoration: none; display: inline-flex; align-items: center; 
 
 /* ---- National awards on the High School page ---- */
 .prep-poys { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 0.8rem; margin-top: 0.6rem; }
-.prep-poy { display: flex; flex-wrap: wrap; align-items: center; gap: 0.7rem 0.9rem; border: 1px solid var(--border); border-radius: 10px; padding: 0.8rem; }
+.prep-poy { display: flex; flex-wrap: wrap; align-items: center; gap: 0.7rem 0.9rem; border: 1px solid var(--border); border-radius: 3px; padding: 0.8rem; }
 .prep-poy > img { width: 64px; height: 64px; border-radius: 50%; object-fit: cover; object-position: top; background: var(--bg-hover); border: 1px solid var(--border); flex: none; }
 .prep-poy-who { flex: 1 1 180px; min-width: 0; display: flex; flex-direction: column; gap: 0.2rem; color: var(--text-main); }
 .prep-poy-who > .summer-player { font-size: 1.15rem; font-weight: 700; }
 .prep-poy-who small { color: var(--text-muted); }
 .prep-poy-tags { display: flex; flex-wrap: wrap; gap: 0.3rem; margin-top: 0.15rem; }
-.prep-poy-tags span { font-size: 0.68rem; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: var(--accent); background: var(--accent-soft); border-radius: 5px; padding: 0.15rem 0.4rem; }
+.prep-poy-tags span { font-size: 0.68rem; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: var(--accent); background: var(--accent-soft); border-radius: 3px; padding: 0.15rem 0.4rem; }
 .prep-poy .award-stats { flex: 1 1 220px; }
 .prep-aa { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 1.5rem; }
 .prep-aa .prep-list li > small:last-child { float: none; display: block; }
@@ -1569,3 +1328,46 @@ select.award-season { max-width: 100%; }
 
 /* The bar is only there once there is a season to move on. */
 .rp-band .rp-bar[hidden] { display: none; }
+
+/* ---------- The recruit's page: the same flat layout as the college and
+   draft player pages (rp/css/profile.css), in the recruiting orange. ---------- */
+.rc-profile { text-align: left; }
+.rc-profile-head { border-bottom: 2px solid var(--school-color, var(--accent)); padding-bottom: 0.8rem; }
+.rc-profile .player-avatar-lg { border-radius: 0; }
+.rc-profile .pf-lines .stars-5, .rc-profile .pf-lines .stars-4, .rc-profile .pf-lines .stars-3 { font-size: 1.05rem; letter-spacing: 1px; }
+.rc-rank-link { background: none; border: 0; padding: 0; margin: 0; font: 700 0.93rem 'Barlow Semi Condensed', sans-serif; color: var(--accent); cursor: pointer; text-transform: none; }
+.profile-commit-chip { display: inline-flex; align-items: center; gap: 0.3rem; padding: 0; margin: 0; border: 0; background: none; color: var(--accent); font: 700 0.93rem 'Barlow Semi Condensed', sans-serif; text-transform: none; letter-spacing: 0; cursor: pointer; vertical-align: bottom; }
+.profile-commit-chip img { width: 18px; height: 18px; object-fit: contain; }
+.profile-nav { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; max-width: 920px; margin: 0 auto 0.6rem; }
+.profile-nav-pos { font-size: 0.8rem; color: var(--text-muted); text-align: center; }
+.profile-nav-right { display: flex; gap: 1rem; }
+.profile-nav-btn { background: none; border: 0; padding: 0.35rem 0; color: var(--accent); font-family: inherit; font-weight: 700; font-size: 0.86rem; cursor: pointer; text-transform: uppercase; }
+@media (max-width: 600px) { .profile-nav-pos { display: none; } .profile-nav-btn span { display: none; } }
+.rc-schools { list-style: none; margin: 0 0 0.6rem; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 0 1rem; }
+.rc-schools li { display: flex; align-items: center; gap: 0.45rem; padding: 0.3rem 0; border-bottom: 1px solid var(--border); font-size: 0.92rem; min-width: 0; }
+.rc-schools li.is-commit { font-weight: 800; color: var(--accent); }
+.rc-logo { width: 20px; height: 20px; object-fit: contain; flex: none; }
+.rc-schools.offers li { color: var(--text-muted); }
+.rc-accolades { list-style: none; margin: 0; padding: 0; }
+.rc-accolades li { border-bottom: 1px solid var(--border); }
+.rc-accolades .accolade-pill { display: flex; align-items: center; gap: 0.6rem; width: 100%; margin: 0; padding: 0.4rem 0; background: none; border: 0; color: var(--text-main); font: 600 0.93rem 'Barlow Semi Condensed', sans-serif; text-align: left; text-transform: none; cursor: pointer; }
+.rc-accolades .accolade-pill:hover { color: var(--accent); }
+.rc-accolades .accolade-logo { width: 22px; height: 22px; object-fit: contain; flex: none; }
+.rc-profile .stats-box-full { padding: 0 0; margin: 0; }
+.rc-profile .rp-career-head, .rc-profile .summer-log h3 { border-bottom: 1px solid var(--border); padding-bottom: 0.25rem; }
+.rc-profile h4 { margin: 0.8rem 0 0.1rem; }
+.rc-profile .profile-stats-table th { background: none; }
+.rc-profile .profile-stats-table th, .rc-profile .profile-stats-table td { padding: 0.35rem 0.5rem; white-space: nowrap; }
+/* Underlined tabs */
+.sub-nav-btn, .sub-nav-btn.active, .pos-pill, .pos-pill.active, .summer-tabs button, .summer-tabs button.active, .roster-seg button, .roster-seg button.active, .summer-source button, .summer-source button.active {
+  background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; color: var(--text-muted); box-shadow: none;
+}
+.sub-nav-btn.active, .pos-pill.active, .summer-tabs button.active, .roster-seg button.active, .summer-source button.active { color: var(--accent); border-bottom-color: var(--accent); }
+.back-btn { background: none; border: 0; padding-left: 0; color: var(--accent); }
+.rp-band .rp-more { border-color: transparent; }
+/* Figures and labels are type, not chips. */
+.rating-pill, .badge-pos, .badge-class, .badge-intl, .commit-tag, .portal-badge, .portal-badge.scheduled, .portal-badge.portal, .sb {
+  background: none; border: 0; padding-left: 0; padding-right: 0;
+}
+.roster-mcd .recruit-row .badge-pos, .roster-mcd .recruit-row .rating-pill { background: none; border: 0; }
+.sb { margin-right: 0.45rem; }

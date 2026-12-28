@@ -119,6 +119,25 @@ const ScoutCore = (() => {
   }
 
   const UPSIDE = { 'A+': 6, A: 5, 'A-': 4, 'B+': 3, B: 2, 'B-': 1.5, 'C+': 1, C: 0.5 };
+  // How far the season itself stands out, whatever the scouting grade
+  // says: 3 historic, 2 elite, 1 great, 0 otherwise. Judged on box-score
+  // production and impact (BPM) together; a smaller conference asks more.
+  function seasonTier(player) {
+    const st = player.stats || {};
+    if (v0(st, 'gp') < 10 || v0(st, 'mpg') < 20) return 0;
+    const conf = player.conference;
+    const extra = !conf || player.isPro || POWER.includes(conf) ? 0 : 1;
+    const bpm = v0(st, 'bpm') - extra * 2;
+    const dom = v0(st, 'p40pts') * 0.55 + v0(st, 'p40reb') * 0.4 + v0(st, 'p40ast') * 0.7 + v0(st, 'p40stl') * 1.1
+      + v0(st, 'p40blk') * 0.85 - v0(st, 'p40tov') * 0.9 + v0(st, 'bpm') * 1.1 + (v0(st, 'tsPct') - 0.54) * 65 - extra * 4;
+    if (bpm >= 13 || (bpm >= 11.5 && dom >= 40)) return 3;
+    if (bpm >= 10.5 || (bpm >= 9 && dom >= 36)) return 2;
+    if ((bpm >= 8 && dom >= 30) || (bpm >= 6 && dom >= 38)) return 1;
+    return 0;
+  }
+  const CEILINGS = ['Rotation player', 'Starter', 'High-end starter', 'All-Star', 'All-NBA'];
+  const FLOORS = ['Two-way contract', 'Bench contributor', 'Rotation player', 'Solid starter'];
+
   function ceilingOf(player, ctx) {
     const st = player.stats || {};
     let u = UPSIDE[player.potentialGrade] !== undefined ? UPSIDE[player.potentialGrade] : 1.5;
@@ -126,7 +145,14 @@ const ScoutCore = (() => {
     const bpm = v0(st, 'bpm');
     u += bpm >= 11 ? 2 : bpm >= 7 ? 1 : 0;
     u += ctx.rank && ctx.rank <= 5 ? 2 : ctx.rank && ctx.rank <= 14 ? 1 : ctx.rank && ctx.rank > 45 ? -1 : 0;
-    return u >= 9 ? 'All-NBA' : u >= 7 ? 'All-Star' : u >= 5 ? 'High-end starter' : u >= 3 ? 'Starter' : 'Rotation player';
+    let level = u >= 9 ? 4 : u >= 7 ? 3 : u >= 5 ? 2 : u >= 3 ? 1 : 0;
+    // A season like that raises what he could become: a young player who
+    // dominates has a star's ceiling even without a star's scouting grade.
+    const tier = seasonTier(player), age = ctx.age;
+    let proven = tier === 3 ? (age == null || age <= 21.5 ? 4 : 3) : tier === 2 ? (age == null || age <= 22 ? 3 : 2) : tier === 1 ? 2 : 0;
+    // The smallest guards have less room above them.
+    if (ctx.htIn && ctx.htIn < 74) proven = Math.min(proven, 3);
+    return CEILINGS[Math.max(level, proven)];
   }
   function floorOf(player, ctx) {
     const st = player.stats || {};
@@ -136,7 +162,9 @@ const ScoutCore = (() => {
     if (player.cons != null && player.cons >= 65) f++;
     if (ctx.sizeEdge >= 2) f++;
     if (ctx.rank && ctx.rank <= 5) f++;
-    return f >= 5 ? 'Solid starter' : f >= 4 ? 'Rotation player' : f >= 2 ? 'Bench contributor' : 'Two-way contract';
+    const tier = seasonTier(player);
+    const proven = tier === 3 ? (ctx.age == null || ctx.age < 22.5 ? 3 : 2) : tier === 2 ? 2 : tier === 1 ? 1 : 0;
+    return FLOORS[Math.max(f >= 5 ? 3 : f >= 4 ? 2 : f >= 2 ? 1 : 0, proven)];
   }
 
   // ---------- the write-up ----------
@@ -385,7 +413,7 @@ const ScoutCore = (() => {
     };
   }
 
-  return { report, percentiles, roleOf, rangeOf, groupOf, heightInches };
+  return { report, percentiles, roleOf, rangeOf, groupOf, heightInches, seasonTier };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = ScoutCore;

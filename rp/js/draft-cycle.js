@@ -487,7 +487,7 @@
       const rank = rankOf[d.id] || 999;
       const keep = () => staying.push({ ...d, boardRank: rank });
       if (d.mandatory || d.scripted) return keep();
-      if (rank <= 25) return keep();
+      if (rank <= 20 || (rank <= 25 && num(p && p.nil) < 68)) return keep();
       const rsci = p ? num(p.rsci, NaN) : NaN;
       const ppg = p && p.stats ? num(p.stats.ppg) : 0;
       if (!isNaN(rsci) && rsci <= 20 && ppg >= 15) return keep();
@@ -497,10 +497,13 @@
       // NIL: a big deal back at school pulls a fringe prospect out of the
       // draft (a projected first-rounder still goes nearly every time).
       const nil = p ? num(p.nil) : 0;
-      if (nil > 40 && rank > 30) stayChance *= 1 - Math.min(0.45, (nil - 40) / 110);
+      // A second-rounder has no guaranteed deal, so a big NIL offer often
+      // wins him back; a late first-rounder listens now and then.
+      if (nil > 40 && rank > 30) stayChance *= 1 - Math.min(0.65, (nil - 40) / 75);
+      else if (nil >= 68 && rank > 20) stayChance *= 1 - Math.min(0.15, (nil - 60) / 200);
       else if (nil >= 80 && rng() < 0.01) stayChance = 0;
       if (rng() < stayChance) return keep();
-      returning.push({ ...d, boardRank: rank, feedback: pd ? pd.workoutGrade || pd.grade || null : null });
+      returning.push({ ...d, boardRank: rank, feedback: pd ? pd.workoutGrade || pd.grade || null : null, ...(nil >= 68 && !d.isPro ? { forNil: true } : {}) });
     });
     return { staying, returning };
   }

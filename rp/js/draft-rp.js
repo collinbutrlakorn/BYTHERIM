@@ -1381,7 +1381,7 @@ const DraftRP = {
     return `<details class="returning-card rp-rise" open>
       <summary><b>Withdrew — returning to school</b><span>${r.length} early entrants went back to college at the deadline</span></summary>
       <div class="returning-list">${r.slice().sort((a, b) => (a.boardRank || 999) - (b.boardRank || 999)).map(x => `
-        <span class="returning-item"><b>${x.name}</b> ${x.school}${x.boardRank && x.boardRank < 400 ? ` · #${x.boardRank}` : ''}${x.feedback ? ` · ${x.feedback}` : ''}</span>`).join('')}</div>
+        <span class="returning-item"><b>${x.name}</b> ${x.school}${x.boardRank && x.boardRank < 400 ? ` · #${x.boardRank}` : ''}${x.feedback ? ` · ${x.feedback}` : ''}${x.forNil ? ' · NIL money' : ''}</span>`).join('')}</div>
     </details>`;
   },
 

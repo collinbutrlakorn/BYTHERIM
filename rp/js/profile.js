@@ -166,8 +166,7 @@ const RPProfile = (() => {
     return `${awards(d.awards)}
       ${summaryTable(d)}
       ${stats}
-      ${recent.length ? card('Recent games', gameTable(recent, true), '<button type="button" class="pf-link" onclick="RPProfile.tab(this, \'log\')">All games &rarr;</button>') : ''}
-      ${facts(d.facts) ? card('Bio', facts(d.facts)) : ''}`;
+      ${recent.length ? card('Recent games', gameTable(recent, true), '<button type="button" class="pf-link" onclick="RPProfile.tab(this, \'log\')">All games &rarr;</button>') : ''}`;
   }
 
   function gameTable(games, brief) {
@@ -311,17 +310,24 @@ const RPProfile = (() => {
     const tab = view.tab;
     const data = { ...d, seg: view.seg, seasons: d.seasons || [] };
     const panels = { overview, log, draft, hs: highSchool };
-    const pill = d.pill ? `<div class="pf-pills"><span class="pf-pill">${esc(d.pill.text)}</span>${d.pill.move ? `<span class="pf-move ${d.pill.move > 0 ? 'up' : 'down'}">${d.pill.move > 0 ? '&#9650;' : '&#9660;'}${Math.abs(d.pill.move)}</span>` : ''}</div>` : '';
+    // Everything about who he is, as lines under his name, the way a
+    // reference book heads a player's page.
+    const line = (label, value) => `<p><b>${label}:</b> ${value}</p>`;
+    const pick = d.pill ? line('Draft', `${esc(d.pill.text)}${d.pill.move ? ` <span class="pf-move ${d.pill.move > 0 ? 'up' : 'down'}">${d.pill.move > 0 ? '&#9650;' : '&#9660;'}${Math.abs(d.pill.move)}</span>` : ''}`) : '';
+    const school = d.schoolHtml || d.school
+      ? line(d.conference === 'Pro' ? 'Club' : 'School', `${d.schoolLogo ? `<img src="${esc(d.schoolLogo)}" alt="" onerror="this.remove()"> ` : ''}${d.schoolHtml || esc(d.school || '')}${d.conference && d.conference !== 'Pro' ? ` <span class="pf-conf">(${esc(d.conference)})</span>` : ''}`) : '';
+    const bio = (d.facts || []).filter(f => f && has(f[1])).map(f => line(f[0], esc(f[1]))).join('');
     return `<div class="pf">
       ${d.top ? `<div class="pf-top">${d.top}</div>` : ''}
       <div class="pf-head">
         <div class="pf-photo"><img src="${esc(d.photo || d.placeholder)}" alt="" onerror="this.onerror=null;this.src='${esc(d.placeholder)}';"></div>
         <div class="pf-id">
           <h1 class="pf-name player-page-name">${d.jersey ? `<span>#${esc(d.jersey)}</span> ` : ''}${esc(d.name)}</h1>
-          <div class="pf-school">${d.schoolLogo ? `<img src="${esc(d.schoolLogo)}" alt="" onerror="this.remove()">` : ''}${d.schoolHtml || esc(d.school || '')}${d.conference ? `<span class="pf-conf">· ${esc(d.conference)}</span>` : ''}</div>
-          <div class="pf-line">${esc(d.line || '')}</div>
-          ${d.subline ? `<div class="pf-line muted">${esc(d.subline)}</div>` : ''}
-          ${pill}
+          <div class="pf-lines">
+            <p class="pf-line">${esc(d.line || '')}</p>
+            ${d.subline ? `<p class="pf-line muted">${esc(d.subline)}</p>` : ''}
+            ${school}${bio}${pick}
+          </div>
         </div>
       </div>
       ${d.actions ? `<div class="pf-actions">${d.actions}</div>` : ''}

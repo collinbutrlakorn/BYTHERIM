@@ -590,6 +590,25 @@
     .lottery-winner { min-width: 0; }
     .lottery-team { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
   }
+
+  /* Flat: rules between things instead of boxes around them. */
+  .table-wrapper, .draft-empty, .lottery-strip, .draft-stages li, .combine-tile, .workout-card, .team-workout-head, .returning-card, .tier-card, .board-tiles div, .visit-row, .meas-chips span, .cycle-bar, .cycle-bar.muted {
+    background: none; border: 0; border-top: 1px solid var(--border); border-radius: 0; box-shadow: none; padding-left: 0; padding-right: 0;
+  }
+  .table-wrapper { border-bottom: 1px solid var(--border); }
+  .cycle-bar { border-top: 2px solid var(--accent); border-bottom: 1px solid var(--border); }
+  .combine-tile:hover { transform: none; border-top-color: var(--accent); }
+  .tier-card h3 { padding-left: 0; }
+  .board-row { padding-left: 0; padding-right: 0; }
+  .returning-item, .lottery-winner { background: none; border: 0; padding: 0.1rem 0; margin-right: 0.6rem; }
+  .board-chips { gap: 0.9rem; border-bottom: 1px solid var(--border); }
+  .board-chips button, .board-chips button.active { background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; padding: 0.45rem 0; }
+  .board-chips button.active { border-bottom-color: var(--accent); }
+  .stat-toggle { background: none; border: 0; padding: 0; gap: 0.9rem; }
+  .stat-toggle .theme-btn, .stat-toggle .theme-btn.active { background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; padding-left: 0; padding-right: 0; color: var(--text-muted); }
+  .stat-toggle .theme-btn.active { color: var(--accent); border-bottom-color: var(--accent); }
+  .big-games-net, .big-games-net.up, .big-games-net.down { border: 0; padding: 0; }
+  .pos-badge { background: none; padding: 0; }
 </style>
 </head>
 <body>

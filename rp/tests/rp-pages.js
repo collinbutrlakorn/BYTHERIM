@@ -170,7 +170,7 @@ function bootRecruiting(universe) {
     D.toggleDetail(e0.player.id);
     const det = d.querySelector('#draftBody .prospect-detail').textContent;
     ok(/Shot Profile/.test(det) && /At the rim/.test(det) && /120-190/.test(det) && /Dunks/.test(det) && /40-43/.test(det) && /Non-rim twos/.test(det) && /55-150/.test(det), 'draft rp: a prospect\'s profile shows where his shots came from');
-    ok(/Born Mar 14, 2010 · 20\.2 on draft night/.test(det), 'draft rp: and his birthday, with his age on draft night');
+    ok(/Born: Mar 14, 2010 · 20\.2 on draft night/.test(det), 'draft rp: and his birthday, with his age on draft night');
     D.toggleDetail(e0.player.id);
     ok(errors.length === 0, 'draft rp: no script errors' + (errors.length ? ': ' + errors.join(' | ') : ''));
     w.close();

@@ -4,27 +4,24 @@
    in the other.
    ============================================================ */
 
-.pf { max-width: 920px; margin: 0 auto; display: flex; flex-direction: column; gap: 0.75rem; text-align: left; }
+.pf { max-width: 920px; margin: 0 auto; display: flex; flex-direction: column; gap: 0.9rem; text-align: left; }
 .pf [hidden] { display: none !important; }
 
 .pf-top { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; border-bottom: 2px solid var(--accent); padding-bottom: 0.5rem; }
 .pf-wordmark { height: 34px; width: auto; max-width: 160px; object-fit: contain; object-position: left; }
-:root[data-theme="light"] .pf-wordmark { background: #0c0e13; border-radius: 8px; padding: 3px 8px; }
-.pf-back { flex: none; margin: 0; background: none; border: 1px solid var(--border); border-radius: 8px; color: var(--text-main); font: 600 0.82rem/1 'Barlow Semi Condensed', sans-serif; text-transform: uppercase; letter-spacing: 0.4px; padding: 0.55rem 0.75rem; cursor: pointer; }
-.pf-back:hover { border-color: var(--accent); }
+:root[data-theme="light"] .pf-wordmark { background: #0c0e13; padding: 3px 8px; }
+.pf-back { flex: none; margin: 0; background: none; border: 0; color: var(--accent); font: 700 0.86rem/1 'Barlow Semi Condensed', sans-serif; text-transform: uppercase; letter-spacing: 0.4px; padding: 0.55rem 0; cursor: pointer; }
 
 .pf-head { display: flex; gap: 0.9rem; align-items: flex-start; }
-.pf-photo { flex: none; width: 104px; height: 134px; border-radius: 10px; overflow: hidden; background: var(--card-bg); border: 1px solid var(--border); }
+.pf-photo { flex: none; width: 96px; height: 124px; overflow: hidden; }
 .pf-photo img { width: 100%; height: 100%; object-fit: cover; object-position: top center; display: block; }
-.pf-id { min-width: 0; display: flex; flex-direction: column; gap: 0.2rem; }
-.pf .pf-name { font-size: clamp(1.7rem, 5.5vw, 2.3rem); font-weight: 800; line-height: 1.05; margin: 0; text-transform: none; letter-spacing: 0; overflow-wrap: anywhere; }
+.pf-id { min-width: 0; flex: 1; }
+.pf .pf-name { font-size: clamp(1.7rem, 5.5vw, 2.3rem); font-weight: 800; line-height: 1.05; margin: 0 0 0.3rem; text-transform: none; letter-spacing: 0; overflow-wrap: anywhere; }
 .pf-name span { color: var(--text-muted); font-weight: 600; }
-.pf-school { display: flex; align-items: center; flex-wrap: wrap; gap: 0.35rem; font-weight: 700; font-size: 1.05rem; }
-.pf-school img { width: 22px; height: 22px; object-fit: contain; }
-.pf-conf, .pf-line.muted { color: var(--text-muted); font-weight: 500; }
-.pf-line { font-size: 0.98rem; }
-.pf-pills { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.2rem; }
-.pf-pill { background: #C0283F; color: #fff; border-radius: 999px; padding: 0.2rem 0.65rem; font-weight: 700; font-size: 0.85rem; }
+.pf-lines p { margin: 0; font-size: 0.93rem; line-height: 1.45; overflow-wrap: anywhere; }
+.pf-lines b { font-weight: 700; }
+.pf-lines img { width: 16px; height: 16px; object-fit: contain; vertical-align: -2px; }
+.pf-conf, .pf-lines .pf-line.muted { color: var(--text-muted); font-weight: 500; }
 .pf-move { font-weight: 700; font-size: 0.85rem; }
 .pf-move.up { color: var(--win); }
 .pf-move.down { color: var(--loss); }
@@ -35,33 +32,33 @@
 .pf-tabs { display: flex; gap: 0.1rem; border-bottom: 1px solid var(--border); overflow-x: auto; scrollbar-width: none; }
 .pf-tabs button { flex: none; background: none; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; color: var(--text-muted); font: 700 0.82rem/1 'Barlow Semi Condensed', sans-serif; text-transform: uppercase; letter-spacing: 0.5px; padding: 0.65rem 0.7rem; cursor: pointer; }
 .pf-tabs button.active { color: var(--text-main); border-bottom-color: var(--accent); }
-.pf-panel { display: flex; flex-direction: column; gap: 0.75rem; }
+.pf-panel { display: flex; flex-direction: column; gap: 1.15rem; }
 
-.pf-card { background: var(--card-bg); border: 1px solid var(--border); border-radius: 12px; padding: 0.8rem 0.85rem; min-width: 0; }
+.pf-card { min-width: 0; }
 .pf-card p { margin: 0 0 0.45rem; line-height: 1.45; }
 .pf-card p:last-child { margin-bottom: 0; }
-.pf-card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 0.6rem; margin-bottom: 0.55rem; }
-.pf .pf-card-head h3 { font-size: 0.95rem; margin: 0; color: var(--text-main); }
+.pf-card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 0.6rem; margin-bottom: 0.45rem; border-bottom: 1px solid var(--border); padding-bottom: 0.25rem; }
+.pf .pf-card-head h3 { font-size: 1.15rem; margin: 0; color: var(--text-main); }
 .pf-card-head h3 small { color: var(--text-muted); font-weight: 500; }
 .pf .pf-sub, .pf .pf-section h4 { font-size: 0.78rem; margin: 0.6rem 0 0.35rem; color: var(--accent); }
 .pf-link { background: none; border: 0; padding: 0; color: var(--accent); font: 600 0.88rem 'Barlow Semi Condensed', sans-serif; cursor: pointer; text-decoration: none; }
 .pf-note { color: var(--text-muted); font-size: 0.85rem; }
 .pf-empty { color: var(--text-muted); }
 
-.pf-awards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.35rem; }
+.pf-awards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.15rem 0.8rem; }
 @media (min-width: 720px) { .pf-awards { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-.pf-award { display: flex; align-items: baseline; gap: 0.35rem; background: #0A6FB8; color: #fff; border-radius: 6px; padding: 0.28rem 0.5rem; font-size: 0.82rem; line-height: 1.2; min-width: 0; }
-.pf-award b { flex: none; font-weight: 800; opacity: 0.85; }
-.pf-award.is-preseason { background: transparent; color: var(--text-muted); border: 1px solid var(--border); }
+.pf-award { display: flex; align-items: baseline; gap: 0.35rem; font-size: 0.88rem; line-height: 1.25; min-width: 0; font-weight: 600; }
+.pf-award b { flex: none; font-weight: 800; color: var(--accent); }
+.pf-award.is-preseason { color: var(--text-muted); font-weight: 500; }
 
-.pf-summary { width: 100%; border-collapse: collapse; text-align: center; background: var(--card-bg); border: 1px solid var(--border); border-radius: 12px; }
+.pf-summary { width: 100%; border-collapse: collapse; text-align: center; border-top: 2px solid var(--border); border-bottom: 1px solid var(--border); }
 .pf-summary th { font-size: 0.72rem; color: var(--text-muted); text-transform: uppercase; padding: 0.4rem 0.3rem 0.15rem; }
 .pf-summary td { padding: 0.3rem; font-weight: 700; font-size: 1.05rem; }
-.pf-summary td:first-child { color: var(--text-muted); font-size: 0.82rem; text-align: left; padding-left: 0.65rem; white-space: nowrap; }
+.pf-summary td:first-child { color: var(--text-muted); font-size: 0.82rem; text-align: left; padding-left: 0; white-space: nowrap; }
 
-.pf-seg { display: flex; gap: 0.25rem; margin-bottom: 0.55rem; overflow-x: auto; scrollbar-width: none; }
-.pf-seg button { flex: none; background: none; border: 1px solid var(--border); border-radius: 999px; color: var(--text-muted); font: 600 0.8rem/1 'Barlow Semi Condensed', sans-serif; padding: 0.4rem 0.7rem; cursor: pointer; }
-.pf-seg button.active { color: var(--text-main); border-color: var(--accent); background: var(--accent-soft); }
+.pf-seg { display: flex; gap: 1rem; margin-bottom: 0.4rem; overflow-x: auto; scrollbar-width: none; }
+.pf-seg button { flex: none; background: none; border: 0; border-bottom: 2px solid transparent; color: var(--text-muted); font: 600 0.88rem/1 'Barlow Semi Condensed', sans-serif; padding: 0.35rem 0; cursor: pointer; }
+.pf-seg button.active { color: var(--text-main); border-bottom-color: var(--accent); }
 
 /* Tables read like a reference book: tight rows, the first column held
    still while the rest scrolls. */
@@ -69,24 +66,25 @@
 .pf .pf-table { width: 100%; border-collapse: collapse; font-size: 0.88rem; font-variant-numeric: tabular-nums; }
 .pf .pf-table th, .pf .pf-table td { padding: 0.32rem 0.5rem; white-space: nowrap; text-align: right; border-bottom: 1px solid var(--border); }
 .pf .pf-table th { font-size: 0.72rem; color: var(--text-muted); text-transform: uppercase; }
-.pf .pf-table th:first-child, .pf .pf-table td:first-child { text-align: left; position: sticky; left: 0; background: var(--card-bg); }
+.pf .pf-table th:first-child, .pf .pf-table td:first-child { text-align: left; position: sticky; left: 0; background: var(--bg-color); padding-left: 0; }
 .pf .pf-table tfoot td { font-weight: 700; border-bottom: 0; border-top: 2px solid var(--border); }
 .pf .pf-games td:nth-child(2), .pf .pf-games th:nth-child(2) { text-align: left; }
 .pf .pf-games tr.game-row { cursor: pointer; }
 
-.pf-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 0.55rem 0.75rem; margin: 0; }
+.pf-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 0.4rem 0.75rem; margin: 0; }
 .pf-facts dt { font-size: 0.72rem; color: var(--text-muted); text-transform: uppercase; }
 .pf-facts dd { margin: 0; font-weight: 600; }
 
 /* Draft */
 .pf-draftline { margin: 0; color: var(--text-muted); }
-.pf-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.45rem; }
-@media (min-width: 720px) { .pf-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
-.pf-tiles div { background: var(--card-bg); border: 1px solid var(--border); border-radius: 10px; padding: 0.45rem 0.65rem; min-width: 0; }
-.pf-tiles span { display: block; font-size: 0.7rem; color: var(--text-muted); text-transform: uppercase; }
-.pf-tiles b { font-size: 1.05rem; line-height: 1.2; }
-.pf-tags { display: flex; flex-wrap: wrap; gap: 0.35rem; }
-.pf-tags span { border: 1px solid var(--accent); border-radius: 999px; padding: 0.15rem 0.6rem; font-size: 0.8rem; font-weight: 600; }
+.pf-tiles { display: flex; flex-direction: column; }
+.pf-tiles div { display: flex; gap: 0.75rem; justify-content: space-between; align-items: baseline; border-bottom: 1px solid var(--border); padding: 0.3rem 0; min-width: 0; }
+.pf-tiles span { font-size: 0.78rem; color: var(--text-muted); text-transform: uppercase; }
+.pf-tiles b { font-size: 1.02rem; line-height: 1.2; text-align: right; }
+@media (min-width: 720px) { .pf-tiles { flex-direction: row; gap: 2rem; border-bottom: 1px solid var(--border); } .pf-tiles div { flex: 1; flex-direction: column; gap: 0; border-bottom: 0; } .pf-tiles b { text-align: left; } }
+.pf-tags { display: flex; flex-wrap: wrap; gap: 0 0.45rem; }
+.pf-tags span { color: var(--accent); font-size: 0.9rem; font-weight: 700; }
+.pf-tags span + span::before { content: '·'; color: var(--text-muted); margin-right: 0.45rem; }
 .pf-summary-text { font-size: 1.02rem; }
 .pf-pm { list-style: none; margin: 0.4rem 0 0; padding: 0; display: flex; flex-direction: column; gap: 0.22rem; }
 .pf-pm li { display: flex; gap: 0.5rem; line-height: 1.3; }
@@ -95,7 +93,7 @@
 .pf-pm li.minus b { color: #ff6b6b; }
 .pf-bars { display: flex; flex-direction: column; gap: 0.4rem; }
 .pf-bar { display: grid; grid-template-columns: 6.5rem 1fr 1.8rem; align-items: center; gap: 0.5rem; font-size: 0.88rem; }
-.pf-bar i { display: block; height: 8px; border-radius: 4px; background: var(--border); overflow: hidden; }
+.pf-bar i { display: block; height: 7px; background: var(--border); overflow: hidden; }
 .pf-bar u { display: block; height: 100%; background: #6b7385; }
 .pf-bar.on u { background: var(--accent); }
 .pf-bar b { text-align: right; }
@@ -103,8 +101,8 @@
 .pf-honor-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.25rem; }
 .pf-honor-list b { color: var(--text-muted); margin-right: 0.4rem; }
 
-/* Blocks carried into the page from elsewhere keep to its card shape. */
-.pf .rc-block { border-radius: 12px; margin: 0; }
+/* Blocks carried into the page from elsewhere sit flat in it too. */
+.pf .rc-block { border: 0; border-radius: 0; background: none; padding: 0; margin: 0; }
 .pf .pp-left { margin: 0; display: flex; flex-direction: column; gap: 0.15rem; }
 .pf .pp-left span { color: var(--text-muted); }
 .pf .pp-injury { margin: 0; }
@@ -116,3 +114,6 @@ body.draft-profile-open .rp-band,
 body.draft-profile-open .draft-stages,
 body.draft-profile-open .draft-view-nav,
 body.draft-profile-open #draftCycleBar { display: none; }
+.pf .rc-block { box-shadow: none; }
+.pf .rc-block > h3 { font-size: 1.15rem; border-bottom: 1px solid var(--border); padding-bottom: 0.25rem; margin-bottom: 0.45rem; }
+.pf .rec-tag { display: block; margin: 0; color: var(--text-muted); background: none; border: 0; padding: 0; font-size: 0.9rem; }

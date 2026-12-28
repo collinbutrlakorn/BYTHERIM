@@ -14,20 +14,20 @@
 .lg-next { list-style: none; margin: 0 0 0.8rem; padding: 0; display: flex; flex-direction: column; gap: 0.45rem; }
 .lg-next li { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; font-size: 0.95rem; }
 .lg-next small { color: var(--text-muted); margin-left: auto; }
-.lg-chip { display: inline-block; font-size: 0.7rem; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border); color: var(--text-muted); white-space: nowrap; }
+.lg-chip { display: inline-block; font-size: 0.7rem; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; padding: 2px 8px; border-radius: 3px; border: 1px solid var(--border); color: var(--text-muted); white-space: nowrap; }
 .lg-chip.ok { color: #3fbf7f; border-color: currentColor; }
 .lg-chip.warn { color: #e3bb4f; border-color: currentColor; }
 .lg-warn-text { color: #e3bb4f !important; }
 .lg-confs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.6rem; }
-.lg-conf { display: flex; flex-direction: column; align-items: center; gap: 0.15rem; padding: 0.5rem; border: 1px solid var(--border); border-radius: var(--r-md); opacity: 0.55; }
-.lg-conf.on { opacity: 1; border-color: var(--accent); }
+.lg-conf { background: none; border: 0; display: flex; flex-direction: column; align-items: center; gap: 0.15rem; padding: 0.5rem 0; opacity: 0.55; border-top: 1px solid var(--border); padding-left: 0; padding-right: 0; }
+.lg-conf.on { opacity: 1; }
 .lg-conf b { font-family: 'Oswald', sans-serif; }
 .lg-conf small { color: var(--text-muted); font-size: 0.75rem; }
 
 .lg-bar { margin-bottom: 0.9rem; }
 .lg-teams { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 0.8rem; }
-.lg-team { display: flex; gap: 0.9rem; align-items: center; text-align: left; padding: 0.8rem; border: 1px solid var(--border); border-radius: var(--r-md); background: var(--card-bg); color: var(--text-main); cursor: pointer; font: inherit; }
-.lg-team:hover { border-color: var(--accent); }
+.lg-team { background: none; border: 0; display: flex; gap: 0.9rem; align-items: center; text-align: left; padding: 0.8rem 0; color: var(--text-main); cursor: pointer; font: inherit; border-top: 1px solid var(--border); padding-left: 0; padding-right: 0; }
+.lg-team:hover {}
 .lg-team .lg-jersey { flex: 0 0 auto; width: 96px; height: auto; }
 .lg-team-text { display: flex; flex-direction: column; gap: 0.3rem; min-width: 0; }
 .lg-team-text b { font-family: 'Oswald', sans-serif; font-size: 1.15rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -51,7 +51,7 @@
 .lg-roster td:last-child { width: 2rem; }
 .lg-roster input, .lg-roster select, .lg-checklist input[type=text], .lg-checklist input[type=date], .lg-add input, .lg-add select {
   width: 100%; box-sizing: border-box; background: var(--card-bg); color: var(--text-main); border: 1px solid var(--border); border-radius: var(--r-sm); padding: 0.42rem 0.55rem; font: 500 0.95rem 'Barlow Semi Condensed', sans-serif; }
-.lg-x { border: 0; background: none; color: var(--text-muted); font-size: 1.3rem; line-height: 1; cursor: pointer; padding: 0.2rem 0.4rem; border-radius: 6px; }
+.lg-x { border: 0; background: none; color: var(--text-muted); font-size: 1.3rem; line-height: 1; cursor: pointer; padding: 0.2rem 0.4rem; border-radius: 3px; }
 .lg-x:hover { color: var(--loss); background: var(--hover, rgba(127,127,127,.12)); }
 .lg-danger { color: var(--loss) !important; border-color: var(--loss) !important; }
 .lg-preview { position: sticky; top: calc(var(--header-h, 64px) + 12px); }
@@ -61,8 +61,8 @@
 .lg-jerseys figcaption { font-size: 0.78rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); }
 .lg-num { max-width: 140px; margin-top: 0.6rem; }
 
-.lg-progress { height: 8px; border-radius: 999px; background: var(--border); overflow: hidden; margin-bottom: 1rem; }
-.lg-progress i { display: block; height: 100%; background: var(--accent); border-radius: 999px; transition: width .3s; }
+.lg-progress { height: 8px; border-radius: 3px; background: var(--border); overflow: hidden; margin-bottom: 1rem; }
+.lg-progress i { display: block; height: 100%; background: var(--accent); border-radius: 3px; transition: width .3s; }
 .lg-checklist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.4rem; }
 .lg-checklist li { display: grid; grid-template-columns: 22px minmax(0, 1fr) 150px 2rem; gap: 0.5rem; align-items: center; }
 .lg-checklist input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--accent); }

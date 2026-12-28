@@ -7,18 +7,18 @@
    ============================================================ */
 
 :root {
-  --r-sm: 10px;
-  --r-md: 14px;
-  --r-lg: 20px;
-  --r-pill: 999px;
-  --shadow-soft: 0 4px 16px rgba(0, 0, 0, 0.28);
+  --r-sm: 3px;
+  --r-md: 4px;
+  --r-lg: 4px;
+  --r-pill: 3px;
+  --shadow-soft: none;
   --shadow-lift: 0 10px 28px rgba(0, 0, 0, 0.4);
-
   /* Dark theme (default): near-black surfaces, white text. */
   --bg-color: #06070a;
   --card-bg: #101319;
   --card-hover: #191d26;
-  --accent: #4FAEF5;        /* logo blue, lifted for contrast on black */
+  --accent: #4FAEF5;
+  /* logo blue, lifted for contrast on black */
   --accent-dark: #1E7FC4;
   --accent-contrast: #06131f;
   --text-main: #ffffff;
@@ -47,7 +47,7 @@
   --gold: #9a7611;
   --accent-soft: rgba(10, 111, 184, 0.10);
   --accent-soft-strong: rgba(10, 111, 184, 0.22);
-  --shadow-soft: 0 4px 16px rgba(15, 23, 42, 0.10);
+  --shadow-soft: none;
   --shadow-lift: 0 10px 28px rgba(15, 23, 42, 0.16);
 }
 
@@ -140,11 +140,13 @@ h1, h2, h3, h4, .section-title, .season-title, .uppercase-title {
 
 /* Panel Cards & Sidebar */
 .panel-card {
-  background: var(--card-bg);
-  border: 1px solid var(--border);
-  border-radius: var(--r-sm);
-  padding: 1.5rem;
-  min-width: 0; /* grid/flex items default to min-width:auto, which lets a wide table blow out the whole page instead of scrolling internally */
+  background: none; border: 0;
+  padding: 1.5rem 0;
+  min-width: 0;
+  /* grid/flex items default to min-width:auto, which lets a wide table blow out the whole page instead of scrolling internally */;
+  border-top: 1px solid var(--border);
+  padding-left: 0;
+  padding-right: 0;
 }
 
 .season-title {
@@ -173,15 +175,16 @@ h1, h2, h3, h4, .section-title, .season-title, .uppercase-title {
 
 /* News Feed */
 .news-feed-container {
-  background: var(--bg-color);
-  border: 1px solid var(--border);
-  border-radius: var(--r-sm);
-  padding: 1rem;
+  background: none; border: 0;
+  padding: 1rem 0;
   max-height: 250px;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
+  border-top: 1px solid var(--border);
+  padding-left: 0;
+  padding-right: 0;
 }
 
 .news-item {
@@ -291,7 +294,7 @@ h1, h2, h3, h4, .section-title, .season-title, .uppercase-title {
   z-index: 50;
   background: var(--card-bg);
   border: 1px solid var(--border);
-  border-radius: 0 0 8px 8px;
+  border-radius: 0 0 3px 3px;
   min-width: 210px;
   padding: 0.5rem;
   display: flex;
@@ -363,10 +366,11 @@ h1, h2, h3, h4, .section-title, .season-title, .uppercase-title {
 }
 
 .dash-box {
-  background: var(--bg-color);
-  border: 1px solid var(--border);
-  padding: 1rem;
-  border-radius: var(--r-sm);
+  background: none; border: 0;
+  padding: 1rem 0;
+  border-top: 1px solid var(--border);
+  padding-left: 0;
+  padding-right: 0;
 }
 
 .dash-box h4 {
@@ -376,10 +380,11 @@ h1, h2, h3, h4, .section-title, .season-title, .uppercase-title {
 }
 
 .top-teams-container {
-  background: var(--bg-color);
-  border: 1px solid var(--border);
-  border-radius: var(--r-sm);
-  padding: 1rem;
+  background: none; border: 0;
+  padding: 1rem 0;
+  border-top: 1px solid var(--border);
+  padding-left: 0;
+  padding-right: 0;
 }
 
 /* Filters & Controls */
@@ -549,11 +554,10 @@ h1, h2, h3, h4, .section-title, .season-title, .uppercase-title {
 }
 
 .stat-box {
-  background: var(--bg-color);
-  border: 1px solid var(--border);
-  border-radius: var(--r-sm);
+  background: none; border: 0;
   padding: 0.75rem;
   text-align: center;
+  border-bottom: 1px solid var(--border);
 }
 
 .stat-label {
@@ -690,7 +694,6 @@ h1, h2, h3, h4, .section-title, .season-title, .uppercase-title {
 
 .ap-ranked-row {
   background: var(--accent-soft);
-  border-left: 2px solid var(--accent);
 }
 
 .ap-rank-tag {
@@ -707,10 +710,9 @@ h1, h2, h3, h4, .section-title, .season-title, .uppercase-title {
 }
 
 .conf-card {
-  background: var(--card-bg);
-  border: 1px solid var(--border);
-  border-radius: var(--r-sm);
+  background: none; border: 0;
   padding: 1rem;
+  border-bottom: 1px solid var(--border);
 }
 
 .conf-card-title {
@@ -758,23 +760,19 @@ h1, h2, h3, h4, .section-title, .season-title, .uppercase-title {
 
 /* Awards */
 .award-card {
-  background: var(--card-bg);
-  border: 1px solid var(--border);
-  border-radius: var(--r-sm);
+  background: none; border: 0;
   padding: 1.25rem;
+  border-bottom: 1px solid var(--border);
 }
 
 .award-card.major-award {
-  border-color: var(--accent);
-  background: linear-gradient(160deg, var(--accent-soft), var(--card-bg) 60%);
+  background: none; border: 0;
+  border-bottom: 1px solid var(--border);
 }
 
 .award-title {
-  font-family: 'Barlow Semi Condensed', sans-serif;
-  font-weight: 700;
-  text-transform: uppercase;
-  font-size: 1rem;
-  letter-spacing: 0.4px;
+  font-family: 'Barlow Semi Condensed', sans-serif; font-weight: 700; text-transform: uppercase;
+  font-size: 1rem; letter-spacing: 0.4px;
 }
 
 .award-sub {
@@ -790,15 +788,11 @@ h1, h2, h3, h4, .section-title, .season-title, .uppercase-title {
 }
 
 .award-winner-info {
-  display: flex;
-  flex-direction: column;
-  gap: 0.2rem;
-  min-width: 0;
+  display: flex; flex-direction: column; gap: 0.2rem; min-width: 0;
 }
 
 .award-winner-name {
-  font-weight: 700;
-  font-size: 1.05rem;
+  font-weight: 700; font-size: 1.05rem;
 }
 
 .award-winner-school {
@@ -813,16 +807,12 @@ h1, h2, h3, h4, .section-title, .season-title, .uppercase-title {
 }
 
 .award-table-card {
-  background: var(--card-bg);
-  border: 1px solid var(--border);
-  border-radius: var(--r-sm);
-  padding: 1rem;
+  background: none; border: 0;
+  padding: 1rem 0; border-top: 1px solid var(--border); padding-left: 0; padding-right: 0;
 }
 
 .award-table-title {
-  font-size: 0.95rem;
-  color: var(--text-main);
-  margin-bottom: 0.5rem;
+  font-size: 0.95rem; color: var(--text-main); margin-bottom: 0.5rem;
 }
 
 /* Team & player modal headers */
@@ -871,15 +861,16 @@ h1, h2, h3, h4, .section-title, .season-title, .uppercase-title {
 }
 
 .draft-projection {
+  background: none; border: 0;
   display: inline-block;
-  background: var(--bg-color);
   color: var(--text-muted);
-  border: 1px solid var(--border);
-  padding: 0.15rem 0.5rem;
-  border-radius: var(--r-sm);
+  padding: 0.15rem 0;
   font-size: 0.75rem;
   font-weight: 600;
   text-transform: uppercase;
+  border-top: 1px solid var(--border);
+  padding-left: 0;
+  padding-right: 0;
 }
 
 /* Schedule tab — game results as compact pills rather than a plain
@@ -971,13 +962,14 @@ h1, h2, h3, h4, .section-title, .season-title, .uppercase-title {
 }
 
 .home-screen-card {
-  background: var(--card-bg);
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  padding: 2.5rem;
+  background: none; border: 0;
+  padding: 2.5rem 0;
   max-width: 440px;
   width: 100%;
   text-align: center;
+  border-top: 1px solid var(--border);
+  padding-left: 0;
+  padding-right: 0;
 }
 
 .home-screen-logo {
@@ -1046,26 +1038,21 @@ h1, h2, h3, h4, .section-title, .season-title, .uppercase-title {
 }
 
 .team-index-card {
+  background: none; border: 0;
   display: flex;
   align-items: center;
   gap: 0.6rem;
   padding: 0.55rem 0.7rem;
-  background: var(--bg-color);
-  border: 1px solid var(--border);
-  border-radius: var(--r-sm);
   color: var(--text-main);
   font-family: 'Barlow Semi Condensed', sans-serif;
   font-size: 0.95rem;
   text-align: left;
   cursor: pointer;
   transition: background 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
+  border-bottom: 1px solid var(--border);
 }
 
-.team-index-card:hover {
-  background: var(--card-hover);
-  border-color: var(--accent);
-  transform: translateY(-2px);
-}
+.team-index-card:hover {}
 
 .team-index-name {
   overflow: hidden;
@@ -1074,11 +1061,12 @@ h1, h2, h3, h4, .section-title, .season-title, .uppercase-title {
 }
 
 .season-result-banner {
-  background: linear-gradient(90deg, var(--accent-soft), transparent);
-  border-left: 3px solid var(--accent);
-  padding: 0.7rem 1rem;
-  border-radius: 0 6px 6px 0;
+  background: none; border: 0;
+  padding: 0.7rem 0;
   font-weight: 600;
+  border-top: 1px solid var(--border);
+  padding-left: 0;
+  padding-right: 0;
 }
 
 /* Team stat cells with national rank underneath */
@@ -1089,14 +1077,13 @@ h1, h2, h3, h4, .section-title, .season-title, .uppercase-title {
 }
 
 .team-stat-cell {
-  background: var(--bg-color);
-  border: 1px solid var(--border);
-  border-radius: var(--r-sm);
+  background: none; border: 0;
   padding: 0.55rem 0.4rem;
   text-align: center;
   display: flex;
   flex-direction: column;
   gap: 0.15rem;
+  border-bottom: 1px solid var(--border);
 }
 
 .team-stat-label {
@@ -1155,14 +1142,13 @@ h1, h2, h3, h4, .section-title, .season-title, .uppercase-title {
 }
 
 .pstat-cell {
-  background: var(--bg-color);
-  border: 1px solid var(--border);
-  border-radius: var(--r-sm);
+  background: none; border: 0;
   padding: 0.45rem 0.3rem;
   text-align: center;
   display: flex;
   flex-direction: column;
   gap: 0.1rem;
+  border-bottom: 1px solid var(--border);
 }
 
 .pstat-label {
@@ -1212,21 +1198,18 @@ h1, h2, h3, h4, .section-title, .season-title, .uppercase-title {
 }
 
 .quick-link {
-  background: var(--bg-color);
-  border: 1px solid var(--border);
-  border-radius: var(--r-sm);
+  background: none; border: 0;
   color: var(--text-muted);
   font-family: 'Barlow Semi Condensed', sans-serif;
   font-size: 0.85rem;
   padding: 0.45rem 0.3rem;
   cursor: pointer;
   transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+  border-bottom: 1px solid var(--border);
 }
 
 .quick-link:hover {
-  background: var(--card-hover);
   color: var(--text-main);
-  border-color: var(--accent);
 }
 
 .season-control .season-title {
@@ -1255,8 +1238,9 @@ h1, h2, h3, h4, .section-title, .season-title, .uppercase-title {
    ============================================================ */
 
 .panel-card {
-  border-radius: var(--r-lg);
-  box-shadow: var(--shadow-soft);
+  border-top: 1px solid var(--border);
+  padding-left: 0;
+  padding-right: 0;
 }
 
 .data-table th {
@@ -1433,26 +1417,23 @@ h1, h2, h3, h4, .section-title, .season-title, .uppercase-title {
 }
 
 .ap-bubble {
+  background: none; border: 0;
   position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 0.3rem;
-  padding: 0.9rem 0.45rem 0.7rem;
-  background: var(--bg-color);
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
+  padding: 0.9rem 0 0.7rem;
   cursor: pointer;
   color: var(--text-main);
   font-family: 'Barlow Semi Condensed', sans-serif;
   transition: transform 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+  border-top: 1px solid var(--border);
+  padding-left: 0;
+  padding-right: 0;
 }
 
-.ap-bubble:hover {
-  transform: translateY(-3px);
-  border-color: var(--accent);
-  background: var(--card-hover);
-}
+.ap-bubble:hover {}
 
 .ap-bubble-rank {
   position: absolute;
@@ -1496,13 +1477,12 @@ h1, h2, h3, h4, .section-title, .season-title, .uppercase-title {
 }
 
 .perf-row {
+  background: none; border: 0;
   display: flex;
   align-items: center;
   gap: 0.75rem;
-  background: var(--bg-color);
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
   padding: 0.65rem 0.9rem;
+  border-bottom: 1px solid var(--border);
 }
 
 .perf-info {
@@ -1607,14 +1587,15 @@ h1, h2, h3, h4, .section-title, .season-title, .uppercase-title {
 }
 
 .conf-bracket-block {
-  background: var(--card-bg);
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  padding: 1rem;
+  background: none; border: 0;
+  padding: 1rem 0;
   margin-bottom: 1rem;
+  border-top: 1px solid var(--border);
+  padding-left: 0;
+  padding-right: 0;
 }
 
-.conf-bracket-block.high-major { border-color: var(--accent); }
+.conf-bracket-block.high-major {}
 
 /* Selection day */
 .selection-grid {
@@ -1670,8 +1651,7 @@ h1, h2, h3, h4, .section-title, .season-title, .uppercase-title {
 }
 
 .award-heading {
-  min-width: 210px;
-  flex-shrink: 0;
+  min-width: 210px; flex-shrink: 0;
 }
 
 .award-card-horizontal .award-winner { margin-left: auto; }
@@ -1680,14 +1660,15 @@ h1, h2, h3, h4, .section-title, .season-title, .uppercase-title {
 
 /* Offseason */
 .champion-spotlight {
+  background: none; border: 0;
   display: flex;
   align-items: center;
   gap: 1.25rem;
-  padding: 1.5rem;
-  background: linear-gradient(135deg, rgba(212, 175, 55, 0.14), var(--card-bg) 65%);
-  border: 1px solid var(--gold);
-  border-radius: var(--r-lg);
+  padding: 1.5rem 0;
   margin-bottom: 1.5rem;
+  border-top: 1px solid var(--border);
+  padding-left: 0;
+  padding-right: 0;
 }
 
 .champion-logo { width: 74px; height: 74px; object-fit: contain; }
@@ -1810,18 +1791,12 @@ input[type="file"] {
 
 /* RP logo header above the sim */
 .rp-header {
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
-  padding: 1.25rem 5% 0.25rem;
-  max-width: 1600px;
-  margin: 0 auto;
+  display: flex; align-items: center; justify-content: flex-start; padding: 1.25rem 5% 0.25rem;
+  max-width: 1600px; margin: 0 auto;
 }
 
 .rp-header-logo {
-  width: 150px;
-  height: 150px;
-  object-fit: contain;
+  width: 150px; height: 150px; object-fit: contain;
 }
 
 @media (max-width: 720px) {
@@ -1964,10 +1939,11 @@ input[type="file"] {
 }
 
 .offseason-panel {
-  background: var(--card-bg);
-  border: 1px solid var(--border);
-  border-radius: var(--r-lg);
-  padding: 1.75rem;
+  background: none; border: 0;
+  padding: 1.75rem 0;
+  border-top: 1px solid var(--border);
+  padding-left: 0;
+  padding-right: 0;
 }
 
 
@@ -2049,14 +2025,15 @@ input[type="file"] {
 }
 
 .player-accolade-block {
+  background: none; border: 0;
   display: flex;
   flex-direction: column;
   gap: 0.3rem;
-  padding: 0.75rem 1rem;
-  background: var(--card-bg);
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
+  padding: 0.75rem 0;
   font-size: 0.9rem;
+  border-top: 1px solid var(--border);
+  padding-left: 0;
+  padding-right: 0;
 }
 
 /* Career tables must fill the width — previously the stat tables were
@@ -2096,11 +2073,11 @@ body.offseason-open {
 
 /* Head coach card on the team page */
 .coach-card {
-  background: var(--card-bg);
-  border: 1px solid var(--border);
-  border-left: 3px solid var(--accent);
-  border-radius: var(--r-md);
-  padding: 0.9rem 1.1rem;
+  background: none; border: 0;
+  padding: 0.9rem 0;
+  border-top: 1px solid var(--border);
+  padding-left: 0;
+  padding-right: 0;
 }
 
 .coach-head { display: flex; align-items: baseline; gap: 0.6rem; flex-wrap: wrap; }
@@ -2163,11 +2140,7 @@ body.offseason-open {
 
 /* Top performances: stat line beside the name, at readable size */
 .perf-statline {
-  display: flex;
-  gap: 0.9rem;
-  align-items: baseline;
-  flex-shrink: 0;
-  margin-right: 0.9rem;
+  display: flex; gap: 0.9rem; align-items: baseline; flex-shrink: 0; margin-right: 0.9rem;
 }
 
 .perf-stat {
@@ -2212,10 +2185,11 @@ body.offseason-open {
 .ncaa-bracket-grid > .bracket-region:nth-of-type(4) { grid-area: r4; }
 
 .bracket-region {
-  background: var(--card-bg);
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  padding: 0.85rem;
+  background: none; border: 0;
+  padding: 0.85rem 0;
+  border-top: 1px solid var(--border);
+  padding-left: 0;
+  padding-right: 0;
 }
 
 .region-title {
@@ -2269,13 +2243,14 @@ body.offseason-open {
 }
 
 .final-four-hub {
+  background: none; border: 0;
   grid-area: hub;
   align-self: center;
   text-align: center;
-  background: linear-gradient(160deg, var(--accent-soft), var(--card-bg) 70%);
-  border: 1px solid var(--accent);
-  border-radius: var(--r-lg);
-  padding: 1.5rem 1rem;
+  padding: 1.5rem 0;
+  border-top: 1px solid var(--border);
+  padding-left: 0;
+  padding-right: 0;
 }
 
 .ff-label {
@@ -2290,11 +2265,12 @@ body.offseason-open {
 .ff-sub { font-size: 0.72rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px; }
 
 .first-four {
+  background: none; border: 0;
   margin-top: 1rem;
-  background: var(--card-bg);
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  padding: 0.85rem;
+  padding: 0.85rem 0;
+  border-top: 1px solid var(--border);
+  padding-left: 0;
+  padding-right: 0;
 }
 
 .first-four-games {
@@ -2320,15 +2296,11 @@ body.offseason-open {
    boxes. Let the text wrap and shrink instead of spilling. */
 .award-card,
 .award-card-horizontal {
-  min-width: 0;
-  overflow-wrap: anywhere;
+  min-width: 0; overflow-wrap: anywhere;
 }
 
 .award-title {
-  font-size: 0.95rem;
-  line-height: 1.2;
-  overflow-wrap: anywhere;
-  hyphens: auto;
+  font-size: 0.95rem; line-height: 1.2; overflow-wrap: anywhere; hyphens: auto;
 }
 
 .award-heading { min-width: 0; flex: 1 1 200px; }
@@ -2362,15 +2334,16 @@ body.offseason-open {
 
 /* Season summary headline */
 .season-headline {
+  background: none; border: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 1.5rem;
-  background: linear-gradient(135deg, rgba(212,175,55,0.12), var(--card-bg) 65%);
-  border: 1px solid var(--gold);
-  border-radius: var(--r-lg);
-  padding: 1.5rem;
+  padding: 1.5rem 0;
   flex-wrap: wrap;
+  border-top: 1px solid var(--border);
+  padding-left: 0;
+  padding-right: 0;
 }
 
 .season-headline-main { min-width: 0; }
@@ -2429,10 +2402,11 @@ body.offseason-open {
   gap: 1rem;
 }
 .record-card {
-  background: var(--card-bg);
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  padding: 0.9rem 1rem;
+  background: none; border: 0;
+  padding: 0.9rem 0;
+  border-top: 1px solid var(--border);
+  padding-left: 0;
+  padding-right: 0;
 }
 
 /* ============================================================
@@ -2440,8 +2414,7 @@ body.offseason-open {
    pattern as the recruiting page, sitting under the shared site header.
    ============================================================ */
 .rp-header {
-  gap: 1rem;
-  padding: 1.4rem 5% 0.6rem;
+  gap: 1rem; padding: 1.4rem 5% 0.6rem;
 }
 .rp-header-logo { width: 72px; height: 72px; flex: none; }
 .rp-header-kicker {
@@ -2491,14 +2464,15 @@ button, input, select, textarea { font-family: inherit; }
 
 /* Dashboard: a way back into the offseason screen once the season ends */
 .dash-offseason-banner {
+  background: none; border: 0;
   display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap;
-  background: var(--accent-soft); border: 1px solid var(--accent); border-radius: var(--r-md);
-  padding: 0.85rem 1.1rem; margin-bottom: 1.25rem;
+  padding: 0.85rem 0; margin-bottom: 1.25rem; border-top: 1px solid var(--border); padding-left: 0;
+  padding-right: 0;
 }
 .dash-offseason-banner strong { display: block; font-family: 'Barlow Semi Condensed', sans-serif; text-transform: uppercase; letter-spacing: 0.04em; }
 .dnp-row td { opacity: 0.6; font-style: italic; }
 .withdrew-title { color: var(--win); }
-.withdrew-table { border-left: 3px solid var(--win); }
+.withdrew-table {}
 
 /* ============================================================
    Printed-style brackets (NCAA and conference tournaments)
@@ -2526,7 +2500,7 @@ button, input, select, textarea { font-family: inherit; }
 .nb-region:has(.nb-region-label) { padding-top: 14px; }
 .nb-pair { flex: 1; display: flex; flex-direction: column; justify-content: space-around; position: relative; }
 .nb-single { flex: 1; display: flex; flex-direction: column; justify-content: center; }
-.nb-game { position: relative; background: var(--card-bg); border: 1px solid var(--border); border-radius: 6px; margin: 3px 0; }
+.nb-game { position: relative; background: var(--card-bg); border: 1px solid var(--border); border-radius: 3px; margin: 3px 0; }
 .nb-team { display: flex; align-items: center; gap: 4px; height: 20px; padding: 0 5px; cursor: pointer; white-space: nowrap; }
 .nb-team + .nb-team { border-top: 1px solid var(--border); }
 .nb-team.empty { cursor: default; }
@@ -2584,8 +2558,9 @@ button, input, select, textarea { font-family: inherit; }
 .nb-champion { position: absolute; top: calc(100% + 18px); left: -30px; right: -30px; text-align: center; }
 .nb-champion-box {
   min-height: 48px; display: flex; align-items: center; justify-content: center; gap: 0.5rem;
-  border: 1px solid var(--gold); border-radius: 8px; padding: 0.4rem 0.8rem;
-  font-family: 'Barlow Semi Condensed', sans-serif; font-size: 1rem; letter-spacing: 0.04em; text-transform: uppercase; color: var(--gold);
+  border: 1px solid var(--gold); border-radius: 3px; padding: 0.4rem 0.8rem;
+  font-family: 'Barlow Semi Condensed', sans-serif; font-size: 1rem; letter-spacing: 0.04em;
+  text-transform: uppercase; color: var(--gold);
   background: color-mix(in srgb, var(--gold) 10%, var(--card-bg));
 }
 .nb-champ-logo { width: 28px; height: 28px; object-fit: contain; }

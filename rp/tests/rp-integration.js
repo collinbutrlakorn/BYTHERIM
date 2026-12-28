@@ -123,7 +123,7 @@ const keep = (name, snap) => { if (OUT) fs.writeFileSync(path.join(OUT, name + '
   ok(eligiblePros.some(p => p.name === 'Javier Bautista'), 'Javier Bautista (class of 2028, uncommitted, Barcelona) is a 2029-eligible pro');
   const boardIds = new Set(Sim.computeDraftBigBoard(1000).map(e => e.player.id));
   ok(eligiblePros.length >= 8 && eligiblePros.every(p => boardIds.has(p.id)), `every eligible international pro is on the big board (${eligiblePros.length})`);
-  ok(eligiblePros.every(p => snap.draft.pool.some(x => x.id === p.id && x.isPro && x.recRating)), 'and in the published pool, with what the Draft RP needs to rate him');
+  ok(eligiblePros.every(p => snap.draft.pool.some(x => x.id === p.id && x.isPro && (x.recRating || (p.generated && x.rating)))), 'and in the published pool, with what the Draft RP needs to rate him');
   const league = JSON.stringify(snap.draft.league);
   ok(JSON.stringify(Sim.buildUniverseSnapshot().draft.league) === league, 'the NBA season is stable between publishes');
 

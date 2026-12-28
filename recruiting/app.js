@@ -521,7 +521,7 @@ function classNeighbours(p) {
 // logo has loaded.
 function tintProfileFromLogo(img) {
   tintFromLogo(img);
-  const card = img.closest('.profile-header');
+  const card = img.closest('.rc-profile-head');
   const c = LOGO_COLOR[img.src];
   if (card && c) card.style.setProperty('--school-color', c);
 }
@@ -575,7 +575,7 @@ function getSchoolLogoPath(schoolName) {
 // the logo's card as --school-color. Cached per logo.
 const LOGO_COLOR = {};
 function tintFromLogo(img) {
-  const card = img.closest('.final-school-card, .offer-pill, .profile-commit-chip');
+  const card = img.closest('.profile-commit-chip');
   if (!card) return;
   const key = img.src;
   const apply = c => { if (c) card.style.setProperty('--school-color', c); };
@@ -1091,30 +1091,15 @@ function renderSchoolModal(schoolName, year) {
       <div class="school-modal-head">
         <img src="${logo}" class="school-modal-logo" alt="" onerror="schoolLogoFallback(this, '${escAttr(schoolName)}')">
         <div class="school-modal-title">
-          <h2>${schoolName}</h2>
-          <div class="school-modal-sub">${yearLabel} Recruiting</div>
-        </div>
-        <select class="select-input school-modal-year" onchange="renderSchoolModal('${escAttr(schoolName)}', this.value)">${options}</select>
-      </div>
-
-      <div class="school-modal-stats">
-        <div class="school-stat-card">
-          <div class="school-stat-val">${data ? '#' + (idx + 1) : '—'}</div>
-          <div class="school-stat-lbl">Team Ranking${data ? ` <span class="of-n">of ${list.length}</span>` : ''}</div>
-        </div>
-        <div class="school-stat-card">
-          <div class="school-stat-val">${data ? data.score.toFixed(1) : '—'}</div>
-          <div class="school-stat-lbl">Class Score${data ? ` <span class="of-n">avg ${data.avgRating.toFixed(1)}</span>` : ''}</div>
-        </div>
-        <div class="school-stat-card">
-          <div class="school-stat-val">${commits.length}</div>
-          <div class="school-stat-lbl">Commits</div>
-        </div>
-        <div class="school-stat-card school-stat-stars">
-          ${starBreakdownHTML(data ? data.starCounts : null)}
-          <div class="school-stat-lbl">Star Breakdown</div>
+          <h2><span>${year === 'ALL' ? 'All classes' : year}</span> ${schoolName}</h2>
+          <p class="school-modal-sub">Recruiting class</p>
+          <p><b>Team Ranking:</b> <span class="school-stat-val">${data ? '#' + (idx + 1) : '—'}</span>${data ? ` of ${list.length}` : ''}</p>
+          <p><b>Class Score:</b> <span class="school-stat-val">${data ? data.score.toFixed(1) : '—'}</span>${data ? ` (average rating ${data.avgRating.toFixed(1)})` : ''}</p>
+          <p><b>Commits:</b> <span class="school-stat-val">${commits.length}</span></p>
+          <div class="school-stars"><b>Stars:</b> ${starBreakdownHTML(data ? data.starCounts : null)}</div>
         </div>
       </div>
+      <select class="select-input school-modal-year" aria-label="Class year" onchange="renderSchoolModal('${escAttr(schoolName)}', this.value)">${options}</select>
 
       ${commits.length === 0
         ? `<div class="table-empty">No commitments for ${schoolName} in the ${yearLabel.toLowerCase()}.</div>`
@@ -1228,7 +1213,7 @@ function renderAccoladeDetail(accoladeName, selectedYear) {
         ${logoPath ? `<img alt="" src="${logoPath}" class="school-detail-logo" style="width: 64px; height: 64px;" onerror="this.style.display='none';">` : ''}
         <div><h1 style="font-size: 1.8rem; text-transform: uppercase;">${accoladeName}</h1><div style="color: var(--text-muted); font-size: 0.85rem; margin-top: 4px;">${teams ? 'All-star roster selections' : 'Selections'}${year === 'ALL' ? '' : ` · ${year}`}</div></div>
       </div>
-      <div class="school-detail-stats"><div class="school-stat-card"><div class="school-stat-val">${picked.length}</div><div class="school-stat-lbl">Selections</div></div></div>
+      <div class="school-detail-stats"><p><b>${picked.length}</b> selections</p></div>
     </div>
     <div class="roster-controls">
       ${teams ? seg('view', [['all', 'All players'], ['teams', `${teams[0]} vs ${teams[1]}`]]) : ''}
@@ -1499,32 +1484,21 @@ function renderProfile(p) {
   const stateRank = ri.intl ? `#${ri.intlRank} (INTL)` : (ri.state != null ? `#${ri.state} (${ri.stateLabel})` : 'N/A');
 
   const committedTo = commitSchoolOf(p);
-  const statusHTML = committedTo ? `
-    <div class="commit-standout-box">
-      <div class="commit-label">Committed To</div>
-      <div class="commit-main-info"><img alt="" src="${p.commitLogo || getSchoolLogoPath(committedTo)}" class="commit-standout-logo" onerror="schoolLogoFallback(this, '${escAttr(committedTo)}')"><span class="commit-school-name">${committedTo}</span></div>
-      ${p.flippedFrom ? `<div class="commit-flip-note">Flipped from ${p.flippedFrom}</div>` : ''}
-      ${p.decommittedFrom ? `<div class="commit-flip-note">Recommitted after a coaching change at ${p.decommittedFrom}</div>` : ''}
-      ${p.commitWith ? `<div class="commit-flip-note">Joining teammate ${p.commitWith}</div>` : ''}
-    </div>` : p.proClub ? `
-    <div class="uncommitted-box">
-      <div class="commit-label" style="margin-bottom: 4px;">Playing Pro</div>
-      <div class="commit-main-info"><img src="${proLogoPath(p.proClub)}" class="commit-standout-logo" alt=""><span class="commit-school-name">${p.proClub}</span></div>
-    </div>` : `
-    <div class="uncommitted-box">
-      <div class="commit-label" style="margin-bottom: 4px;">Status</div>
-      <div style="font-weight: 700; color: var(--text-main); font-size: 1rem;">Uncommitted</div>
-      ${p.decommittedFrom ? `<div class="commit-flip-note">Reopened after a coaching change at ${p.decommittedFrom}</div>` : ''}
-    </div>`;
+  const notes = [
+    p.flippedFrom ? `Flipped from ${p.flippedFrom}` : '',
+    p.decommittedFrom ? (committedTo ? `Recommitted after a coaching change at ${p.decommittedFrom}` : `Reopened after a coaching change at ${p.decommittedFrom}`) : '',
+    p.commitWith && committedTo ? `Joining teammate ${p.commitWith}` : ''
+  ].filter(Boolean).map(n => `<p class="commit-flip-note">${n}</p>`).join('');
 
-  const schoolImg = (s, cls) => `<img src="${getSchoolLogoPath(s)}" class="${cls}" alt="" loading="lazy" onload="tintFromLogo(this)" onerror="schoolLogoFallback(this, '${escAttr(s)}')">`;
-  const finalListHTML = p.finalList ? p.finalList.schools.map(s => `<div class="final-school-card ${s === p.committedSchool ? 'is-commit' : ''}">${schoolImg(s, 'final-school-logo')}<span>${s}</span></div>`).join('') : '';
-  const offersHTML = p.offers ? p.offers.map(o => `<div class="offer-pill">${schoolImg(o, 'offer-logo')}<span>${o}</span></div>`).join('') : '';
+  const schoolImg = (s, cls) => `<img src="${getSchoolLogoPath(s)}" class="${cls}" alt="" loading="lazy" onerror="schoolLogoFallback(this, '${escAttr(s)}')">`;
+  const school = s => `<li class="${s === p.committedSchool ? 'is-commit' : ''}">${schoolImg(s, 'rc-logo')}<span>${s}</span></li>`;
+  const finalListHTML = p.finalList ? p.finalList.schools.map(school).join('') : '';
+  const offersHTML = p.offers ? p.offers.map(school).join('') : '';
   const accoladesHTML = p.accolades && p.accolades.length > 0 ? p.accolades.map(acc => {
     const logo = ACCOLADE_MAP[acc] ? ASSET_BASE_PATH + ACCOLADE_MAP[acc] : '';
     const times = yearsOf(p, acc).length;
-    return `<div class="accolade-pill" onclick="openAccoladeRoster('${jsName(acc)}')"${times > 1 ? ` title="${yearsOf(p, acc).slice().reverse().join(', ')}"` : ''}>${logo ? `<img alt="" src="${logo}" class="accolade-logo">` : ''}<span>${acc}${times > 1 ? ` <b class="accolade-times">${times}x</b>` : ''}</span></div>`;
-  }).join('') : '<div style="color: var(--text-muted); font-size: 0.8rem;">No major accolades yet.</div>';
+    return `<li><button type="button" class="accolade-pill" onclick="openAccoladeRoster('${jsName(acc)}')"${times > 1 ? ` title="${yearsOf(p, acc).slice().reverse().join(', ')}"` : ''}>${logo ? `<img alt="" src="${logo}" class="accolade-logo">` : '<span class="accolade-logo"></span>'}<span>${acc}${times > 1 ? ` <b class="accolade-times">${times}x</b>` : ''}</span></button></li>`;
+  }).join('') : '';
 
   const statsLevels = [ { key: 'hs', label: 'High School' }, { key: 'aau', label: 'AAU / Circuit' }, { key: 'fiba', label: 'FIBA / National' }, { key: 'intl', label: 'Intl / Pro' } ];
   let statsTablesHTML = statsLevels.map(lvl => {
@@ -1555,9 +1529,14 @@ function renderProfile(p) {
   if (!statsTablesHTML) statsTablesHTML = '<div style="color: var(--text-muted); font-size: 0.8rem; margin-top: 1rem;">No statistics available.</div>';
 
   const commitName = commitSchoolOf(p);
-  const commitChip = commitName && !NOT_A_SCHOOL.test(commitName) ? `<button class="profile-commit-chip" onclick="openSchoolModal('${escAttr(commitName)}', '${p.classYear}')" title="${escAttr(commitName)}'s ${p.classYear} class">
-      <img src="${getSchoolLogoPath(commitName)}" alt="" onload="tintProfileFromLogo(this)" onerror="schoolLogoFallback(this, '${escAttr(commitName)}')"><span>${commitName}</span></button>`
-    : `<span class="profile-commit-chip open">${p.proClub ? `Pro · ${p.proClub}` : commitName && NOT_A_SCHOOL.test(commitName) ? 'Turning pro' : 'Uncommitted'}</span>`;
+  const line = (label, value) => value ? `<p><b>${label}:</b> ${value}</p>` : '';
+  const known = v => v && v !== 'N/A' ? v : '';
+  const commitLine = commitName && !NOT_A_SCHOOL.test(commitName)
+    ? line('Committed to', `<button type="button" class="profile-commit-chip" onclick="openSchoolModal('${escAttr(commitName)}', '${p.classYear}')" title="${escAttr(commitName)}'s ${p.classYear} class"><img src="${p.commitLogo || getSchoolLogoPath(commitName)}" alt="" onload="tintProfileFromLogo(this)" onerror="schoolLogoFallback(this, '${escAttr(commitName)}')"><span>${commitName}</span></button>`)
+    : p.proClub ? line('Playing pro', `<img src="${proLogoPath(p.proClub)}" alt=""> ${p.proClub}`)
+    : line('Status', commitName && NOT_A_SCHOOL.test(commitName) ? 'Turning pro' : 'Uncommitted');
+  const rankLink = (value, cls, pos, state, title) => `<button type="button" class="rc-rank-link" onclick="filterAndGoToRankings('${cls}', '${pos}', '${state}')" title="${title}">${value}</button>`;
+  const projection = window.RecruitGen && RecruitGen.projectionFor(p.rating);
   const nb = classNeighbours(p);
   const navBtn = (r, dir) => r ? `<button class="profile-nav-btn" onclick="openRecruitProfile(recruits.find(x => x.id === '${r.id}'))" title="${escAttr(r.name)}">${dir < 0 ? '&larr;' : ''} <span>${dir < 0 ? 'Prev' : 'Next'}</span> ${dir > 0 ? '&rarr;' : ''}</button>` : '<span></span>';
   const profileNav = `<div class="profile-nav">
@@ -1565,93 +1544,42 @@ function renderProfile(p) {
       <span class="profile-nav-pos">${nb.intl ? 'International' : 'No.'} ${nb.at} of ${nb.of} · Class of ${p.classYear}</span>
       <span class="profile-nav-right">${navBtn(nb.next, 1)}<button class="profile-nav-btn" onclick="copyProfileLink(this)" title="Copy a link to this profile">Share</button></span>
     </div>`;
+  const section = (title, html, extra = '') => `<div class="pf-card"><div class="pf-card-head"><h3>${title}</h3>${extra}</div>${html}</div>`;
+  const list = items => (items || []).filter(Boolean).map(x => `<li>${x}</li>`).join('');
+  const strengths = list(p.strengths), weaknesses = list(p.weaknesses);
 
   container.innerHTML = `
     ${profileNav}
-    <div class="profile-header">
-      <div class="profile-header-left">
-        <img alt="" src="${p.pfp && p.pfp.trim() !== '' ? p.pfp : EMPTY_PFP}" class="player-avatar-lg" onerror="this.src='${EMPTY_PFP}';">
-        <div class="profile-title-area">
-          <div class="profile-name-row">
-            <h1>${p.name}</h1>
-            <div>${starDisplay}</div>
-            ${commitChip}
-          </div>
-          
-          <div class="bio-sub-info">
-            <span>${p.hs}</span>
-            <span class="bio-dot">•</span>
-            <span>${p.hometown}</span>
-          </div>
-          ${typeof prepPathHTML === 'function' ? prepPathHTML(p) : ''}
-
-          <div class="bio-badges-grid">
-            <div class="bio-badge">
-              <span class="bio-badge-label">Class</span>
-              <span class="bio-badge-val">${p.classYear}</span>
-            </div>
-            <div class="bio-badge">
-              <span class="bio-badge-label">Position</span>
-              <span class="bio-badge-val">${p.pos}</span>
-            </div>
-            <div class="bio-badge">
-              <span class="bio-badge-label">Rating</span>
-              <span class="bio-badge-val">${p.rating} OVR</span>
-              ${window.RecruitGen && RecruitGen.projectionFor(p.rating) ? `<span class="bio-badge-sub">${RecruitGen.projectionFor(p.rating)}</span>` : ''}
-            </div>
-            <div class="bio-badge highlight clickable" onclick="filterAndGoToRankings('${p.classYear}', 'ALL', 'ALL')" title="View National Rankings for ${p.classYear}">
-              <span class="bio-badge-label">Natl Rank</span>
-              <span class="bio-badge-val">${classRank}</span>
-            </div>
-            <div class="bio-badge highlight clickable" onclick="filterAndGoToRankings('${p.classYear}', '${p.pos}', 'ALL')" title="View ${p.pos} Rankings for ${p.classYear}">
-              <span class="bio-badge-label">Pos Rank</span>
-              <span class="bio-badge-val">${posRank} ${p.pos}</span>
-            </div>
-            <div class="bio-badge highlight clickable" onclick="filterAndGoToRankings('${p.classYear}', 'ALL', '${p.state}')" title="View ${p.state} Rankings for ${p.classYear}">
-              <span class="bio-badge-label">State Rank</span>
-              <span class="bio-badge-val">${stateRank}</span>
-            </div>
+    <div class="pf rc-profile">
+      <div class="pf-head rc-profile-head">
+        <div class="pf-photo"><img alt="" src="${p.pfp && p.pfp.trim() !== '' ? p.pfp : EMPTY_PFP}" class="player-avatar-lg" onerror="this.src='${EMPTY_PFP}';"></div>
+        <div class="pf-id">
+          <h1 class="pf-name">${p.name}</h1>
+          <div class="pf-lines">
+            <p>${starDisplay}</p>
+            <p class="pf-line">${[p.pos, [known(p.height), known(p.weight)].filter(Boolean).join(', '), `Class of ${p.classYear}`].filter(Boolean).join(' · ')}</p>
+            ${commitLine}
+            ${line('Born', known(p.dob))}
+            ${line('Wingspan', known(p.wingspan))}
+            ${line('High school', known(p.hs))}
+            ${line('Hometown', known(p.hometown))}
+            ${line('Rating', `${p.rating} OVR${projection ? ` (${projection})` : ''}`)}
+            ${line('National rank', rankLink(classRank, p.classYear, 'ALL', 'ALL', `View National Rankings for ${p.classYear}`))}
+            ${line(`${p.pos} rank`, rankLink(posRank, p.classYear, p.pos, 'ALL', `View ${p.pos} Rankings for ${p.classYear}`))}
+            ${line(ri.intl ? 'International rank' : 'State rank', rankLink(stateRank, p.classYear, 'ALL', p.state, `View ${p.state} Rankings for ${p.classYear}`))}
           </div>
         </div>
       </div>
-    </div>
-
-    <div class="profile-top-row">
-      <div class="spec-box">
-        <div style="font-weight: 700; margin-bottom: 1rem; color: var(--text-main); text-transform: uppercase; font-size: 0.8rem; letter-spacing: 0.5px;">Measurables</div>
-        <div class="spec-item"><span class="spec-label">Height</span><span class="spec-value">${p.height}</span></div>
-        <div class="spec-item"><span class="spec-label">Weight</span><span class="spec-value">${p.weight}</span></div>
-        <div class="spec-item"><span class="spec-label">Wingspan</span><span class="spec-value">${p.wingspan || 'N/A'}</span></div>
-        <div class="spec-item"><span class="spec-label">DOB</span><span class="spec-value">${p.dob}</span></div>
-      </div>
-      <div class="recruiting-box">
-        ${statusHTML}
-        ${finalListHTML ? `<div class="recruiting-section-title">${p.finalList ? p.finalList.title : 'Interests'}</div>
-        <div class="final-list-grid">${finalListHTML}</div>` : ''}
-        ${offersHTML ? `<div class="recruiting-section-title">All Offers</div>
-        <div class="offers-flex">${offersHTML}</div>` : `<div class="recruiting-section-title">Offers</div><div class="sub-text-sm" style="color: var(--text-muted);">None reported yet.</div>`}
-      </div>
-      <div class="recruiting-box">
-        <div style="font-weight: 700; margin-bottom: 1rem; color: var(--text-main); text-transform: uppercase; font-size: 0.8rem; letter-spacing: 0.5px;">Accolades & Events</div>
-        <div class="accolades-list">${accoladesHTML}</div>
-      </div>
-    </div>
-
-    <div class="scouting-report-full">
-      <h3>Scouting Report</h3><p>${p.scouting}</p>
-      <div class="scouting-columns">
-        <div><div class="recruiting-section-title" style="color: var(--heat-good-text);">Strengths</div><ul style="padding-left: 1rem; color: var(--text-muted); margin-top: 8px;">${p.strengths.map(s => `<li>${s}</li>`).join('')}</ul></div>
-        <div><div class="recruiting-section-title" style="color: var(--heat-bad-text);">Areas for Growth</div><ul style="padding-left: 1rem; color: var(--text-muted); margin-top: 8px;">${p.weaknesses.map(w => `<li>${w}</li>`).join('')}</ul></div>
-      </div>
-    </div>
-
-    ${typeof rpCareerHTML === 'function' ? rpCareerHTML(p) : ''}
-
-    <div class="stats-box-full">
-      <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border-color); padding-bottom: 10px;">
-        <h3 style="margin: 0;">Statistical Profile</h3><button class="query-btn" onclick="switchTab('stats'); setStatLevel('hs', null);">View Advanced Data &rarr;</button>
-      </div>
-      ${statsTablesHTML}
+      ${typeof prepPathHTML === 'function' ? prepPathHTML(p) : ''}
+      ${section('Recruitment', `${notes}
+        ${finalListHTML ? `<h4 class="pf-sub">${p.finalList ? p.finalList.title : 'Interests'}</h4><ul class="rc-schools">${finalListHTML}</ul>` : ''}
+        <h4 class="pf-sub">${offersHTML ? 'All offers' : 'Offers'}</h4>${offersHTML ? `<ul class="rc-schools offers">${offersHTML}</ul>` : '<p class="pf-empty">None reported yet.</p>'}`)}
+      ${section('Accolades &amp; events', accoladesHTML ? `<ul class="rc-accolades">${accoladesHTML}</ul>` : '<p class="pf-empty">No major accolades yet.</p>')}
+      ${p.scouting || strengths || weaknesses ? section('Scouting report', `<p class="pf-summary-text">${p.scouting || ''}</p>
+        ${strengths ? `<h4 class="pf-sub">Strengths</h4><ul class="pf-pm">${p.strengths.filter(Boolean).map(x => `<li class="plus"><b>+</b><span>${x}</span></li>`).join('')}</ul>` : ''}
+        ${weaknesses ? `<h4 class="pf-sub">Areas for growth</h4><ul class="pf-pm">${p.weaknesses.filter(Boolean).map(x => `<li class="minus"><b>&minus;</b><span>${x}</span></li>`).join('')}</ul>` : ''}`) : ''}
+      ${typeof rpCareerHTML === 'function' ? rpCareerHTML(p) : ''}
+      ${section('Statistical profile', statsTablesHTML, `<button type="button" class="pf-link" onclick="switchTab('stats'); setStatLevel('hs', null);">Advanced data &rarr;</button>`)}
     </div>
   `;
 }
