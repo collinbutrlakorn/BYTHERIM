@@ -33,7 +33,7 @@ const memoryDb = () => {
   await Sim.simulateWeek();
   ok(Sim.state.week === 1 && !Sim.state.weekOpen, 'a simulated week is closed');
   ok(Sim.state.scheduleViewWeek === 2 && Sim.scheduleDefaultWeek() === 2, 'the Schedule tab moves on to the week up next');
-  ok(/Simulate Week 2/.test(d.getElementById('simWeekBtn').innerText), 'the button says Simulate Week 2');
+  ok(/Sim Week 2/.test(d.getElementById('simWeekBtn').innerText), 'the button says Sim Week 2');
 
   // ---- watch one game in the middle of week 2 ----
   const slate = Sim.upcomingSlate();
@@ -115,7 +115,7 @@ const memoryDb = () => {
   ok(Sim.state.schedule.filter(g => g.week === 2).every(g => g.played), 'every game of the week was played');
   ok(Sim.state.lastWeekSummary && Sim.state.lastWeekSummary.week === 2 && Sim.state.lastWeekSummary.games === Sim.state.schedule.filter(g => g.week === 2).length, 'the summary covers the whole week');
   ok(Sim.pollWeek() === 2 && Sim.state.teams.some(t => (t.apRank || 0) !== rank0[t.school]), 'the poll moves now');
-  ok(Sim.state.scheduleViewWeek === 3 && /Simulate Week 3/.test(d.getElementById('simWeekBtn').innerText), 'the Schedule tab and the button move on to week 3');
+  ok(Sim.state.scheduleViewWeek === 3 && /Sim Week 3/.test(d.getElementById('simWeekBtn').innerText), 'the Schedule tab and the button move on to week 3');
   const logWeeks = Sim.state.activePlayers.flatMap(p => (p.gameLog || []).filter(l => l.week === 2));
   ok(logWeeks.length > 1000, 'the game logs carry the week');
   const gp = Sim.state.teams.every(t => t.simData.wins + t.simData.losses === Sim.state.schedule.filter(g => g.week <= 2 && (g.home === t.school || g.away === t.school)).length);

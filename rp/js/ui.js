@@ -9,7 +9,6 @@ window.UIController = {
     this.setupAppMenu();
     this.setupActionButtons();
     this.setupModalListeners();
-    this.setupSearchInput();
     this.setupSaveManagement();
     if (window.Cutscene) document.querySelectorAll('[data-cutscene-toggle]').forEach(el => Cutscene.renderToggle(el));
     console.log("UI Controller initialized.");
@@ -47,14 +46,9 @@ window.UIController = {
 
   // Marks the tab (and any shortcut to it) active and shows its content.
   showTab(targetTabId) {
-    document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.getAttribute('data-tab') === targetTabId));
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active',
+      b.getAttribute('data-tab') === targetTabId || b.getAttribute('data-also') === targetTabId));
     document.querySelectorAll('.tab-content').forEach(c => c.classList.toggle('active', c.id === targetTabId));
-    const active = document.querySelector(`.app-tabs .tab-btn[data-tab="${targetTabId}"]`);
-    const bar = document.querySelector('.app-tabs-inner');
-    if (active && bar && bar.scrollWidth > bar.clientWidth) {
-      const left = active.offsetLeft - bar.clientWidth / 2 + active.offsetWidth / 2;
-      if (bar.scrollTo) bar.scrollTo({ left, behavior: 'smooth' }); else bar.scrollLeft = left;
-    }
   },
 
   setupTabNavigation() {
@@ -70,7 +64,7 @@ window.UIController = {
         // Back control can return here.
         if (window.SimEngine && !SimEngine._suppressNav && typeof SimEngine.pushNav === 'function') {
           const named = document.querySelector(`.app-tabs .tab-btn[data-tab="${targetTabId}"]`) || btn;
-          SimEngine.pushNav({ type: 'tab', key: targetTabId, label: (named.textContent || '').replace(/\s+/g, ' ').trim() || 'previous view' });
+          SimEngine.pushNav({ type: 'tab', key: targetTabId, label: named.dataset.label || (named.textContent || '').replace(/\s+/g, ' ').trim() || 'previous view' });
         }
 
         if (window.SimEngine) {
@@ -78,7 +72,6 @@ window.UIController = {
           else if (targetTabId === 'standingsTab') SimEngine.updateStandingsTab();
           else if (targetTabId === 'teamTab') SimEngine.updateTeamTab();
           else if (targetTabId === 'teamStatsTab') SimEngine.updateTeamStatsTab();
-          else if (targetTabId === 'recruitsTab') SimEngine.updateRecruitsTab();
           else if (targetTabId === 'historyTab') SimEngine.updateHistoryTab();
           else if (targetTabId === 'recordsTab') SimEngine.updateRecordsTab();
           else if (targetTabId === 'dashTab') SimEngine.updateDashboard();
@@ -153,21 +146,6 @@ window.UIController = {
         }
       }
     });
-  },
-
-  setupSearchInput() {
-    const searchInput = document.getElementById('playerSearchInput') || document.getElementById('tableSearch');
-    if (searchInput) {
-      searchInput.addEventListener('input', (e) => {
-        const query = e.target.value.toLowerCase().trim();
-        const rows = document.querySelectorAll('#statsBody tr');
-
-        rows.forEach(row => {
-          const text = row.innerText.toLowerCase();
-          row.style.display = text.includes(query) ? '' : 'none';
-        });
-      });
-    }
   },
 
   setupSaveManagement() {

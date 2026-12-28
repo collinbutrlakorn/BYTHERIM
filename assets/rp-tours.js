@@ -25,10 +25,8 @@
 
   T.define('ncaa-app', [
     { el: '#simWeekBtn', title: 'Play the season', text: 'Simulate a week at a time. This button follows the season: conference tournaments, Selection Sunday, the NCAA Tournament, then each step of the offseason.' },
-    { el: '#skipBtn', title: 'Skip ahead', text: 'In a hurry? Jump straight to conference play, the tournaments or the offseason.' },
-    { el: '#seasonTrack', title: 'Where the season stands', text: 'Every stage of the year. A later stage you can jump to is clickable.' },
-    { el: '.app-tabs', title: 'The whole universe', text: 'Schedule and results, standings, bracketology, every team (past seasons are under Team History), team and player stats with search, awards, recruits, history and the record book.' },
-    { el: '#appMenuBtn', title: 'Saves and settings', text: 'Export or import your save, save it to your account, turn cutscenes on or off, and replay this tour.' },
+    { el: '.app-tabs', title: 'The whole universe', text: 'Scores, standings, the bracket, every team, stats, awards and history, with links to Recruiting and the Draft RP. Player and team stats share Stats; the record book sits under History.' },
+    { el: '#appMenuBtn', title: 'Skip ahead, saves and settings', text: 'Jump to conference play, the tournaments or the offseason. Export or import your save, save it to your account, turn cutscenes on or off, and replay this tour.' },
     { title: 'Click anything', html: 'Click a <b>score</b> for its box score and play-by-play, or <b>watch</b> an upcoming game live. Click any <b>player</b> or <b>team</b> to open its page. Enjoy the season!' }
   ], { label: 'NCAA RP tour', guide: './guide.html', doneLabel: 'Start playing' });
 

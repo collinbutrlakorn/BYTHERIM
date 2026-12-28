@@ -127,7 +127,7 @@ ok(siteJs.includes('podcasts.apple.com/us/podcast/'), 'Apple Podcasts points at 
   ok(html.indexOf('../assets/chrome.css') < html.indexOf('css/ncaa-styles.css'), `rp/${f}: shared chrome loads before the RP's own styles`);
   ok(html.includes("BTR.mount('rp', { base: '../' })"), `rp/${f}: header mounted with a ../ base path`);
   ok(!html.includes('../style.css') && !html.includes('class="navbar"') && !html.includes('class="footer"'), `rp/${f}: old header, footer and stylesheet gone`);
-  ok(/family=[^"]*Oswald/.test(html), `rp/${f}: loads Oswald, the font its headings use`);
+  ok(/family=Barlow\+Semi\+Condensed/.test(html), `rp/${f}: loads Barlow Semi Condensed, the font the RP sites use`);
   ok(!html.includes('theme-toggle'), `rp/${f}: no second theme switch; the site header's button owns it`);
 });
 ok(!/prefers-color-scheme/.test(read('rp/css/ncaa-styles.css')), 'rp styles: dark by default like the site (no follow-the-device rule)');

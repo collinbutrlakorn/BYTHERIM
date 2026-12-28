@@ -80,8 +80,6 @@ window.SimEngine = {
     teamRosterSortAdv: 'mpg',
     teamRosterSortAdvDir: 'desc',
     teamStatsView: 'box',
-    recruitsStatusFilter: 'ALL',
-    recruitsConfFilter: 'ALL'
   },
 
   async init() {
@@ -244,7 +242,6 @@ window.SimEngine = {
     this.state.pendingWire = [];
     this.state.proPlayers = [];
     this.state.clubSeason = null;
-    this.state.recruitsClassView = 'incoming';
     this.state.year = 2028;
     this.state.week = 0;
     this.state.maxWeeks = 15;
@@ -2739,7 +2736,6 @@ window.SimEngine = {
     };
 
     fill('confFilter', true, 'All NCAA');
-    fill('recruitsConfFilter', true, 'All NCAA');
     fill('teamStatsConfFilter', true, 'All NCAA');
     fill('awardConfFilter', false, '');
     // The Awards page opens on the national honors; a conference swaps in
@@ -6561,14 +6557,6 @@ window.SimEngine = {
     if (target === 'off') return !!s.ncaaDone;
     return true;
   },
-  // From the season track: a quick confirm, since a click there is easy
-  // to make by accident and a skip can't be undone.
-  confirmSkip(target) {
-    const t = this.SKIP_TARGETS.find(x => x.key === target);
-    if (!t || !this.canSkipTo(target)) return;
-    if (typeof confirm === 'function' && !confirm(`Skip ahead to ${t.label.toLowerCase()}? Every game until then will be simulated.`)) return;
-    this.skipTo(target);
-  },
   isSimBusy() { return !!(this._simBusy || this._skipping || this._watching); },
   // Whether the season hasn't reached this point yet (what the menus show).
   skipAvailable(target) {
@@ -6621,43 +6609,14 @@ window.SimEngine = {
   },
   renderSkipMenu() {
     if (typeof document === 'undefined') return;
-    const items = this.SKIP_TARGETS.map(t => {
-      const ok = this.skipAvailable(t.key);
-      return `<button role="menuitem" ${ok ? '' : 'disabled'} onclick="SimEngine.closeAppMenu(); SimEngine.closeSkipPop(); SimEngine.skipTo('${t.key}')">${t.label}</button>`;
-    }).join('');
     const menu = document.getElementById('skipMenu');
-    if (menu) menu.innerHTML = items;
-    const pop = document.getElementById('skipPop');
-    if (pop) pop.innerHTML = `<span class="skip-pop-label">Skip ahead to</span>${items}`;
-    const wrap = document.getElementById('skipWrap');
-    if (wrap) wrap.style.display = this.SKIP_TARGETS.some(t => this.skipAvailable(t.key)) ? '' : 'none';
-  },
-  toggleSkipPop(ev) {
-    if (ev) ev.stopPropagation();
-    const pop = document.getElementById('skipPop');
-    const btn = document.getElementById('skipBtn');
-    if (!pop) return;
-    const open = !pop.classList.contains('open');
-    this.renderSkipMenu();
-    pop.classList.toggle('open', open);
-    if (btn) btn.setAttribute('aria-expanded', String(open));
-    if (open && !this._skipPopWired) {
-      this._skipPopWired = true;
-      document.addEventListener('click', e => { if (!e.target.closest || !e.target.closest('.skip-wrap')) this.closeSkipPop(); });
-      document.addEventListener('keydown', e => { if (e.key === 'Escape') this.closeSkipPop(); });
-    }
-  },
-  closeSkipPop() {
-    const pop = document.getElementById('skipPop');
-    const btn = document.getElementById('skipBtn');
-    if (pop) pop.classList.remove('open');
-    if (btn) btn.setAttribute('aria-expanded', 'false');
-  },
-  // Season-track steps ahead of where the season is are skip targets too.
-  trackSkipTarget(stepKey) {
-    const map = { conf: 'conf', confT: 'confT', ncaa: 'ncaa', off: 'off' };
-    const t = map[stepKey];
-    return t && this.skipAvailable(t) ? t : null;
+    if (!menu) return;
+    menu.innerHTML = this.SKIP_TARGETS.map(t => {
+      const ok = this.skipAvailable(t.key);
+      return `<button role="menuitem" ${ok ? '' : 'disabled'} onclick="SimEngine.closeAppMenu(); SimEngine.skipTo('${t.key}')">${t.label}</button>`;
+    }).join('');
+    const group = menu.closest('.app-menu-group');
+    if (group) group.style.display = this.SKIP_TARGETS.some(t => this.skipAvailable(t.key)) ? '' : 'none';
   },
 
   // The header's main button: simulate, or once the season is over,
@@ -7237,7 +7196,6 @@ window.SimEngine = {
 
     const phaseElem = document.getElementById('currentPhaseDisplay');
     if (phaseElem) phaseElem.innerText = this.phaseText();
-    this.renderSeasonTrack();
     this.renderSkipMenu();
 
     // Mirror phase/year into the always-visible toolbar.
@@ -7249,19 +7207,19 @@ window.SimEngine = {
     const btn = document.getElementById('simWeekBtn');
     if (btn) {
       if (this.state.ncaaDone) {
-        btn.innerText = 'Open the Offseason';
+        btn.innerText = 'Open Offseason';
         btn.disabled = false;
       } else if (this.state.confChampsDone) {
         const played = this.state.ncaaTournament ? this.state.ncaaTournament.rounds.length : 0;
-        btn.innerText = `Simulate ${played === 0 ? 'First Four & First Round' : (this.NCAA_ROUND_NAMES[played] || 'Next Round')}`;
+        btn.innerText = `Sim ${played === 0 ? 'First Round' : (this.NCAA_ROUND_NAMES[played] || 'Next Round')}`;
         btn.disabled = false;
       } else if (this.state.regularSeasonDone) {
-        btn.innerText = `Simulate Conference ${this.CONF_TOURNEY_STEPS[this.state.confTourneyStep || 0] || 'Championships'}`;
+        btn.innerText = `Sim ${this.CONF_TOURNEY_STEPS[this.state.confTourneyStep || 0] || 'Championships'}`;
         btn.disabled = false;
       } else {
         // Some of this week's games are already final (watched ones, and
         // everything that tipped before them): this finishes the rest.
-        btn.innerText = this.state.weekOpen ? `Finish Week ${this.state.week}` : `Simulate Week ${this.state.week + 1}`;
+        btn.innerText = this.state.weekOpen ? `Finish Week ${this.state.week}` : `Sim Week ${this.state.week + 1}`;
         btn.disabled = false;
       }
     }
@@ -7281,9 +7239,7 @@ window.SimEngine = {
       ['bracketology',       () => this.updatePostseasonTab(), 'postseasonContainer'],
       ['team page',          () => this.updateTeamTab(), 'teamPageContainer'],
       ['team stats',         () => this.updateTeamStatsTab()],
-      ['recruits',           () => this.updateRecruitsTab(), 'recruitsBody'],
-      ['draft board',        () => this.updateDraftBoardTab(), 'draftBoardContainer'],
-      ['offseason',          () => this.updateOffseasonTab()],
+      ['high school',        () => this.updateHsEvents(), 'hsEvents'],
       ['history',            () => this.updateHistoryTab(), 'historyContainer'],
       ['records',            () => this.updateRecordsTab(), 'recordsContainer']
     ]);
@@ -7829,8 +7785,24 @@ window.SimEngine = {
 
   // Projected honours shown from preseason onward, so the Awards tab has
   // something meaningful before any games are played.
+  // The projections aren't saved, but the honors they handed out are, so a
+  // reload reads them back off the players.
+  restorePreseasonAwards() {
+    const players = this.state.activePlayers || [];
+    const has = (p, text) => (p.accolades || []).includes(text);
+    const poy = players.find(p => has(p, 'Preseason POY'));
+    if (!poy) return null;
+    const rating = p => parseFloat(p.rating) || 0;
+    const team = n => players.filter(p => has(p, `Preseason All-American (${n} Team)`)).sort((a, b) => rating(b) - rating(a));
+    return {
+      poy,
+      froy: players.find(p => has(p, 'Preseason Freshman of the Year')) || null,
+      allAmericans: [...team('1st'), ...team('2nd'), ...team('3rd')]
+    };
+  },
+
   renderPreseasonAwards() {
-    const pa = this.state.preseasonAwards;
+    const pa = this.state.preseasonAwards || this.restorePreseasonAwards();
     if (!pa || !pa.poy) return `<p class="sub-text">Start a season to generate preseason projections.</p>`;
 
     const card = (title, sub, player) => {
@@ -9955,7 +9927,7 @@ window.SimEngine = {
     // The dashboard is where every session starts, so it's always the
     // bottom of the stack: the very first click can already go back.
     if (this.navStack.length === 0 && !(entry.type === 'tab' && entry.key === 'dashTab')) {
-      this.navStack.push({ type: 'tab', key: 'dashTab', label: 'Dashboard', scroll: 0 });
+      this.navStack.push({ type: 'tab', key: 'dashTab', label: 'Home', scroll: 0 });
     }
     const top = this.navStack[this.navStack.length - 1];
     // Don't stack the same view twice in a row.
@@ -9971,9 +9943,11 @@ window.SimEngine = {
   updateBackButton() {
     const btn = document.getElementById('navBackBtn');
     if (!btn) return;
-    // The top of the stack is where you are now; anything beneath it is
-    // somewhere you can go back to.
-    const canGoBack = this.navStack.length > 1;
+    // The top of the stack is where you are now. Back is for places you
+    // drilled into (a team, a past season); the sections have the nav.
+    const top = this.navStack[this.navStack.length - 1];
+    const drilled = !!top && top.type !== 'tab' && !(top.type === 'team' && !top.key);
+    const canGoBack = drilled && this.navStack.length > 1;
     btn.style.display = canGoBack ? 'inline-flex' : 'none';
     if (canGoBack) {
       const prev = this.navStack[this.navStack.length - 2];
@@ -10622,16 +10596,6 @@ window.SimEngine = {
   },
 
   // --- Incoming Recruits ---
-
-  setRecruitsStatusFilter(val) {
-    this.state.recruitsStatusFilter = val;
-    this.updateRecruitsTab();
-  },
-
-  setRecruitsConfFilter(val) {
-    this.state.recruitsConfFilter = val;
-    this.updateRecruitsTab();
-  },
 
   // "Incoming" means the class that arrives NEXT season, not the one
   // already on campus. In the 2028 season the 2028 class has already
@@ -11382,7 +11346,13 @@ window.SimEngine = {
   hsSpotlight(key, kind) {
     const ev = HSCore.EVENTS[key];
     const logo = `../${HSCore.EVENT_LOGO[key]}`;
-    const toTab = () => { this._hsOpen = key; this.state.recruitsClassView = 'incoming'; if (window.UIController && UIController.activateTab) UIController.activateTab('recruitsTab'); this.updateRecruitsTab(); };
+    const toTab = () => {
+      this._hsOpen = key;
+      if (window.UIController && UIController.activateTab) UIController.activateTab('dashTab');
+      this.updateHsEvents();
+      const el = document.getElementById('dashHsSection');
+      if (el && el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    };
     if (kind === 'roster') {
       const e = ((this.state.hsCalendar || {}).events || {})[key];
       this.spotlight({ logo, kicker: 'Rosters announced', title: `The ${ev.name} rosters are out`, sub: `Tips off ${ev.when}.`,
@@ -11390,7 +11360,7 @@ window.SimEngine = {
         actions: [{ label: 'See the rosters', primary: true, fn: toTab }, { label: 'Later' }] });
     } else {
       this.spotlight({ logo, kicker: ev.when ? ev.when.charAt(0).toUpperCase() + ev.when.slice(1) : 'After the title game', title: `Watch the ${ev.name}`, sub: 'The best of the incoming class, from the opening tip.',
-        actions: [{ label: 'Watch', primary: true, fn: () => this.watchAllStarGame(key) }, { label: 'Later', fn: () => { if (document.getElementById('hsEvents')) this.updateRecruitsTab(); } }] });
+        actions: [{ label: 'Watch', primary: true, fn: () => this.watchAllStarGame(key) }, { label: 'Later', fn: () => this.updateHsEvents() }] });
     }
   },
 
@@ -11591,7 +11561,7 @@ window.SimEngine = {
     if (!game) return;
     e.seen = true;
     this.closePlayerPage();
-    GameCenter.open(game, { mode: 'live', onClose: () => this.updateRecruitsTab() });
+    GameCenter.open(game, { mode: 'live', onClose: () => this.updateHsEvents() });
   },
 
   // The Game Center broadcast of a played all-star game.
@@ -11611,12 +11581,12 @@ window.SimEngine = {
 
   revealAllStarGame(key) {
     const e = this.state.hsCalendar && this.state.hsCalendar.events[key];
-    if (e) { e.seen = true; this.updateRecruitsTab(); }
+    if (e) { e.seen = true; this.updateHsEvents(); }
   },
 
   toggleHsRoster(key) {
     this._hsOpen = this._hsOpen === key ? null : key;
-    this.updateRecruitsTab();
+    this.updateHsEvents();
   },
 
   // The all-star events and the recruiting wire, above the class table.
@@ -11633,7 +11603,7 @@ window.SimEngine = {
     const card = key => {
       const ev = HSCore.EVENTS[key], e = cal.events[key];
       const head = `<div class="hs-ev-head"><img src="../${HSCore.EVENT_LOGO[key]}" alt="" class="hs-ev-logo"><span class="hs-ev-name">${this.esc(ev.name)}</span></div>`;
-      if (!e) return `<div class="hs-event pending">${head}<small>Rosters not announced yet</small></div>`;
+      if (!e) return '';
       const res = e.result;
       const names = Object.keys(e.rosters);
       let body;
@@ -11655,125 +11625,22 @@ window.SimEngine = {
         <button type="button" class="hs-link" onclick="SimEngine.toggleHsRoster('${key}')">${open ? 'Hide rosters' : 'Rosters'}</button>${roster}</div>`;
     };
     const wire = (cal.wire || []).slice(0, 8).map(w => `<li class="wire-${w.kind}"><span class="hs-when">${this.esc(w.when || '')}</span>${w.school ? `<img src="${this.getTeamLogo(w.school)}" class="xs-logo" alt="">` : ''}${w.id ? `<a onclick="SimEngine.openPlayerModal('${String(w.id).replace(/'/g, "\\'")}')">${this.esc(w.text)}</a>` : this.esc(w.text)}</li>`).join('');
-    el.innerHTML = `${strip}<div class="hs-grid">${Object.keys(HSCore.EVENTS).map(card).join('')}</div>
+    const cards = Object.keys(HSCore.EVENTS).map(card).join('');
+    el.innerHTML = `${cards ? `<div class="hs-grid">${cards}</div>` : ''}${strip}
       ${wire ? `<div class="card hs-wire"><h3 class="section-title">Recruiting wire</h3><ul>${wire}</ul></div>` : ''}`;
   },
 
-  setRecruitsClassView(v) { this.state.recruitsClassView = v; this.updateRecruitsTab(); },
-
-  updateRecruitsTab() {
-    const body = document.getElementById('recruitsBody');
-    const label = document.getElementById('recruitsClassLabel');
-    if (!body) return;
-    if (!this.hsReady()) return;
-
-    const incoming = this.getIncomingRecruitClassYear();
-    const view = this.state.recruitsClassView === 'next' ? incoming + 1 : incoming;
-    if (label) label.innerText = `Class of ${view}`;
-    const seg = document.getElementById('recruitsClassSeg');
-    if (seg) seg.innerHTML = [['incoming', incoming, 'Incoming'], ['next', incoming + 1, 'Next year']].map(([k, y, t]) =>
-      `<button type="button" class="${view === y ? 'on' : ''}" onclick="SimEngine.setRecruitsClassView('${k}')">${t} <small>${y}</small></button>`).join('');
-    const sub = document.getElementById('recruitsSub');
-    if (sub) sub.innerHTML = view === incoming
-      ? `Next season's freshmen. Rankings move and commitments come in through the season; everything is final after the title game. Full profiles on the <a class="text-link" href="../recruiting/">Recruiting</a> page.`
-      : `The class after next, a year out. Most of them are still uncommitted.`;
-    this.renderHsEvents(view);
-
-    if (!(this.state.allRecruits || []).length) {
-      body.innerHTML = `<tr><td colspan="7" class="empty-table-msg">No recruit data loaded yet.</td></tr>`;
-      return;
-    }
-    let list = this.hsClassView(view);
-    if (this.state.recruitsStatusFilter === 'committed') list = list.filter(e => e.school);
-    else if (this.state.recruitsStatusFilter === 'uncommitted') list = list.filter(e => !e.school && !e.club);
-    if (this.state.recruitsConfFilter && this.state.recruitsConfFilter !== 'ALL') {
-      list = list.filter(e => {
-        const team = e.school && this.findTeamByName(e.school);
-        return team && this.matchesConfFilter(team.conference, this.state.recruitsConfFilter);
-      });
-    }
-    if (list.length === 0) {
-      body.innerHTML = `<tr><td colspan="7" class="empty-table-msg">No ${view} recruits match these filters.</td></tr>`;
-      return;
-    }
-
-    const stars = n => { const k = Math.max(0, Math.min(5, Math.round(parseFloat(n) || 0))); return k ? `<span class="rec-stars s${k}">${'★'.repeat(k)}<i>${'★'.repeat(5 - k)}</i></span>` : '<span class="sub-text-sm">—</span>'; };
-    const move = e => e.arrived ? '<span class="rec-move new">NEW</span>'
-      : e.delta >= 3 ? `<span class="rec-move up">▲${e.delta}</span>` : e.delta <= -3 ? `<span class="rec-move down">▼${-e.delta}</span>` : '';
-    body.innerHTML = list.map(e => {
-      const r = e.r;
-      const safeId = String(r.id).replace(/'/g, "\\'");
-      const home = r.hometown && r.hometown !== 'N/A' ? r.hometown : '';
-      const tag = e.reclassed ? `<span class="rec-tag">Reclassified from ${e.reclassed}</span>` : '';
-      const commit = e.school
-        ? `<div class="rec-commit">${this.isD1School(e.school) ? `<img src="${this.getTeamLogo(e.school)}" class="xs-logo" alt="">` : ''}<b>${this.esc(e.school)}</b></div>`
-        : e.club ? `<span class="rec-pro">Pro · ${this.esc(e.club)}</span>` : '<span class="rec-open">Uncommitted</span>';
-      return `<tr class="rec-row" onclick="SimEngine.openPlayerModal('${safeId}')">
-        <td class="rec-rank">${e.rank || (e.intl ? '<small>INTL</small>' : '—')}${move(e)}</td>
-        <td><div class="rec-player"><div><b>${this.esc(r.name)}</b><small>${this.esc(home)}</small>${tag}</div></div></td>
-        <td><span class="rec-pos">${this.esc(r.pos || '')}</span></td>
-        <td class="rec-htwt">${this.esc(r.ht || '')}${r.wt ? ` / ${this.esc(r.wt)}` : ''}</td>
-        <td class="rec-hs">${this.esc(r.hs || '—')}</td>
-        <td>${stars(e.stars)}</td>
-        <td>${commit}</td>
-      </tr>`;
-    }).join('');
-  },
-
-  // --- Draft Board ---
-
-  updateDraftBoardTab() {
-    const container = document.getElementById('draftBoardContainer');
-    if (!container) return;
-
-    if (this.state.teams.length === 0) {
-      container.innerHTML = `<p class="empty-table-msg">Start a save to view the big board.</p>`;
-      return;
-    }
-
-    const board = this.computeDraftBigBoard(60);
-    if (board.length === 0) {
-      container.innerHTML = `<p class="empty-table-msg">No prospects to rank yet.</p>`;
-      return;
-    }
-
-    const declaredIds = new Set((this.state.draftDeclarations || []).map(d => d.id));
-    const phaseNote = this.state.week === 0
-      ? 'Preseason board — weighted by pedigree, age and physical profile until games are played.'
-      : (this.state.ncaaDone
-          ? 'Final board. Players who declared are tagged.'
-          : `Live board through Week ${this.state.week} — updates every week as production accumulates.`);
-
-    let rows = '';
-    board.forEach((entry, i) => {
-      const p = entry.player;
-      const st = p.stats || this.getZeroStats();
-      const safe = String(p.id).replace(/'/g, "\\'");
-      const declared = declaredIds.has(p.id);
-      rows += `<tr>
-        <td class="rank-cell">${i + 1}</td>
-        <td><span class="clickable-player" onclick="SimEngine.openPlayerModal('${safe}')">${p.name}</span>
-            ${declared ? '<span class="declared-tag">DECLARED</span>' : ''}</td>
-        <td><div class="team-cell-wrap clickable-school" onclick="SimEngine.goToTeamPage('${p.school.replace(/'/g, "\\'")}')">
-          <img alt="" src="${this.getTeamLogo(p.school)}" class="xs-logo"><span>${p.school}</span></div></td>
-        <td class="sub-text">${p.pos}</td>
-        <td class="sub-text">${p.class}</td>
-        <td class="sub-text">${p.ht || '—'}</td>
-        <td class="bold-text">${st.ppg}</td>
-        <td>${st.rpg}</td>
-        <td>${st.apg}</td>
-        <td>${st.bpm}</td>
-        <td class="sub-text-sm">${entry.score.toFixed(1)}</td>
-      </tr>`;
-    });
-
-    container.innerHTML = `
-      <p class="sub-text mb-1">${phaseNote}</p>
-      <div class="table-scroll"><table class="data-table">
-        <thead><tr><th>#</th><th>Player</th><th>School</th><th>Pos</th><th>Cl</th><th>HT</th>
-          <th>PPG</th><th>RPG</th><th>APG</th><th>BPM</th><th>Score</th></tr></thead>
-        <tbody>${rows}</tbody>
-      </table></div>`;
+  // Home's high school block: shown only when there's something in it.
+  updateHsEvents() {
+    const sec = document.getElementById('dashHsSection');
+    const el = document.getElementById('hsEvents');
+    if (!el) return;
+    if (this.hsReady()) this.renderHsEvents(this.state.year + 1); else el.innerHTML = '';
+    if (!sec) return;
+    sec.hidden = !el.innerHTML.trim();
+    const grid = sec.parentElement && sec.parentElement.querySelector(':scope > .dash-grid');
+    const toWatch = !!el.querySelector('.hs-btn.primary');
+    if (grid) (toWatch ? grid.before(sec) : grid.after(sec));
   },
 
   // --- Offseason takeover ---
@@ -11931,18 +11798,6 @@ window.SimEngine = {
       </tbody></table></div>`;
   },
 
-  // Kept so the sidebar/menu entry still works — it just opens the takeover.
-  updateOffseasonTab() {
-    const el = document.getElementById('offseasonContainer');
-    if (!el) return;
-    if (!this.state.ncaaDone && (this.state.seasonHistory || []).length === 0) {
-      el.innerHTML = `<p class="empty-table-msg">Finish the NCAA Tournament to begin the offseason.</p>`;
-      return;
-    }
-    el.innerHTML = `<p class="sub-text mb-1">The offseason opens as a full-screen experience.</p>
-      <button class="sim-btn" onclick="SimEngine.openOffseason('champion')">Open Offseason</button>`;
-  },
-
   // ============================================================
   // App shell: title screen, season track, dashboard, offseason,
   // cutscenes and toasts.
@@ -11972,16 +11827,7 @@ window.SimEngine = {
     }
   },
 
-  // ---------- Season track ----------
-
-  SEASON_STEPS: [
-    { key: 'pre', label: 'Preseason' },
-    { key: 'nonconf', label: 'Non-Conference' },
-    { key: 'conf', label: 'Conference Play' },
-    { key: 'confT', label: 'Conf. Tournaments' },
-    { key: 'ncaa', label: 'NCAA Tournament' },
-    { key: 'off', label: 'Offseason' }
-  ],
+  // ---------- Where the season stands ----------
 
   seasonStepKey() {
     const s = this.state;
@@ -12003,7 +11849,7 @@ window.SimEngine = {
     if (k === 'confT') return 'Conference tournaments';
     if (k === 'pre') return 'Preseason';
     const total = s.confEnd || 15;
-    return `${k === 'conf' ? 'Conference play' : 'Non-conference'} · Week ${s.week} of ${total}`;
+    return `Week ${s.week} of ${total} · ${k === 'conf' ? 'Conference play' : 'Non-conference'}`;
   },
 
   seasonProgress() {
@@ -12014,29 +11860,6 @@ window.SimEngine = {
     if (s.regularSeasonDone) done = s.confEnd || done;
     if (s.confChampsDone) done += 1 + (s.ncaaTournament ? s.ncaaTournament.rounds.length : 0);
     return Math.max(0, Math.min(1, done / total));
-  },
-
-  renderSeasonTrack() {
-    const el = document.getElementById('seasonTrack');
-    const s = this.state;
-    const at = this.SEASON_STEPS.findIndex(x => x.key === this.seasonStepKey());
-    if (el) {
-      const sub = {
-        pre: s.week === 0 && !s.ncaaDone ? `${s.teams.length} teams` : 'Rosters set',
-        nonconf: s.nonConfEnd ? `Weeks 1–${s.nonConfEnd}` : 'Early season',
-        conf: s.confEnd ? `Weeks ${s.nonConfEnd + 1}–${s.confEnd}` : 'League play',
-        confT: s.confChampsDone ? `${Object.keys(s.confTournaments || {}).length} champions` : 'Automatic bids',
-        ncaa: s.ncaaDone && s.ncaaTournament && s.ncaaTournament.champion ? `${s.ncaaTournament.champion.school} won it` : 'Field of 68',
-        off: s.ncaaDone ? (this.OFFSEASON_STAGES[s.offseasonStageIndex || 0] || { label: 'Rosters' }).label : 'Draft & portal'
-      };
-      el.innerHTML = this.SEASON_STEPS.map((st, i) => `
-        <li class="${i < at ? 'done' : i === at ? 'current' : ''}${i > at && this.trackSkipTarget(st.key) ? ' skippable' : ''}" ${st.key === 'off' && s.ncaaDone ? 'onclick="SimEngine.openOffseason()" role="button" tabindex="0"' : (i > at && this.trackSkipTarget(st.key) ? `onclick="SimEngine.confirmSkip('${this.trackSkipTarget(st.key)}')" role="button" tabindex="0" title="Skip ahead to ${st.label}"` : '')}>
-          <span class="stage-dot">${i < at ? '✓' : i + 1}</span>
-          <span><b>${st.label}</b><small>${sub[st.key]}</small></span>
-        </li>`).join('');
-    }
-    const bar = document.getElementById('seasonProgress');
-    if (bar) bar.style.width = `${Math.round(this.seasonProgress() * 100)}%`;
   },
 
   // ---------- Toasts ----------
@@ -12076,6 +11899,23 @@ window.SimEngine = {
 
   // ---------- Dashboard ----------
 
+  // Three numbers at the top of Home while the regular season is on.
+  renderDashTiles() {
+    const el = document.getElementById('dashTiles');
+    if (!el) return;
+    const s = this.state, k = this.seasonStepKey();
+    if (!(k === 'nonconf' || k === 'conf') || !s.teams.length) { el.innerHTML = ''; return; }
+    const rec = t => t.simData || { wins: 0, losses: 0 };
+    const better = (a, b) => (rec(a).wins - rec(a).losses) - (rec(b).wins - rec(b).losses) || rec(a).wins - rec(b).wins;
+    const best = this.getCurrentTop25().reduce((a, t) => (!a || better(t, a) > 0 ? t : a), null) || s.teams[0];
+    const sum = s.lastWeekSummary && s.lastWeekSummary.week === s.week ? s.lastWeekSummary : null;
+    const left = Math.max(0, (s.confEnd || 15) - s.week);
+    const tile = (big, small, hot, go) => `<button type="button" class="dash-tile${hot ? ' hot' : ''}" ${go ? `onclick="${go}"` : 'disabled'}><b>${big}</b><span>${small}</span></button>`;
+    el.innerHTML = tile(`${rec(best).wins}-${rec(best).losses}`, `${this.esc(best.school)}, best record`, false, `SimEngine.goToTeamPage('${best.school.replace(/'/g, "\\'")}')`)
+      + tile(sum ? sum.upsets : 0, 'ranked teams lost', true, "UIController.activateTab('scheduleTab')")
+      + tile(left, `week${left === 1 ? '' : 's'} left`, false, '');
+  },
+
   updateDashboard() {
     const s = this.state;
     const banner = document.getElementById('dashOffseasonBanner');
@@ -12085,6 +11925,7 @@ window.SimEngine = {
       const lbl = document.getElementById('dashOffseasonStage');
       if (lbl) lbl.textContent = st ? `Next up: ${st.label}` : '';
     }
+    this.renderDashTiles();
     const dashTopTeams = document.getElementById('dashTopTeams');
     if (dashTopTeams) {
       const top25 = this.getCurrentTop25().slice(0, 25);
@@ -12467,7 +12308,7 @@ window.SimEngine = {
     const s = this.state;
     const label = `${s.year}-${String(s.year + 1).slice(2)}`;
     const top = this.getCurrentTop25().slice(0, 5);
-    const pa = s.preseasonAwards || {};
+    const pa = s.preseasonAwards || this.restorePreseasonAwards() || {};
     const stars = (pa.allAmericans || []).slice(0, 5);
     const fresh = s.activePlayers.filter(p => p.class === 'FR').sort((a, b) => (parseFloat(a.rsci) || 999) - (parseFloat(b.rsci) || 999) || b.rating - a.rating).slice(0, 5);
     const logo = sc => `<img src="${this.getTeamLogo(sc)}" alt="" class="cs-logo">`;

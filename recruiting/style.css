@@ -439,7 +439,7 @@ h1, h2, h3, h4, h5,
 .profile-name-row,
 .nav-btn,
 .sub-nav-btn {
-  font-family: 'Oswald', 'Barlow Semi Condensed', system-ui, sans-serif;
+  font-family: 'Barlow Semi Condensed', system-ui, sans-serif;
   letter-spacing: 0.4px;
 }
 
@@ -560,7 +560,7 @@ h1, h2, h3, h4, h5,
   border: none;
   border-radius: var(--r-sm);
   padding: 0.4rem 0.85rem;
-  font-family: 'Oswald', sans-serif;
+  font-family: 'Barlow Semi Condensed', sans-serif;
   font-size: 0.78rem;
   text-transform: uppercase;
   cursor: pointer;
@@ -597,7 +597,7 @@ table { border-collapse: collapse; width: 100%; }
 thead th {
   background: var(--bg-color);
   color: var(--text-muted);
-  font-family: 'Oswald', sans-serif;
+  font-family: 'Barlow Semi Condensed', sans-serif;
   font-size: 0.72rem;
   font-weight: 600;
   text-transform: uppercase;
@@ -623,7 +623,7 @@ tbody tr:hover { background: var(--card-hover); }
 tbody tr:last-child td { border-bottom: none; }
 
 .rank-num {
-  font-family: 'Oswald', sans-serif;
+  font-family: 'Barlow Semi Condensed', sans-serif;
   font-weight: 700;
   color: var(--text-muted);
 }
@@ -664,7 +664,7 @@ tbody tr:last-child td { border-bottom: none; }
   border: 1px solid var(--accent-soft-strong);
   border-radius: var(--r-pill);
   padding: 0.12rem 0.55rem;
-  font-family: 'Oswald', sans-serif;
+  font-family: 'Barlow Semi Condensed', sans-serif;
   font-weight: 700;
   font-size: 0.82rem;
 }
@@ -757,7 +757,7 @@ tbody tr:last-child td { border-bottom: none; }
 .school-detail-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 0.6rem; }
 .school-stat-card { padding: 0.7rem; text-align: center; }
 .school-stat-lbl { display: block; font-size: 0.68rem; text-transform: uppercase; color: var(--text-muted); letter-spacing: 0.6px; }
-.school-stat-val { font-family: 'Oswald', sans-serif; font-size: 1.4rem; font-weight: 700; color: var(--accent); }
+.school-stat-val { font-family: 'Barlow Semi Condensed', sans-serif; font-size: 1.4rem; font-weight: 700; color: var(--accent); }
 
 .school-commits-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 0.7rem; }
 
@@ -854,7 +854,7 @@ tbody tr:last-child td { border-bottom: none; }
 .nav-links a {
   color: var(--text-muted);
   text-decoration: none;
-  font-family: 'Oswald', sans-serif;
+  font-family: 'Barlow Semi Condensed', sans-serif;
   font-size: 0.86rem;
   text-transform: uppercase;
   letter-spacing: 0.5px;
@@ -1015,7 +1015,7 @@ tbody tr:last-child td { border-bottom: none; }
 
 /* ---- School rankings ---- */
 .school-table .col-srank { width: 56px; }
-.school-table .col-commits { font-family: 'Oswald', sans-serif; font-weight: 600; }
+.school-table .col-commits { font-family: 'Barlow Semi Condensed', sans-serif; font-weight: 600; }
 .school-row { cursor: pointer; }
 
 .star-breakdown { display: inline-flex; gap: 0.35rem; flex-wrap: wrap; justify-content: center; }
@@ -1030,7 +1030,7 @@ tbody tr:last-child td { border-bottom: none; }
   font-size: 0.76rem;
   color: var(--text-muted);
 }
-.sb b { color: var(--text-main); font-family: 'Oswald', sans-serif; font-size: 0.86rem; }
+.sb b { color: var(--text-main); font-family: 'Barlow Semi Condensed', sans-serif; font-size: 0.86rem; }
 .sb-5 .sb-star { color: var(--gold); }
 .sb-4 .sb-star { color: var(--accent); }
 .sb-3 .sb-star { color: var(--text-muted); }
@@ -1326,7 +1326,7 @@ a.query-btn { text-decoration: none; display: inline-flex; align-items: center; 
 .class-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(0, 1.4fr); gap: 0.75rem; margin: -0.5rem 0 1.25rem; }
 .class-summary[hidden] { display: none; }
 .cs-item { position: relative; overflow: hidden; background: var(--bg-card); border: 1px solid var(--border-color); border-radius: 12px; padding: 0.7rem 0.9rem; display: flex; flex-direction: column; gap: 2px; text-align: left; font: inherit; color: var(--text-main); }
-.cs-item b { font-family: 'Oswald', sans-serif; font-size: 1.45rem; line-height: 1.1; }
+.cs-item b { font-family: 'Barlow Semi Condensed', sans-serif; font-size: 1.45rem; line-height: 1.1; }
 .cs-item span { font-size: 0.78rem; color: var(--text-muted); }
 .cs-item em { font-style: normal; opacity: 0.75; }
 .cs-bar i { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--accent); }
@@ -1526,10 +1526,10 @@ a.query-btn { text-decoration: none; display: inline-flex; align-items: center; 
 .roster-board { border: 1px solid var(--border); border-radius: var(--r-lg); overflow: hidden; background: var(--card-bg); margin-bottom: 1.2rem; }
 .roster-board table { width: 100%; }
 .roster-board thead th { position: static; }
-.roster-team { font-family: 'Oswald', sans-serif; text-transform: uppercase; letter-spacing: 1px; font-size: 1rem; margin: 1.2rem 0 0.6rem; }
+.roster-team { font-family: 'Barlow Semi Condensed', sans-serif; text-transform: uppercase; letter-spacing: 1px; font-size: 1rem; margin: 1.2rem 0 0.6rem; }
 /* The gap between guards and forwards: the page shows through. */
 .recruit-table tr.roster-gap td { background: var(--bg-color) !important; cursor: default; text-align: left; padding: 1rem 0.9rem 0.45rem;
-  font: 700 0.8rem 'Oswald', sans-serif; letter-spacing: 1.5px; text-transform: uppercase; color: var(--text-muted);
+  font: 700 0.8rem 'Barlow Semi Condensed', sans-serif; letter-spacing: 1.5px; text-transform: uppercase; color: var(--text-muted);
   border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
 .roster-table tbody:first-of-type tr.roster-gap td { border-top: 0; padding-top: 0.7rem; }
 

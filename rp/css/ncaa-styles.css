@@ -69,7 +69,7 @@ body {
 
 /* Typography */
 h1, h2, h3, h4, .section-title, .season-title, .uppercase-title {
-  font-family: 'Oswald', 'Barlow Semi Condensed', sans-serif;
+  font-family: 'Barlow Semi Condensed', sans-serif;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.5px;
@@ -206,7 +206,7 @@ h1, h2, h3, h4, .section-title, .season-title, .uppercase-title {
   border: 1px solid var(--accent);
   padding: 0.75rem 1.25rem;
   border-radius: var(--r-sm);
-  font-family: 'Oswald', sans-serif;
+  font-family: 'Barlow Semi Condensed', sans-serif;
   font-size: 1.05rem;
   font-weight: 600;
   letter-spacing: 0.5px;
@@ -265,7 +265,7 @@ h1, h2, h3, h4, .section-title, .season-title, .uppercase-title {
   border: none;
   color: var(--text-muted);
   padding: 0.85rem 1.4rem;
-  font-family: 'Oswald', sans-serif;
+  font-family: 'Barlow Semi Condensed', sans-serif;
   font-size: 1.05rem;
   font-weight: 600;
   text-transform: uppercase;
@@ -314,7 +314,7 @@ h1, h2, h3, h4, .section-title, .season-title, .uppercase-title {
   background: transparent;
   border: none;
   color: var(--text-muted);
-  font-family: 'Oswald', sans-serif;
+  font-family: 'Barlow Semi Condensed', sans-serif;
   cursor: pointer;
   text-align: left;
   border-radius: var(--r-sm);
@@ -421,7 +421,7 @@ h1, h2, h3, h4, .section-title, .season-title, .uppercase-title {
 .data-table th {
   background: var(--bg-color);
   color: var(--text-muted);
-  font-family: 'Oswald', sans-serif;
+  font-family: 'Barlow Semi Condensed', sans-serif;
   font-size: 0.85rem;
   text-transform: uppercase;
   padding: 0.75rem;
@@ -564,7 +564,7 @@ h1, h2, h3, h4, .section-title, .season-title, .uppercase-title {
 }
 
 .stat-value {
-  font-family: 'Oswald', sans-serif;
+  font-family: 'Barlow Semi Condensed', sans-serif;
   font-size: 1.4rem;
   font-weight: 700;
   color: var(--text-main);
@@ -636,7 +636,7 @@ h1, h2, h3, h4, .section-title, .season-title, .uppercase-title {
 }
 
 .team-rank {
-  font-family: 'Oswald', sans-serif;
+  font-family: 'Barlow Semi Condensed', sans-serif;
   font-weight: 700;
   color: var(--accent);
   min-width: 1.75rem;
@@ -660,7 +660,7 @@ h1, h2, h3, h4, .section-title, .season-title, .uppercase-title {
 }
 
 .leader-row > span:last-child {
-  font-family: 'Oswald', sans-serif;
+  font-family: 'Barlow Semi Condensed', sans-serif;
   font-weight: 700;
   color: var(--text-main);
 }
@@ -682,7 +682,7 @@ h1, h2, h3, h4, .section-title, .season-title, .uppercase-title {
 }
 
 .rank-cell {
-  font-family: 'Oswald', sans-serif;
+  font-family: 'Barlow Semi Condensed', sans-serif;
   font-weight: 700;
   color: var(--accent);
   width: 3rem;
@@ -770,7 +770,7 @@ h1, h2, h3, h4, .section-title, .season-title, .uppercase-title {
 }
 
 .award-title {
-  font-family: 'Oswald', sans-serif;
+  font-family: 'Barlow Semi Condensed', sans-serif;
   font-weight: 700;
   text-transform: uppercase;
   font-size: 1rem;
@@ -840,13 +840,13 @@ h1, h2, h3, h4, .section-title, .season-title, .uppercase-title {
 
 .ap-rank {
   color: var(--gold);
-  font-family: 'Oswald', sans-serif;
+  font-family: 'Barlow Semi Condensed', sans-serif;
   font-weight: 700;
   font-size: 0.95rem;
 }
 
 .modal-team-name, .modal-player-name {
-  font-family: 'Oswald', sans-serif;
+  font-family: 'Barlow Semi Condensed', sans-serif;
   font-size: 1.5rem;
   font-weight: 700;
   text-transform: uppercase;
@@ -916,7 +916,7 @@ h1, h2, h3, h4, .section-title, .season-title, .uppercase-title {
 }
 
 .schedule-pill-result {
-  font-family: 'Oswald', sans-serif;
+  font-family: 'Barlow Semi Condensed', sans-serif;
   font-weight: 700;
   white-space: nowrap;
 }
@@ -949,7 +949,7 @@ h1, h2, h3, h4, .section-title, .season-title, .uppercase-title {
 }
 
 .bracket-game-score {
-  font-family: 'Oswald', sans-serif;
+  font-family: 'Barlow Semi Condensed', sans-serif;
   font-weight: 700;
   color: var(--text-main);
 }
@@ -988,7 +988,7 @@ h1, h2, h3, h4, .section-title, .season-title, .uppercase-title {
 }
 
 .home-screen-title {
-  font-family: 'Oswald', sans-serif;
+  font-family: 'Barlow Semi Condensed', sans-serif;
   font-weight: 700;
   text-transform: uppercase;
   font-size: 1.6rem;
@@ -1018,7 +1018,7 @@ h1, h2, h3, h4, .section-title, .season-title, .uppercase-title {
 }
 
 .conf-section-title {
-  font-family: 'Oswald', sans-serif;
+  font-family: 'Barlow Semi Condensed', sans-serif;
   font-size: 1.05rem;
   text-transform: uppercase;
   letter-spacing: 0.5px;
@@ -1107,7 +1107,7 @@ h1, h2, h3, h4, .section-title, .season-title, .uppercase-title {
 }
 
 .team-stat-value {
-  font-family: 'Oswald', sans-serif;
+  font-family: 'Barlow Semi Condensed', sans-serif;
   font-size: 1.15rem;
   font-weight: 700;
 }
@@ -1173,7 +1173,7 @@ h1, h2, h3, h4, .section-title, .season-title, .uppercase-title {
 }
 
 .pstat-value {
-  font-family: 'Oswald', sans-serif;
+  font-family: 'Barlow Semi Condensed', sans-serif;
   font-size: 1rem;
   font-weight: 700;
 }
@@ -1458,7 +1458,7 @@ h1, h2, h3, h4, .section-title, .season-title, .uppercase-title {
   position: absolute;
   top: 0.35rem;
   left: 0.45rem;
-  font-family: 'Oswald', sans-serif;
+  font-family: 'Barlow Semi Condensed', sans-serif;
   font-size: 0.75rem;
   font-weight: 700;
   color: var(--accent);
@@ -1517,7 +1517,7 @@ h1, h2, h3, h4, .section-title, .season-title, .uppercase-title {
 .perf-line { font-size: 0.82rem; color: var(--accent); font-weight: 600; }
 
 .perf-score {
-  font-family: 'Oswald', sans-serif;
+  font-family: 'Barlow Semi Condensed', sans-serif;
   font-size: 1.3rem;
   font-weight: 700;
   color: var(--gold);
@@ -1542,7 +1542,7 @@ h1, h2, h3, h4, .section-title, .season-title, .uppercase-title {
 }
 
 .bracket-round-title {
-  font-family: 'Oswald', sans-serif;
+  font-family: 'Barlow Semi Condensed', sans-serif;
   font-size: 0.78rem;
   text-transform: uppercase;
   letter-spacing: 0.6px;
@@ -1585,21 +1585,21 @@ h1, h2, h3, h4, .section-title, .season-title, .uppercase-title {
 }
 
 .bracket-team-score {
-  font-family: 'Oswald', sans-serif;
+  font-family: 'Barlow Semi Condensed', sans-serif;
   font-weight: 700;
   flex-shrink: 0;
 }
 
 .bracket-champion {
   margin-top: 0.75rem;
-  font-family: 'Oswald', sans-serif;
+  font-family: 'Barlow Semi Condensed', sans-serif;
   font-size: 1.05rem;
   font-weight: 700;
   color: var(--gold);
 }
 
 .bracket-conf-title {
-  font-family: 'Oswald', sans-serif;
+  font-family: 'Barlow Semi Condensed', sans-serif;
   font-size: 0.95rem;
   text-transform: uppercase;
   margin-bottom: 0.5rem;
@@ -1642,7 +1642,7 @@ h1, h2, h3, h4, .section-title, .season-title, .uppercase-title {
 .selection-chip.auto-bid { border-left: 3px solid var(--gold); }
 
 .selection-seed {
-  font-family: 'Oswald', sans-serif;
+  font-family: 'Barlow Semi Condensed', sans-serif;
   font-weight: 700;
   color: var(--accent);
   min-width: 1.4rem;
@@ -1701,7 +1701,7 @@ h1, h2, h3, h4, .section-title, .season-title, .uppercase-title {
 }
 
 .champion-name {
-  font-family: 'Oswald', sans-serif;
+  font-family: 'Barlow Semi Condensed', sans-serif;
   font-size: 1.7rem;
   font-weight: 700;
 }
@@ -1722,7 +1722,7 @@ h1, h2, h3, h4, .section-title, .season-title, .uppercase-title {
 }
 
 .profile-stat-table td {
-  font-family: 'Oswald', sans-serif;
+  font-family: 'Barlow Semi Condensed', sans-serif;
   font-weight: 600;
 }
 
@@ -1835,7 +1835,7 @@ input[type="file"] {
 }
 
 .rp-header-title {
-  font-family: 'Oswald', sans-serif;
+  font-family: 'Barlow Semi Condensed', sans-serif;
   font-size: 1.6rem;
   font-weight: 700;
   text-transform: uppercase;
@@ -1883,7 +1883,7 @@ input[type="file"] {
 
 /* Jersey number styling */
 .jersey-num {
-  font-family: 'Oswald', sans-serif;
+  font-family: 'Barlow Semi Condensed', sans-serif;
   font-weight: 700;
   color: var(--text-muted);
   min-width: 1.8rem;
@@ -1919,7 +1919,7 @@ input[type="file"] {
 .offseason-head-logo { width: 64px; height: 64px; object-fit: contain; }
 
 .offseason-title {
-  font-family: 'Oswald', sans-serif;
+  font-family: 'Barlow Semi Condensed', sans-serif;
   font-size: 2rem;
   font-weight: 700;
   text-transform: uppercase;
@@ -1945,7 +1945,7 @@ input[type="file"] {
   border: 1px solid var(--border);
   border-radius: var(--r-pill);
   color: var(--text-muted);
-  font-family: 'Oswald', sans-serif;
+  font-family: 'Barlow Semi Condensed', sans-serif;
   font-size: 0.85rem;
   text-transform: uppercase;
   letter-spacing: 0.5px;
@@ -2030,7 +2030,7 @@ input[type="file"] {
 .player-page-ident { min-width: 0; margin-right: auto; }
 
 .player-page-name {
-  font-family: 'Oswald', sans-serif;
+  font-family: 'Barlow Semi Condensed', sans-serif;
   font-size: 2.1rem;
   font-weight: 700;
   text-transform: uppercase;
@@ -2114,7 +2114,7 @@ body.offseason-open {
 }
 
 .coach-name {
-  font-family: 'Oswald', sans-serif;
+  font-family: 'Barlow Semi Condensed', sans-serif;
   font-size: 1.15rem;
   font-weight: 700;
   color: var(--text-main);
@@ -2178,7 +2178,7 @@ body.offseason-open {
 }
 
 .perf-stat b {
-  font-family: 'Oswald', sans-serif;
+  font-family: 'Barlow Semi Condensed', sans-serif;
   font-size: 1.25rem;
   font-weight: 700;
   color: var(--text-main);
@@ -2219,7 +2219,7 @@ body.offseason-open {
 }
 
 .region-title {
-  font-family: 'Oswald', sans-serif;
+  font-family: 'Barlow Semi Condensed', sans-serif;
   font-size: 0.9rem;
   text-transform: uppercase;
   letter-spacing: 0.7px;
@@ -2253,7 +2253,7 @@ body.offseason-open {
 .seed-row.auto-bid { border-left: 3px solid var(--gold); }
 
 .seed-num {
-  font-family: 'Oswald', sans-serif;
+  font-family: 'Barlow Semi Condensed', sans-serif;
   font-weight: 700;
   color: var(--text-muted);
   min-width: 1.3rem;
@@ -2279,7 +2279,7 @@ body.offseason-open {
 }
 
 .ff-label {
-  font-family: 'Oswald', sans-serif;
+  font-family: 'Barlow Semi Condensed', sans-serif;
   font-size: 1.05rem;
   font-weight: 700;
   text-transform: uppercase;
@@ -2418,7 +2418,7 @@ body.offseason-open {
 @keyframes ballSpin { from { transform: rotate(0deg);} to { transform: rotate(360deg);} }
 .sim-spinner-label {
   margin-top: 0.9rem; color: #fff;
-  font-family: 'Oswald', sans-serif; text-transform: uppercase; letter-spacing: 1px; font-size: 0.85rem;
+  font-family: 'Barlow Semi Condensed', sans-serif; text-transform: uppercase; letter-spacing: 1px; font-size: 0.85rem;
 }
 .sim-spinner-inner { display: flex; flex-direction: column; align-items: center; }
 
@@ -2445,7 +2445,7 @@ body.offseason-open {
 }
 .rp-header-logo { width: 72px; height: 72px; flex: none; }
 .rp-header-kicker {
-  font-family: 'Oswald', sans-serif;
+  font-family: 'Barlow Semi Condensed', sans-serif;
   font-size: 0.78rem;
   font-weight: 500;
   letter-spacing: 1.4px;
@@ -2495,7 +2495,7 @@ button, input, select, textarea { font-family: inherit; }
   background: var(--accent-soft); border: 1px solid var(--accent); border-radius: var(--r-md);
   padding: 0.85rem 1.1rem; margin-bottom: 1.25rem;
 }
-.dash-offseason-banner strong { display: block; font-family: 'Oswald', sans-serif; text-transform: uppercase; letter-spacing: 0.04em; }
+.dash-offseason-banner strong { display: block; font-family: 'Barlow Semi Condensed', sans-serif; text-transform: uppercase; letter-spacing: 0.04em; }
 .dnp-row td { opacity: 0.6; font-style: italic; }
 .withdrew-title { color: var(--win); }
 .withdrew-table { border-left: 3px solid var(--win); }
@@ -2519,7 +2519,7 @@ button, input, select, textarea { font-family: inherit; }
 .nb-region { flex: 1; display: flex; flex-direction: column; position: relative; }
 .nb-region + .nb-region { margin-top: 14px; }
 .nb-region-label {
-  position: absolute; top: -2px; left: 0; font-family: 'Oswald', sans-serif; font-size: 0.68rem;
+  position: absolute; top: -2px; left: 0; font-family: 'Barlow Semi Condensed', sans-serif; font-size: 0.68rem;
   letter-spacing: 0.12em; text-transform: uppercase; color: var(--accent);
 }
 .nb-right .nb-region-label { left: auto; right: 0; }
@@ -2568,7 +2568,7 @@ button, input, select, textarea { font-family: inherit; }
 .nb-col-ff { position: relative; }
 .nb-col-label {
   position: absolute; left: 0; right: 0; top: calc(50% - 44px); text-align: center;
-  font-family: 'Oswald', sans-serif; font-size: 0.64rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--text-muted);
+  font-family: 'Barlow Semi Condensed', sans-serif; font-size: 0.64rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--text-muted);
 }
 .nb-left .nb-col:last-child .nb-game::after { content: ''; position: absolute; top: 50%; right: calc(-1 * var(--nb-gap) - 1px); width: var(--nb-gap); border-top: 1px solid var(--nb-line); }
 .nb-right .nb-col:last-child .nb-game::after { content: ''; position: absolute; top: 50%; left: calc(-1 * var(--nb-gap) - 1px); width: var(--nb-gap); border-top: 1px solid var(--nb-line); }
@@ -2578,14 +2578,14 @@ button, input, select, textarea { font-family: inherit; }
 .nb-final { width: calc(var(--nb-col) + 30px); position: relative; text-align: center; }
 .nb-final .nb-final-label { position: absolute; bottom: calc(100% + 6px); left: -20px; right: -20px; }
 .nb-final-label, .nb-champion-label, .nb-ff-title, .nb-col-title {
-  font-family: 'Oswald', sans-serif; font-size: 0.66rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--text-muted); margin-bottom: 4px;
+  font-family: 'Barlow Semi Condensed', sans-serif; font-size: 0.66rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--text-muted); margin-bottom: 4px;
 }
 .nb-title { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent-soft-strong); text-align: left; }
 .nb-champion { position: absolute; top: calc(100% + 18px); left: -30px; right: -30px; text-align: center; }
 .nb-champion-box {
   min-height: 48px; display: flex; align-items: center; justify-content: center; gap: 0.5rem;
   border: 1px solid var(--gold); border-radius: 8px; padding: 0.4rem 0.8rem;
-  font-family: 'Oswald', sans-serif; font-size: 1rem; letter-spacing: 0.04em; text-transform: uppercase; color: var(--gold);
+  font-family: 'Barlow Semi Condensed', sans-serif; font-size: 1rem; letter-spacing: 0.04em; text-transform: uppercase; color: var(--gold);
   background: color-mix(in srgb, var(--gold) 10%, var(--card-bg));
 }
 .nb-champ-logo { width: 28px; height: 28px; object-fit: contain; }
@@ -2635,7 +2635,7 @@ button, input, select, textarea { font-family: inherit; }
 .bl-grid { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 1.25rem; align-items: start; }
 .bl-lines { display: grid; gap: 4px; }
 .bl-row { display: grid; grid-template-columns: 34px minmax(0, 1fr); align-items: center; gap: 0.5rem; padding: 4px 0; border-bottom: 1px solid var(--border); }
-.bl-seed { font-family: 'Oswald', sans-serif; font-size: 1.05rem; font-weight: 700; color: var(--accent); text-align: center; }
+.bl-seed { font-family: 'Barlow Semi Condensed', sans-serif; font-size: 1.05rem; font-weight: 700; color: var(--accent); text-align: center; }
 .bl-teams { display: flex; flex-wrap: wrap; gap: 4px 10px; }
 .bl-team { display: inline-flex; align-items: center; gap: 5px; font-size: 0.85rem; cursor: pointer; white-space: nowrap; }
 .bl-team:hover { color: var(--accent); }
@@ -2643,7 +2643,7 @@ button, input, select, textarea { font-family: inherit; }
 .bl-team.bl-playin { color: var(--text-muted); font-style: italic; cursor: default; }
 .bl-side { display: grid; gap: 0.75rem; }
 .bl-bubble { background: var(--card-bg); border: 1px solid var(--border); border-radius: var(--r-md); padding: 0.75rem 0.9rem; display: grid; gap: 5px; }
-.bl-bubble h5 { font-family: 'Oswald', sans-serif; text-transform: uppercase; letter-spacing: 0.06em; font-size: 0.78rem; margin-bottom: 2px; }
+.bl-bubble h5 { font-family: 'Barlow Semi Condensed', sans-serif; text-transform: uppercase; letter-spacing: 0.06em; font-size: 0.78rem; margin-bottom: 2px; }
 .bl-bubble.in h5 { color: var(--win); }
 .bl-bubble.out h5 { color: var(--loss); }
 .conf-cell { display: inline-flex; align-items: center; gap: 6px; }

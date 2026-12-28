@@ -1,0 +1,74 @@
+/* ============================================================
+   The header the three RP sites share: the site's wordmark, a compact
+   section nav, and a slim bar with where the season stands and the one
+   button that moves it on. Dark in both themes, since the wordmarks
+   have white lettering.
+   ============================================================ */
+.rp-band {
+  --accent: #4FAEF5; --accent-dark: #1E7FC4; --accent-contrast: #06131f;
+  --accent-soft: rgba(79, 174, 245, 0.14); --accent-soft-strong: rgba(79, 174, 245, 0.30);
+  --bg-color: #06070a; --card-bg: #101319; --card-hover: #191d26;
+  --text-main: #ffffff; --text-muted: #98a2b3; --border: #222833;
+  position: relative;
+  color: var(--text-main);
+  background: #0c0e13;
+  border-bottom: 2px solid var(--accent);
+  font-family: 'Barlow Semi Condensed', system-ui, sans-serif;
+}
+.rp-band.is-draft {
+  --accent: #F25569; --accent-dark: #C0283F; --accent-contrast: #1a0509;
+  --accent-soft: rgba(242, 85, 105, 0.14); --accent-soft-strong: rgba(242, 85, 105, 0.30);
+}
+.rp-band.is-recruiting {
+  --accent: #F0761F; --accent-dark: #C04E00; --accent-contrast: #140a03;
+  --accent-soft: rgba(240, 118, 31, 0.15); --accent-soft-strong: rgba(240, 118, 31, 0.32);
+}
+
+.rp-band-inner {
+  max-width: 1400px; margin: 0 auto; padding: 12px 16px;
+  display: flex; flex-direction: column; gap: 10px;
+}
+.rp-band .rp-wordmark { display: block; align-self: flex-start; background: none; border: 0; padding: 0; cursor: pointer; flex-shrink: 0; }
+.rp-band .rp-wordmark img { display: block; width: auto; height: 50px; max-width: 240px; object-fit: contain; object-position: left; }
+
+.rp-band .rp-nav { display: flex; flex-wrap: wrap; gap: 2px; margin: 0; padding: 0; min-width: 0; }
+.rp-band .rp-nav > button, .rp-band .rp-nav > a {
+  display: inline-flex; align-items: center; gap: 3px; margin: 0;
+  background: none; border: 1px solid transparent; border-radius: 999px; padding: 6px 8px; min-height: 32px;
+  font: 700 13px/1.2 'Barlow Semi Condensed', system-ui, sans-serif; letter-spacing: 0.4px; text-transform: uppercase;
+  color: var(--text-muted); cursor: pointer; text-decoration: none; white-space: nowrap;
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+.rp-band .rp-nav > button:hover, .rp-band .rp-nav > a:hover { color: var(--text-main); background: none; }
+.rp-band .rp-nav > .active, .rp-band .rp-nav > .active:hover { color: var(--accent); border-color: var(--accent); background: none; }
+
+.rp-band .rp-bar { position: relative; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-height: 36px; }
+.rp-band .rp-when { flex: 1 1 140px; min-width: 0; margin: 0; font-size: 14px; font-weight: 600; line-height: 1.3; color: var(--text-muted); }
+.rp-band .rp-when b { color: var(--text-main); }
+.rp-band .rp-bar .sim-btn, .rp-band .rp-bar .rp-action {
+  height: 36px; min-height: 0; margin: 0; padding: 0 16px; border-radius: 8px;
+  font: 700 14px/1 'Barlow Semi Condensed', system-ui, sans-serif; letter-spacing: 0.3px; white-space: nowrap;
+  box-shadow: none;
+}
+.rp-band .rp-bar .sim-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+.rp-band .rp-bar .rp-action { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--accent); background: var(--accent); color: var(--accent-contrast); cursor: pointer; text-decoration: none; }
+.rp-band .rp-bar .rp-action.quiet { background: none; color: var(--text-main); border-color: var(--border); }
+.rp-band .rp-bar .rp-action:disabled { opacity: 0.55; cursor: default; }
+.rp-band .rp-more {
+  width: 40px; height: 36px; flex-shrink: 0; display: grid; place-items: center; cursor: pointer; padding: 0;
+  background: none; border: 1px solid var(--border); border-radius: 8px; color: var(--text-main);
+}
+.rp-band .rp-more svg { fill: currentColor; }
+.rp-band .rp-more:hover, .rp-band .rp-more[aria-expanded="true"] { border-color: var(--accent); background: var(--accent-soft); }
+/* The menu hangs from the bar, flush with its right edge. */
+.rp-band .app-menu-wrap { position: static; }
+.rp-band .app-menu { left: auto; right: 0; transform-origin: top right; width: min(290px, calc(100vw - 2rem)); }
+.rp-band:has(.app-menu.open) { z-index: 45; }
+
+@media (min-width: 1000px) {
+  .rp-band-inner { flex-direction: row; align-items: center; flex-wrap: wrap; column-gap: 22px; row-gap: 8px; padding: 10px 20px; }
+  .rp-band .rp-wordmark { align-self: center; }
+  .rp-band .rp-nav { flex: 1 1 0; }
+  .rp-band .rp-bar { flex-wrap: nowrap; margin-left: auto; }
+  .rp-band .rp-when { flex: 0 1 auto; white-space: nowrap; }
+}

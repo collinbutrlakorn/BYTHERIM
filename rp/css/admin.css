@@ -2,7 +2,7 @@
 body { background: var(--bg-color); color: var(--text-main); }
 .adm { max-width: 1280px; margin: 0 auto; padding: 1.25rem 16px 3rem; font-family: 'Barlow Semi Condensed', sans-serif; }
 .adm-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 1rem; flex-wrap: wrap; margin-bottom: 1rem; }
-.adm-head h1 { font-family: 'Oswald', sans-serif; font-size: 1.8rem; margin: 0; }
+.adm-head h1 { font-family: 'Barlow Semi Condensed', sans-serif; font-size: 1.8rem; margin: 0; }
 .adm-sub { color: var(--text-muted); margin: 0.2rem 0 0; }
 .adm-head-actions { display: flex; gap: 0.5rem; }
 .adm-tabs { display: flex; gap: 0.35rem; border-bottom: 1px solid var(--border); margin-bottom: 1rem; overflow-x: auto; }
@@ -14,7 +14,7 @@ body { background: var(--bg-color); color: var(--text-main); }
 .adm-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 0.75rem; margin-bottom: 1rem; }
 .adm-card { background: var(--card-bg); border: 1px solid var(--border); border-radius: var(--r-md); padding: 0.9rem 1rem; display: flex; flex-direction: column; gap: 0.1rem; }
 .adm-card-label { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); font-weight: 700; }
-.adm-card b { font-family: 'Oswald', sans-serif; font-size: 1.6rem; }
+.adm-card b { font-family: 'Barlow Semi Condensed', sans-serif; font-size: 1.6rem; }
 .adm-card small { color: var(--text-muted); }
 .adm-grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 1rem; }
 .adm-hist { display: flex; flex-direction: column; gap: 0.3rem; }
@@ -67,7 +67,7 @@ body { background: var(--bg-color); color: var(--text-main); }
 .tk-card { padding: 1rem 1.1rem 0.6rem; box-sizing: border-box; position: sticky; left: 0; width: min(100%, calc(100vw - 34px)); }
 .tk-top { display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; }
 .tk-id { display: flex; flex-direction: column; align-items: center; min-width: 3.4rem; border: 1px solid var(--border); border-radius: 10px; padding: 0.35rem 0.5rem; }
-.tk-big { font-family: 'Oswald', sans-serif; font-size: 1.7rem; line-height: 1.1; }
+.tk-big { font-family: 'Barlow Semi Condensed', sans-serif; font-size: 1.7rem; line-height: 1.1; }
 .tk-bio { flex: 1 1 260px; line-height: 1.45; }
 .tk-lore { margin: 0.8rem 0 0.2rem; line-height: 1.5; max-width: 80ch; }
 .tk-attrs { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 0.6rem 1.2rem; margin-top: 0.6rem; }

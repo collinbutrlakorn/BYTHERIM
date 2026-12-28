@@ -92,7 +92,7 @@ const { boot, ok } = require('./harness');
   ok(d.getElementById('navBackLabel').textContent === 'All Teams', 'from a team picked on the All Teams page, Back says "All Teams"');
   Sim.navStack = [];
   w.UIController.activateTab('scheduleTab');
-  ok(d.getElementById('navBackLabel').textContent === 'Dashboard' && d.getElementById('navBackBtn').style.display !== 'none', 'the very first tab change can already go back to the Dashboard');
+  ok(d.getElementById('navBackBtn').style.display === 'none', 'moving between sections shows no Back button (the nav is right there)');
   const statsLink = (() => { w.UIController.activateTab('teamStatsTab'); return d.querySelector('#teamStatsBody .clickable-school') || d.querySelector('#teamStatsTab .clickable-school'); })();
   ok(statsLink && /goToTeamPage/.test(statsLink.getAttribute('onclick')), 'team names in Team Stats open the team page');
 
