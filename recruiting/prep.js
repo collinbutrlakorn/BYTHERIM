@@ -78,8 +78,7 @@ function prepLeaders(D, k, lg) {
 
 function prepSnap() {
   const official = Portal.universe && Portal.universe.prep;
-  const src = typeof summerSource === 'function' ? summerSource() : null;
-  return Portal.localPrep && (src !== 'official' || !official) ? Portal.localPrep : official || Portal.localPrep || null;
+  return Portal.localPrep && (usingSave() || !official) ? Portal.localPrep : official || Portal.localPrep || null;
 }
 // Lines, records and ratings, worked out once per snapshot.
 function prepData() {

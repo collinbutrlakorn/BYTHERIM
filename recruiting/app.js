@@ -1081,7 +1081,7 @@ function selectSchool(schoolName, defaultYear = 'ALL') { openSchoolModal(schoolN
 // guard and forward groups; all-star games can also be read team by team.
 // A league's own awards (EYBL, EYBL Scholastic, OTE...) get an awards page.
 // ============================================================
-const ALLSTAR_TEAMS = { "McDonald's All-American": ['East', 'West'], 'Jordan Brand Classic': ['Team Air', 'Team Flight'] };
+const ALLSTAR_TEAMS = { "McDonald's All-American": ['East', 'West'], 'Jordan Brand Classic': ['Team Air', 'Team Flight'], 'Nike Hoop Summit': ['USA', 'World'] };
 const rosterUI = { view: 'all', group: 'rank', year: '', season: null, from: null };
 const isGuardPos = p => /^(PG|CG|SG|G)$/i.test(String(p.pos || ''));
 // For a name inside a quoted argument in an onclick (escAttr escapes quotes).
@@ -1117,7 +1117,7 @@ function addHonor(r, text, year) {
 // The years he won it, latest first. None for an honor the sheet alone
 // gives (it doesn't say when).
 function yearsOf(r, text) {
-  if (ALL_STAR_GAMES.includes(text)) return [Number(r.classYear)];
+  if (ALL_STAR_GAMES.includes(text)) return (r.allStarYear && r.allStarYear[text]) || [Number(r.classYear)];
   const got = r.honorYears && r.honorYears[text];
   return got ? [...got].sort((a, b) => b - a) : [];
 }
@@ -1156,7 +1156,9 @@ function renderAccoladeDetail(accoladeName, selectedYear) {
   rosterUI.year = year;
   rosterUI.acc = accoladeName;
   const picked = won.filter(w => year === 'ALL' || String(w.y) === year);
-  const teams = ALLSTAR_TEAMS[accoladeName];
+  // Team by team only where the sim said who played for whom.
+  const teamOf = w => (w.p.allStarTeam && w.p.allStarTeam[`${accoladeName}|${w.y}`]) || '';
+  const teams = ALLSTAR_TEAMS[accoladeName] && picked.length && picked.every(teamOf) ? ALLSTAR_TEAMS[accoladeName] : null;
   const view = teams ? rosterUI.view : 'all';
   const logoPath = ACCOLADE_MAP[accoladeName] ? ASSET_BASE_PATH + ACCOLADE_MAP[accoladeName] : '';
   const name = jsName(accoladeName);
@@ -1189,15 +1191,13 @@ function renderAccoladeDetail(accoladeName, selectedYear) {
     h.textContent = text;
     body.appendChild(h);
   };
-  const hash = str => [...str].reduce((n, c) => (Math.imul(31, n) + c.charCodeAt(0)) | 0, 0);
   shown.forEach(y => {
     const mine = picked.filter(w => w.y === y).map(w => w.p).sort(rosterOrder);
     const of = year === 'ALL' && shown.length > 1 ? String(y || 'Year not listed') : '';
     if (view === 'teams') {
-      const split = mine.slice().sort((a, b) => hash(a.id) - hash(b.id));
-      teams.forEach((team, t) => {
+      teams.forEach(team => {
         head(of ? `${team} · ${of}` : team);
-        body.appendChild(rosterBoard(split.filter((_, i) => i % 2 === t).sort(rosterOrder), false));
+        body.appendChild(rosterBoard(mine.filter(p => teamOf({ p, y }) === team), false));
       });
     } else {
       if (of) head(of);
@@ -1445,7 +1445,7 @@ function renderProfile(p) {
   const listed = p.finalList ? p.finalList.schools : [];
   const listTitle = p.finalList ? p.finalList.title : '';
   const notes = [
-    p.flippedFrom ? `Flipped from ${p.flippedFrom}` : '',
+    p.flippedFrom ? `Flipped from ${p.flippedFrom}${p.flippedBehind ? ` after ${p.flippedBehind} transferred in` : ''}` : '',
     p.decommittedFrom ? (commitName ? `Recommitted after a coaching change at ${p.decommittedFrom}` : `Reopened after a coaching change at ${p.decommittedFrom}`) : '',
     p.commitWith && commitName ? `Joining teammate ${p.commitWith}` : ''
   ].filter(Boolean).map(n => `<p class="commit-flip-note">${n}</p>`).join('');

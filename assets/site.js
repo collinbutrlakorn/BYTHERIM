@@ -907,23 +907,67 @@
     cloud().then(c => { if (c && c.onChange) c.onChange(() => fn(!!c.admin)); else fn(false); });
   }
 
-  // Colours a recruit's commitment banner with the school's colour, looked up
-  // by its logo's file name (data/school-colors.json). Only the recruiting
-  // page and the NCAA RP use it, both one folder down.
+  // A school's colour, looked up by its logo's file name
+  // (data/school-colors.json), with an ink that reads on it. Used by the
+  // recruiting page and the RP apps, all one folder down.
   let schoolColors = null;
-  window.paintSchoolBanner = img => {
-    const banner = img.closest('.rx-banner');
-    const key = decodeURIComponent(img.src.split('?')[0].split('/').pop()).replace(/\.png$/i, '');
-    if (!banner) return;
-    schoolColors = schoolColors || fetch('../data/school-colors.json').then(r => (r.ok ? r.json() : {})).catch(() => ({}));
-    schoolColors.then(all => {
+  const schoolColorOf = src => {
+    const key = decodeURIComponent(String(src || '').split('?')[0].split('/').pop()).replace(/\.png$/i, '');
+    schoolColors = schoolColors || (typeof fetch === 'function' ? fetch('../data/school-colors.json').then(r => (r.ok ? r.json() : {})).catch(() => ({})) : Promise.resolve({}));
+    return schoolColors.then(all => {
       const hex = all && all[key] && all[key][0];
-      if (!/^#[0-9a-f]{6}$/i.test(hex || '')) return;
+      if (!/^#[0-9a-f]{6}$/i.test(hex || '')) return null;
       const [r, g, b] = [1, 3, 5].map(n => parseInt(hex.slice(n, n + 2), 16));
-      banner.style.setProperty('--school-color', hex);
-      banner.style.setProperty('--school-ink', 0.299 * r + 0.587 * g + 0.114 * b > 150 ? '#10131a' : '#fff');
+      return { hex, ink: 0.299 * r + 0.587 * g + 0.114 * b > 150 ? '#10131a' : '#fff' };
     });
   };
+  window.schoolColorOf = schoolColorOf;
+  window.paintSchoolBanner = img => {
+    const banner = img.closest('.rx-banner');
+    if (banner) schoolColorOf(img.src).then(c => {
+      if (!c) return;
+      banner.style.setProperty('--school-color', c.hex);
+      banner.style.setProperty('--school-ink', c.ink);
+    });
+  };
+
+  // Grids that never leave a hole at the end: the items are shared out over
+  // the rows as evenly as they go (5 in a four-wide grid become 3 and 2),
+  // and each row fills the width. [selector, narrowest item, most per row]
+  const EVEN = [['.awards-grid', 230, 5], ['.mop-grid', 230, 6], ['.conf-team-grid', 100, 12], ['.offseason-panel .wrap-list-grid', 300, 2], ['.dash-perf .perf-list', 200, 6],
+    ['.rc-accolades', 220, 4], ['.schedule-pill-list', 270, 6], ['.season-track:not(.offseason-track)', 120, 9]];
+  const gcd = (a, b) => (b ? gcd(b, a % b) : a);
+  function evenGrid(el, min, max) {
+    const items = [...el.children].filter(c => c.nodeType === 1 && c.offsetParent !== null);
+    const w = el.clientWidth, n = items.length;
+    if (!w || !n || getComputedStyle(el).display !== 'grid') return;
+    const phone = window.innerWidth <= 600 && el.classList.contains('conf-team-grid');
+    const fit = phone ? 3 : Math.max(1, Math.min(max, Math.floor((w + 10) / (min + 10))));
+    const rows = Math.ceil(n / fit), base = Math.floor(n / rows), extra = n % rows;
+    const key = `${n}|${fit}`;
+    if (el._even === key && el.style.gridTemplateColumns) return;
+    el._even = key;
+    const sizes = Array.from({ length: rows }, (_, r) => base + (r < extra ? 1 : 0));
+    const cols = sizes.reduce((l, x) => l * x / gcd(l, x), 1);
+    el.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
+    el.style.columnGap = cols > 12 ? '0px' : '';
+    let at = 0;
+    sizes.forEach(x => { for (let k = 0; k < x; k++) items[at++].style.gridColumn = `span ${cols / x}`; });
+  }
+  let evenQueued = false;
+  function evenAll() {
+    evenQueued = false;
+    if (typeof document === 'undefined' || !document.defaultView) return;
+    EVEN.forEach(([sel, min, max]) => document.querySelectorAll(sel).forEach(el => evenGrid(el, min, max)));
+  }
+  const queueEven = () => { if (!evenQueued) { evenQueued = true; setTimeout(evenAll, 16); } };
+  if (typeof MutationObserver === 'function') {
+    document.addEventListener('DOMContentLoaded', () => {
+      new MutationObserver(queueEven).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style'] });
+      window.addEventListener('resize', queueEven);
+      queueEven();
+    });
+  }
 
   window.BTR = {
     CONFIG, mount, track, whenAdmin, toggleTheme, icon, esc, stripHtml, truncate, fmtDate, fmtDuration,

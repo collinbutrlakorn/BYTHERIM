@@ -19,7 +19,6 @@
 
 const ROSTER_SHEET_CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vS_KgPla_wVF3w_s8PGVIreieVKkfOuVuFqt1K25i3gHNa_NpL6MDPST1qnIw12V61COFsSkf2C03Q-/pub?gid=0&single=true&output=csv';
 const UNIVERSE_URL = '../data/universe.json';
-const PORTAL_PAGE = 100;
 
 const Portal = {
   rosterRows: [],      // normalised roster sheet rows
@@ -27,8 +26,7 @@ const Portal = {
   universe: null,      // published universe, when there is one
   all: [],             // merged list
   ready: { sheet: false, universe: false },
-  filters: { season: null, type: 'ALL', pos: 'ALL', q: '' },
-  shown: PORTAL_PAGE
+  filters: { season: null, type: 'ALL', pos: 'ALL', q: '' }
 };
 
 const portalKey = s => String(s || '').trim().toLowerCase();
@@ -109,8 +107,10 @@ function sheetTransfers(rows) {
 // Sheet moves plus the sim's own, one row per player per move.
 function mergeTransfers() {
   const map = new Map();
-  Portal.sheet.forEach(t => map.set(`${portalKey(t.name)}|${schoolKey(t.to)}|${t.season}`, t));
-  const sim = (Portal.universe && Portal.universe.transfers) || [];
+  // Once your save has played an offseason, its own moves are what happened.
+  const played = new Set(usingSave() && Portal.localMoves ? Portal.localMoves.transfers.map(t => t.season) : []);
+  Portal.sheet.filter(t => !played.has(t.season)).forEach(t => map.set(`${portalKey(t.name)}|${schoolKey(t.to)}|${t.season}`, t));
+  const sim = (usingSave() && Portal.localMoves ? Portal.localMoves.transfers : Portal.universe && Portal.universe.transfers) || [];
   sim.forEach(t => {
     const k = `${portalKey(t.name)}|${schoolKey(t.to)}|${t.season}`;
     const prev = map.get(k);
@@ -128,6 +128,8 @@ function mergeTransfers() {
 // The season the universe is in. Without a published universe, the
 // roster sheet's earliest Year is the current season.
 function currentSeasonStartYear() {
+  // Once a season is over, its portal is the one that matters.
+  if (usingSave() && Portal.localMoves) return Portal.localMoves.year + (Portal.localMoves.done && Portal.localMoves.transfers.some(t => seasonStart(t.season) > Portal.localMoves.year) ? 1 : 0);
   if (Portal.universe && Portal.universe.season) return Portal.universe.season.year;
   const years = Portal.rosterRows.map(r => r.year).filter(Boolean);
   return years.length ? Math.min(...years) - 1 : new Date().getFullYear();
@@ -180,17 +182,22 @@ function loadPortalData() {
     Portal.ready.sheet = true;
   }
 
-  loadLocalSummer().then(changed => { if (changed) applyRecruitFlips(); });
+  loadLocalSummer().then(changed => {
+    if (!changed) return;
+    applyRecruitFlips();
+    if (Portal.ready.sheet && Portal.ready.universe) { mergeTransfers(); Portal.filters.season = defaultPortalSeason(); renderPortal(); }
+  });
   (window.Cloud ? Cloud.universe(UNIVERSE_URL) : fetch(UNIVERSE_URL, { cache: 'no-cache' }).then(r => (r.ok ? r.json() : null)))
     .then(u => { Portal.universe = u && u.version ? u : null; applyRecruitFlips(); })
     .catch(() => { Portal.universe = null; })
     .finally(() => { Portal.ready.universe = true; done(); });
 }
 
+const portalFlips = () => (usingSave() && Portal.localMoves ? Portal.localMoves.flips : Portal.universe && Portal.universe.recruitFlips) || [];
 // Commitments the NCAA RP moved (a program out of scholarships): the
 // recruit is shown where he actually signed.
 function applyRecruitFlips() {
-  const flips = (Portal.universe && Portal.universe.recruitFlips) || [];
+  const flips = portalFlips();
   const live = liveSnap();
   const summer = summerSnap();
   const prep = typeof prepSnap === 'function' ? prepSnap() : null;
@@ -204,6 +211,7 @@ function applyRecruitFlips() {
     const r = recruits.find(x => portalKey(x.name) === portalKey(f.name) && String(x.classYear) === String(f.classYear));
     if (!r || r.committedSchool === f.to) return;
     r.flippedFrom = f.from;
+    r.flippedBehind = f.behind || '';
     r.committedSchool = f.to;
     r.commitLogo = '';
     moved++;
@@ -229,7 +237,7 @@ function applyRecruitFlips() {
 // show their generated players uncommitted.
 function liveSnap() {
   const official = Portal.universe && Portal.universe.recruitingLive;
-  return Portal.localLive && (summerSource() !== 'official' || !official) ? Portal.localLive : official || Portal.localLive || null;
+  return Portal.localLive && (usingSave() || !official) ? Portal.localLive : official || Portal.localLive || null;
 }
 const starsOf = g => (g >= 90 ? 5 : g >= 80 ? 4 : g >= 70 ? 3 : 0);
 function applyLiveRecruiting() {
@@ -302,16 +310,31 @@ const ALLSTAR = { mcd: "McDonald's All-American", jbc: 'Jordan Brand Classic', n
 function applyAllStars() {
   const live = liveSnap();
   if (!live || live.v !== 2 || typeof recruits === 'undefined') return;
-  const named = { [live.season + 1]: live.stars || {} };
-  Object.entries(live.finals || {}).forEach(([c, f]) => { named[c] = f.stars || {}; });
+  // By year: who made each game, and on which team.
+  const years = { [live.season + 1]: { stars: live.stars || {}, teams: live.starTeams || {} } };
+  Object.entries(live.finals || {}).forEach(([c, f]) => { years[c] = { stars: f.stars || {}, teams: f.starTeams || {} }; });
+  const by = new Map();
   recruits.forEach(r => {
+    by.set(`${portalKey(r.name)}|${r.classYear}`, r);
     const c = Number(r.classYear);
-    if (c <= live.season && !named[c]) return;
-    const own = named[c] || {};
-    const keep = (r.accolades || []).filter(a => !Object.values(ALLSTAR).includes(a));
-    Object.keys(ALLSTAR).forEach(k => { if ((own[k] || []).some(n => portalKey(n) === portalKey(r.name))) keep.push(ALLSTAR[k]); });
-    r.accolades = keep;
+    if (c <= live.season && !years[c]) return;             // before the sim: the sheet's word
+    r.accolades = (r.accolades || []).filter(a => !Object.values(ALLSTAR).includes(a));
+    r.allStarYear = {}; r.allStarTeam = {};
   });
+  Object.entries(years).forEach(([y, x]) => Object.keys(ALLSTAR).forEach(k => {
+    const teamOf = {};
+    Object.entries(x.teams[k] || {}).forEach(([t, names]) => names.forEach(n => { teamOf[portalKey(n)] = t; }));
+    (x.stars[k] || []).forEach(n => {
+      // The Hoop Summit's World team can take a player a class early.
+      const r = by.get(`${portalKey(n)}|${y}`) || (k === 'nhs' ? by.get(`${portalKey(n)}|${Number(y) + 1}`) : null);
+      if (!r) return;
+      const text = ALLSTAR[k];
+      if (!r.accolades.includes(text)) r.accolades.push(text);
+      if (!r.allStarYear) { r.allStarYear = {}; r.allStarTeam = {}; }
+      (r.allStarYear[text] = r.allStarYear[text] || []).push(Number(y));
+      r.allStarTeam[`${text}|${y}`] = teamOf[portalKey(n)] || '';
+    });
+  }));
 }
 
 // ---------- The summer circuit (AAU and FIBA, from the NCAA RP) ----------
@@ -441,6 +464,8 @@ async function loadLocalSummer() {
   if (s && s.clubSeason && s.clubSeason.view) Portal.localClub = { season: s.clubSeason.season, players: Object.values(s.clubSeason.view) };
   // The classes as this save has them, and the high-school season (prep.js).
   if (s && s.recruitingLive) Portal.localLive = s.recruitingLive;
+  // Its transfers and the recruits who switched schools.
+  if (s) Portal.localMoves = { year: s.currentYear, done: !!s.ncaaDone, transfers: s.transferHistory || [], flips: s.recruitFlips || [] };
   if (s && s.prep && typeof PrepCore !== 'undefined') Portal.localPrep = { ...PrepCore.snapshot(s.prep, PrepCore.peopleOf(s.allRecruits, s.prep.year)), prev: s.prepPrev || null, history: s.prepHistory || [],
     past: PrepCore.pastSeasons(s.prepPast, s.prepPrev, s.allRecruits) };
   if (!s || !s.summer || s.summer.v !== 2) return !!(Portal.localClub || Portal.localPrep || Portal.localLive);
@@ -459,7 +484,7 @@ async function loadLocalSummer() {
 // Intl / Pro line; last season's stays below it.
 function clubSnap() {
   const official = Portal.universe && Portal.universe.club;
-  if (Portal.localClub && (summerSource() === 'local' || !official)) return Portal.localClub;
+  if (Portal.localClub && (usingSave() || !official)) return Portal.localClub;
   return official || Portal.localClub || null;
 }
 function applyClub() {
@@ -497,9 +522,15 @@ function applyClub() {
   return n;
 }
 
+// Your own NCAA RP save decides what the page shows (rankings, all-star
+// games, the high-school season, the portal), unless the official universe
+// has been picked. The summer is separate: a save may not have played one.
+const usingSave = () => !!Portal.localLive && Portal.summerSource !== 'official';
 function summerSource() {
   const official = Portal.universe && Portal.universe.summer;
   if (Portal.local && (Portal.summerSource === 'local' || !official)) return 'local';
+  // A save that hasn't reached its first summer has none to show.
+  if (usingSave() && !Portal.local) return null;
   return official ? 'official' : null;
 }
 // Tells the logos which circuit each program in the summer played on.
@@ -778,11 +809,8 @@ function renderSummerSummary(el, sm) {
 
 function setPortalFilter(key, value) {
   Portal.filters[key] = value;
-  Portal.shown = PORTAL_PAGE;
   renderPortal();
 }
-
-function showMorePortal() { Portal.shown += PORTAL_PAGE * 3; renderPortal(); }
 
 function portalFiltered() {
   const f = Portal.filters;
@@ -814,31 +842,21 @@ function schoolChip(school, extra = '') {
     </span>`;
 }
 
-function portalRow(t) {
-  const recruit = recruitByName(t.name);
-  const avatar = recruit && recruit.pfp && recruit.pfp.trim() ? recruit.pfp : EMPTY_PFP;
-  const upcoming = isUpcoming(t);
-  const meta = [t.pos, t.class, t.ht].filter(Boolean).join(' · ');
-  const badge = t.scheduled
+// How a move came about, for the players table.
+function portalBadges(t) {
+  return (t.scheduled
     ? '<span class="portal-badge scheduled" title="Written into the NCAA RP roster sheet">Scheduled</span>'
-    : '<span class="portal-badge portal" title="Entered the portal in the NCAA simulation">Portal</span>';
-  return `<tr class="portal-row${recruit ? ' has-profile' : ''}" ${recruit ? `onclick="openPortalPlayer('${escAttr(t.name)}')"` : ''}>
-    <td class="col-player">
-      <div class="player-cell">
-        <img src="${avatar}" class="player-avatar-sm" loading="lazy" decoding="async" alt="" onerror="this.src='${EMPTY_PFP}';">
-        <div class="player-text">
-          <span class="player-name">${portalEsc(t.name)}</span>
-          <span class="player-sub">${portalEsc(meta)}${t.ppg != null && t.ppg !== '' ? ` · ${portalEsc(t.ppg)} PPG` : ''}${t.nil ? ` · NIL: ${portalEsc(t.nil)}` : ''}</span>
-        </div>
-      </div>
-    </td>
-    <td class="col-grade">${t.rating ? `<span class="rating-pill">${Math.round(t.rating)}</span>` : '<span class="player-sub">—</span>'}</td>
-    <td class="col-move">
-      <div class="portal-move">${schoolChip(t.from, 'from')}<span class="portal-arrow" aria-label="to">&rarr;</span>${schoolChip(t.to, 'to')}</div>
-    </td>
-    <td class="col-season"><span class="badge-class">${portalEsc(t.season)}</span></td>
-    <td class="col-type">${badge}${/NIL/.test(t.reason || '') ? '<span class="portal-badge nil" title="Transferred for a bigger NIL deal">NIL</span>' : ''}${upcoming ? '<span class="portal-badge upcoming" title="Takes effect next season">Upcoming</span>' : ''}</td>
-  </tr>`;
+    : '<span class="portal-badge portal" title="Entered the portal in the NCAA simulation">Portal</span>')
+    + (isUpcoming(t) ? '<span class="portal-badge upcoming" title="Takes effect next season">Upcoming</span>' : '');
+}
+// The freshmen arriving the season these transfers do.
+function portalRecruits(season) {
+  const c = seasonStart(season);
+  if (!c || typeof recruits === 'undefined') return [];
+  return recruits.filter(r => Number(r.classYear) === c && r.committedSchool && !NOT_A_SCHOOL.test(commitSchoolOf(r) || 'none') && !r.proClub).map(r => {
+    const ri = rankIndex[r.id] || {};
+    return { name: r.name, school: commitSchoolOf(r), pos: r.pos, rank: ri.national || null, stars: r.stars, shown: `${r.rating} rating`, rating: 52 + Math.max(0, (Number(r.rating) || 60) - 60) * 0.9 };
+  });
 }
 
 function renderPortal() {
@@ -855,31 +873,32 @@ function renderPortal() {
   }
 
   const summary = document.getElementById('portalSummary');
-  if (!Portal.ready.sheet || !Portal.ready.universe) {
-    panel.innerHTML = `<tr><td colspan="5" class="portal-empty">Loading transfers…</td></tr>`;
-    return;
-  }
+  const say = text => { panel.innerHTML = `<p class="portal-empty">${text}</p>`; };
+  if (!Portal.ready.sheet || !Portal.ready.universe) return say('Loading transfers…');
   if (!Portal.all.length) {
     if (summary) summary.innerHTML = '';
-    panel.innerHTML = `<tr><td colspan="5" class="portal-empty">No transfers yet. Moves written into the NCAA RP roster sheet and portal moves from the published simulation will appear here.</td></tr>`;
-    return;
+    return say('No transfers yet. Moves written into the NCAA RP roster sheet and portal moves from the simulation will appear here.');
   }
 
   const list = portalFiltered();
   const sched = list.filter(t => t.scheduled).length;
   if (summary) {
-    const u = Portal.universe;
+    const u = Portal.universe, mine = usingSave() && Portal.localMoves;
     summary.innerHTML = `
       <span><b>${list.length}</b> transfer${list.length === 1 ? '' : 's'}</span>
       <span><b>${sched}</b> scheduled</span>
       <span><b>${list.length - sched}</b> portal</span>
-      <span class="portal-source">${u ? `Universe: ${portalEsc(u.season.label)} season` : 'Roster sheet only — the simulation hasn\'t been published yet'}</span>`;
+      <span class="portal-source">${mine ? `Your save: ${sheetSeasonLabel(mine.year + 1)}` : u ? `Universe: ${portalEsc(u.season.label)} season` : 'Roster sheet only: the simulation hasn\'t been published yet'}</span>`;
   }
-
-  panel.innerHTML = list.length
-    ? list.slice(0, Portal.shown).map(portalRow).join('') +
-      (list.length > Portal.shown ? `<tr class="portal-more"><td colspan="5"><button class="query-btn" onclick="showMorePortal()">Show more (${list.length - Portal.shown} left)</button></td></tr>` : '')
-    : `<tr><td colspan="5" class="portal-empty">No transfers match these filters.</td></tr>`;
+  if (!list.length) return say('No transfers match these filters.');
+  const face = t => { const r = recruitByName(t.name); return `<img src="${r && r.pfp && r.pfp.trim() ? r.pfp : EMPTY_PFP}" class="player-avatar-sm" loading="lazy" decoding="async" alt="" onerror="this.src='${EMPTY_PFP}';">`; };
+  const flips = f.season === 'ALL' ? [] : portalFlips().filter(x => x.behind && Number(x.classYear) === seasonStart(f.season));
+  PortalBoard.show(panel, { moves: list, recruits: f.season === 'ALL' ? [] : portalRecruits(f.season), flips }, {
+    bare: true, face, badges: portalBadges, ...(Portal.boardSeen ? {} : { view: 'players' }),
+    logo: s => `<img src="${getSchoolLogoPath(s)}" class="school-logo" loading="lazy" alt="" onerror="schoolLogoFallback(this, '${escAttr(s)}')">`,
+    open: name => (recruitByName(name) ? `openPortalPlayer('${jsName(name)}')` : '')
+  });
+  Portal.boardSeen = true;
 }
 
 // ---------- Recruit profile: "In the NCAA RP" ----------

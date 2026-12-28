@@ -175,6 +175,9 @@ const SimWeek = {
     if (typeof recruits === 'undefined' || !recruits.length) return;
     applyLiveRecruiting();
     applySummer();
+    mergeTransfers();
+    Portal.filters.season = defaultPortalSeason();
+    renderPortal();
     defaultClassFilters();
     buildRankIndex();
     filterRecruits();

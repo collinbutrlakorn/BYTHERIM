@@ -263,7 +263,7 @@ const clone = o => JSON.parse(JSON.stringify(o));
     rw.scrollTo = () => {};
     rw.Papa = { parse: (url, opts) => opts.complete({ data: url.includes('vS_KgPla') ? ROSTER : RECRUITS }) };
     rw.fetch = url => String(url).includes('data/universe.json') ? Promise.resolve({ ok: true, json: () => Promise.resolve(clone(u)) }) : Promise.resolve({ ok: false, status: 404 });
-    ['leaders-core.js'].forEach(f => vm.runInContext(fs.readFileSync(path.join(ROOT, 'rp/js', f), 'utf8'), ctx, { filename: f }));
+    ['leaders-core.js', 'transfer-core.js', 'portal-board.js'].forEach(f => vm.runInContext(fs.readFileSync(path.join(ROOT, 'rp/js', f), 'utf8'), ctx, { filename: f }));
     ['app.js', 'portal.js'].forEach(f => vm.runInContext(fs.readFileSync(path.join(ROOT, 'recruiting', f), 'utf8'), ctx, { filename: f }));
     rw.onload();
     vm.runInContext('loadPortalData()', ctx);

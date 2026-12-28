@@ -1378,10 +1378,18 @@ const DraftRP = {
   returningBlock() {
     const r = this.state.returning || [];
     if (!r.length) return '';
+    const sort = this._backSort || 'rank';
+    const rows = r.slice().sort((a, b) => (sort === 'school' ? String(a.school).localeCompare(String(b.school)) : sort === 'ppg' ? (parseFloat(b.ppg) || 0) - (parseFloat(a.ppg) || 0) : 0) || (a.boardRank || 999) - (b.boardRank || 999));
+    const th = (k, t) => `<th><button type="button" class="${sort === k ? 'on' : ''}" onclick="DraftRP._backSort='${k}'; this.closest('.returning-card').outerHTML = DraftRP.returningBlock()">${t}</button></th>`;
+    const logos = new Map((this.state.prospects || []).map(e => [e.player.school, this.logoFor(e.player)]));
+    const logo = n => `<img src="${logos.get(n) || `../schoollogos/${String(n || '').toLowerCase().replace(/[^a-z0-9]/g, '')}.png`}" alt="" loading="lazy" onerror="this.remove()">`;
+    const cap = this._backAll ? rows.length : 20;
     return `<details class="returning-card rp-rise" open>
-      <summary><b>Withdrew — returning to school</b><span>${r.length} early entrants went back to college at the deadline</span></summary>
-      <div class="returning-list">${r.slice().sort((a, b) => (a.boardRank || 999) - (b.boardRank || 999)).map(x => `
-        <span class="returning-item"><b>${x.name}</b> ${x.school}${x.boardRank && x.boardRank < 400 ? ` · #${x.boardRank}` : ''}${x.feedback ? ` · ${x.feedback}` : ''}${x.forNil ? ' · NIL money' : ''}</span>`).join('')}</div>
+      <summary><b>Withdrew, returning to school</b><span>${r.length} early entrants pulled out at the deadline</span></summary>
+      <div class="table-scroll"><table class="returning-table"><thead><tr>${th('rank', 'Board')}<th>Player</th><th>Pos</th><th>Class</th>${th('school', 'School')}${th('ppg', 'PPG')}<th>Workouts</th><th>Why</th></tr></thead><tbody>${rows.slice(0, cap).map(x => `
+        <tr><td>${x.boardRank && x.boardRank < 400 ? x.boardRank : '—'}</td><td><b>${x.name}</b></td><td>${x.pos || ''}</td><td>${x.class || ''}</td><td class="ret-school">${logo(x.college || x.school)}${x.college ? `${x.school} to ${x.college}` : x.school}</td><td>${x.ppg || '—'}</td><td>${x.feedback || '—'}</td>
+          <td>${x.isPro ? (x.college ? 'Chose college' : 'Back to his club') : x.forNil ? 'NIL money' : (x.boardRank || 999) <= 60 ? 'Wants a better slot' : x.class === 'SR' ? 'Fifth season' : 'Not projected to be picked'}</td></tr>`).join('')}</tbody></table></div>
+      ${rows.length > cap ? `<button type="button" class="pb-more" onclick="DraftRP._backAll = true; this.closest('.returning-card').outerHTML = DraftRP.returningBlock()">Show all ${rows.length}</button>` : ''}
     </details>`;
   },
 

@@ -689,7 +689,9 @@ function simulateSingleGame(homeTeam, awayTeam, opts = {}) {
     return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
   };
 
-  const expectedMargin = (homeOvr - awayOvr) * marginScale + homeCourtEdge;
+  // A caller that knows more than the two rosters (the season so far)
+  // passes the margin it expects on a neutral floor.
+  const expectedMargin = (opts.expectedMargin != null ? opts.expectedMargin : (homeOvr - awayOvr) * marginScale) + homeCourtEdge;
   const actualMargin = expectedMargin + gaussian() * marginVarianceStd;
 
   // Total points scale with the quality of the teams on the floor. Without

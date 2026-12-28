@@ -47,23 +47,22 @@
       el.setAttribute('role', 'dialog');
       el.setAttribute('aria-modal', 'true');
       el.setAttribute('aria-label', opts.label || 'Cutscene');
-      el.innerHTML = `<div class="cs-bg"><span class="cs-orb a"></span><span class="cs-orb b"></span></div>
-        <button class="cs-skip sel-skip" type="button">Skip &rsaquo;</button>
+      el.innerHTML = `<div class="cs-bg"></div><div class="cs-wipe" aria-hidden="true"></div>
+        <header class="cs-top"><div class="cs-dots"></div>
+          <div class="cs-bar"><b>${this.esc(opts.label || '')}</b><button class="cs-skip sel-skip" type="button">Skip</button></div></header>
         <div class="cs-stage" aria-live="polite"></div>
         <div class="cs-nav">
-          <button class="cs-nav-btn cs-prev" type="button" aria-label="Previous scene">&lsaquo;</button>
-          <div class="cs-dots"></div>
-          <button class="cs-nav-btn cs-pause" type="button" aria-label="Pause">&#10074;&#10074;</button>
-          <button class="cs-nav-btn cs-next" type="button" aria-label="Next scene">&rsaquo;</button>
-        </div>
-        <div class="cs-progress"><span></span></div>`;
+          <button class="cs-nav-btn cs-prev" type="button" aria-label="Previous scene">Back</button>
+          <button class="cs-nav-btn cs-pause" type="button" aria-label="Pause">Pause</button>
+          <button class="cs-nav-btn cs-next" type="button" aria-label="Next scene">Next</button>
+        </div>`;
       document.body.appendChild(el);
       document.body.classList.add('cs-open');
 
       const stage = el.querySelector('.cs-stage');
-      const bar = el.querySelector('.cs-progress span');
+      const wipe = el.querySelector('.cs-wipe');
       const dots = el.querySelector('.cs-dots');
-      dots.innerHTML = scenes.map((_, k) => `<i role="button" tabindex="-1" aria-label="Scene ${k + 1}" data-k="${k}"></i>`).join('');
+      dots.innerHTML = scenes.map((_, k) => `<i role="button" tabindex="-1" aria-label="Scene ${k + 1}" data-k="${k}"><u></u></i>`).join('');
       let i = 0, paused = false;
       const prevBtn = el.querySelector('.cs-prev'), nextBtn = el.querySelector('.cs-next'), pauseBtn = el.querySelector('.cs-pause');
 
@@ -80,6 +79,12 @@
         if (!document.body.contains(el)) return;
         const sc = scenes[i];
         const last = i === scenes.length - 1;
+        // A scene can take over the whole screen in a school's colour.
+        el.classList.toggle('cs-full', !!sc.school);
+        el.style.removeProperty('--cs-fill'); el.style.removeProperty('--cs-ink');
+        if (sc.school) this.paint(el, sc.school, '--cs-fill', '--cs-ink');
+        if (!reduce) { wipe.classList.remove('go'); void wipe.offsetWidth; wipe.classList.add('go'); }
+        stage.scrollTop = 0;
         stage.innerHTML = `<div class="cs-scene ${sc.cls || ''}">${sc.html}</div>` +
           (last ? `<div class="cs-actions">${actions.map((a, k) => `<button type="button" class="cs-btn ${a.primary ? 'primary' : ''}" data-k="${k}">${this.esc(a.label)}</button>`).join('')}</div>` : '');
         // Confetti falls across the whole screen, not inside the scrolling
@@ -94,8 +99,8 @@
           const first = stage.querySelector('.cs-btn.primary') || stage.querySelector('.cs-btn');
           if (first) setTimeout(() => first.focus(), 60);
         }
-        bar.style.width = `${Math.round(((i + 1) / scenes.length) * 100)}%`;
-        dots.querySelectorAll('i').forEach((d, k) => { d.classList.toggle('on', k <= i); d.classList.toggle('cur', k === i); });
+        stage.querySelectorAll('.cs-panel').forEach(n => { const img = n.querySelector('img'); if (img) this.paint(n, img.getAttribute('src'), '--cs-fill', '--cs-ink'); });
+        dots.querySelectorAll('i').forEach((d, k) => { d.classList.toggle('on', k < i || (k === i && last)); d.classList.toggle('cur', k === i && !last); });
         prevBtn.disabled = i === 0; nextBtn.disabled = last; pauseBtn.hidden = last;
         this.countUp(stage);
         schedule();
@@ -106,14 +111,17 @@
         if (paused || i >= scenes.length - 1) return;
         const sc = scenes[i];
         const ms = reduce ? Math.max(3000, sc.ms || 2600) : Math.max(4200, Math.round((sc.ms || 2600) * 1.7));
+        el.style.setProperty('--cs-hold', `${ms}ms`);
         this._timer = setTimeout(() => { i++; show(); }, ms);
       };
       const go = (k) => { i = Math.max(0, Math.min(scenes.length - 1, k)); show(); };
       const setPaused = (v) => {
         paused = v;
-        pauseBtn.innerHTML = paused ? '&#9654;' : '&#10074;&#10074;';
+        pauseBtn.textContent = paused ? 'Play' : 'Pause';
         pauseBtn.setAttribute('aria-label', paused ? 'Play' : 'Pause');
         el.classList.toggle('cs-paused', paused);
+        // The bar for this scene starts over with it.
+        const cur = dots.querySelector('i.cur'); if (cur && !paused) { cur.classList.remove('cur'); void cur.offsetWidth; cur.classList.add('cur'); }
         schedule();
       };
       prevBtn.addEventListener('click', () => go(i - 1));
@@ -168,7 +176,25 @@
       });
     },
 
+    // Puts a school's own colour on an element, from its logo.
+    paint(el, src, fill, ink) {
+      if (typeof window === 'undefined' || !window.schoolColorOf) return;
+      window.schoolColorOf(src).then(c => { if (c) { el.style.setProperty(fill, c.hex); el.style.setProperty(ink, c.ink); el.classList.add('painted'); } }).catch(() => {});
+    },
+
     // ---- scene building blocks ----
+
+    // Teams side by side, each in its own colour, edge to edge.
+    // items: [{ logo, kicker, name, meta }]
+    panels(items) {
+      return `<div class="cs-panels" style="--n:${items.length}">${items.map((x, k) => `<div class="cs-panel" style="--d:${120 + k * 170}ms"><img src="${x.logo}" alt="">
+        <div>${x.kicker ? `<span class="cs-card-kicker">${x.kicker}</span>` : ''}<b>${x.name}</b>${x.meta ? `<small>${x.meta}</small>` : ''}</div></div>`).join('')}</div>`;
+    },
+    // One subject across the screen: { logo, kicker, title, sub, stats: [[n, label]] }
+    hero(x) {
+      return `<div class="cs-hero"><img src="${x.logo}" alt="" class="cs-hero-logo"><div class="cs-hero-text"><div class="cs-kicker">${x.kicker || ''}</div><h1 class="cs-title">${x.title}</h1>
+        ${x.sub ? `<div class="cs-sub">${x.sub}</div>` : ''}${(x.stats || []).length ? `<div class="cs-stats">${x.stats.map(([n, l]) => `<div class="cs-stat"><b>${n}</b><span>${l}</span></div>`).join('')}</div>` : ''}</div></div>`;
+    },
 
     titleCard(kicker, title, sub, extra) {
       return `<div class="cs-title-card">${kicker ? `<div class="cs-kicker">${kicker}</div>` : ''}

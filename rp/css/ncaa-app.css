@@ -204,7 +204,7 @@ h3.section-title { font-size: 1.02rem; }
 .offseason-shell { max-width: 1400px; margin: 1.5rem auto 3rem; padding: 0 1.25rem; }
 .offseason-overlay .offseason-panel { background: none; border: 0; padding: 0 0; }
 
-.offseason-track { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.offseason-track { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .offseason-track li.current { border-color: var(--gold); background: rgba(212,175,55,0.1); }
 .offseason-track li.current .stage-dot { background: var(--gold); border-color: var(--gold); color: #1a1405; }
 .offseason-track li.done .stage-dot { background: rgba(212,175,55,0.25); color: var(--gold); }
@@ -1034,3 +1034,69 @@ a.outline-btn { text-decoration: none; display: inline-flex; align-items: center
 .schedule-pill.sb-card:hover, .team-index-card:hover { transform: none; }
 .team-index-card.team-tile { aspect-ratio: auto; border-top: 0; border-bottom: 1px solid var(--border); }
 td.jersey-num { display: table-cell; white-space: nowrap; }
+
+/* ---------- Offseason: text lines up with its panel ---------- */
+.offseason-overlay .season-track li { padding: 0.7rem 0.75rem; }
+.offseason-overlay .wrap-champ, .offseason-overlay .wrap-next, .offseason-overlay .draft-gate-main, .offseason-overlay .draft-first { padding: 1.5rem 1.6rem; background: #131823; color: #f2f4f8; box-shadow: none; }
+.offseason-overlay .wrap-champ { border-top: 3px solid var(--gold); }
+.offseason-overlay .wrap-next, .offseason-overlay .draft-gate-main, .offseason-overlay .draft-first { border-top: 3px solid #F0566F; }
+.offseason-overlay .wrap-champ::after { display: none; }
+.offseason-overlay .wrap-champ-logo { filter: none; }
+.offseason-overlay .wrap-next p, .offseason-overlay .wrap-champ-meta, .offseason-overlay .draft-gate-main > p { color: #aab3c4; }
+.offseason-overlay .wrap-title-game { border: 0; padding: 0; }
+.offseason-overlay .wrap-kicker, .offseason-overlay .draft-gate-kicker { letter-spacing: 0; text-transform: none; font-size: 1rem; font-weight: 700; }
+.offseason-overlay .wrap-title-game span { letter-spacing: 0; text-transform: none; font-size: 0.95rem; }
+.wrap-ff-team { background: none; border: 0; border-top: 1px solid var(--border); border-radius: 0; }
+/* The cards under the Final Four share out their rows, with no gap at the end. */
+@media (min-width: 901px) {
+  .wrap-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .wrap-grid > * { grid-column: span 2; }
+  .wrap-grid > .wrap-champ { grid-column: span 4; }
+  .wrap-grid > .wrap-ff { grid-column: 1 / -1; }
+  .wrap-grid > :nth-child(7):nth-last-child(2), .wrap-grid > :nth-child(8):last-child,
+  .wrap-grid > :nth-child(4):nth-last-child(4), .wrap-grid > :nth-child(4):nth-last-child(4) ~ *,
+  .wrap-grid > :nth-child(4):nth-last-child(2), .wrap-grid > :nth-child(5):last-child { grid-column: span 3; }
+}
+.awards-grid, .mop-grid { row-gap: 0.4rem; }
+.ncaa-app .award-card .award-winner { justify-content: flex-end; }
+.offseason-shell .rp-band-inner { max-width: none; margin: 0; padding-left: 0; padding-right: 0; justify-content: space-between; }
+
+/* ---------- Final rosters ---------- */
+.fr-key { display: flex; gap: 1.2rem; margin: 0; color: var(--text-muted); font-size: 0.9rem; }
+.fr-key span, .fr-badges span { display: inline-flex; align-items: center; gap: 3px; }
+.fr-key svg, .fr-badges svg, .fr-counts svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.fr-badges { position: absolute; top: 5px; right: 4px; display: flex; gap: 7px; font-size: 0.84rem; font-weight: 700; color: var(--text-main); }
+.fr .team-index-card.team-tile { padding-top: 1.9rem; }
+.offseason-overlay .conf-section { border-top: 1px solid var(--border); padding: 1rem 0; }
+.fr-team header { display: flex; align-items: center; gap: 1.1rem; margin: 0.6rem 0 1rem; }
+.fr-team header img { width: 84px; height: 84px; object-fit: contain; }
+.fr-team header h2 { margin: 0; font-size: 2rem; line-height: 1; }
+.fr-team header p { margin: 0.25rem 0 0; color: var(--text-muted); }
+.fr-counts { margin-left: auto; display: flex; gap: 1.6rem; }
+.fr-counts span { display: grid; grid-template-columns: auto auto; align-items: center; justify-content: start; column-gap: 5px; font-size: 1.7rem; font-weight: 800; line-height: 1; }
+.fr-counts svg { width: 22px; height: 22px; }
+.fr-counts small { grid-column: 1 / -1; font-size: 0.85rem; font-weight: 500; color: var(--text-muted); }
+.fr-table .fr-how { text-align: left; }
+.fr-table small, .fr-gone small { color: var(--text-muted); font-size: 0.85rem; }
+.fr-table th:first-child, .fr-table td:first-child, .fr-table th:last-child { text-align: left; }
+.fr-gone { list-style: none; margin: 0.4rem 0 0; padding: 0; columns: 3 240px; column-gap: 2rem; }
+.fr-gone li { padding: 0.25rem 0; break-inside: avoid; }
+@media (max-width: 600px) { .fr-team header { flex-wrap: wrap; } .fr-counts { margin-left: 0; width: 100%; } .fr-badges { right: 0; gap: 5px; font-size: 0.78rem; } .fr-badges svg { width: 13px; height: 13px; } }
+
+/* ---------- The Trapezoid of Excellence ---------- */
+.tz { margin-bottom: 1.6rem; }
+.tz-grid2 { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 1.6rem; margin-top: 0.7rem; }
+.tz-wrap { overflow-x: auto; }
+.tz-chart { display: block; width: 100%; min-width: 620px; height: auto; font-family: 'Barlow Semi Condensed', sans-serif; }
+.tz-chart .tz-grid { stroke: var(--border); stroke-width: 1; }
+.tz-chart .tz-tick { fill: var(--text-muted); font-size: 13px; }
+.tz-chart .tz-label { fill: var(--text-muted); font-size: 14px; font-weight: 600; }
+.tz-zone { fill: rgba(61, 220, 132, 0.13); stroke: #3ddc84; stroke-width: 2.5; }
+.tz-team { cursor: pointer; } .tz-team:not(.in) { opacity: 0.8; } .tz-team:hover { opacity: 1; }
+.tz-lists h5 { margin: 0 0 0.2rem; font-size: 1rem; } .tz-lists h5 small { color: #3ddc84; font-size: 1rem; }
+.tz-lists h5 small { display: inline !important; margin-left: 0.3rem; }
+.tz-lists ul { list-style: none; margin: 0 0 1rem; padding: 0; }
+.tz-lists li { display: flex; align-items: center; gap: 0.6rem; padding: 0.3rem 0; border-bottom: 1px solid var(--border); cursor: pointer; }
+.tz-lists img { width: 28px; height: 28px; object-fit: contain; }
+.tz-lists b, .tz-lists small { display: block; line-height: 1.15; } .tz-lists li small { color: var(--text-muted); }
+@media (max-width: 900px) { .tz-grid2 { grid-template-columns: 1fr; } .tz-lists ul { display: grid; grid-template-columns: 1fr 1fr; gap: 0 1rem; } }

@@ -505,6 +505,10 @@
       if (rng() < stayChance) return keep();
       returning.push({ ...d, boardRank: rank, feedback: pd ? pd.workoutGrade || pd.grade || null : null, ...(nil >= 68 && !d.isPro ? { forNil: true } : {}) });
     });
+    // Sixty picks need a real pool behind them: in a thin class the best of
+    // those leaning toward going back stay in.
+    returning.sort((a, b) => a.boardRank - b.boardRank);
+    while (staying.length < 90 && returning.length) { const { feedback, forNil, ...d } = returning.shift(); staying.push(d); }
     return { staying, returning };
   }
 

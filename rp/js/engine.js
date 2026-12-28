@@ -328,6 +328,8 @@ window.SimEngine = {
           this.state.classFinals = savedState.classFinals || {};
           this.state.pendingWire = savedState.pendingWire || [];
           this.state.portalYear = savedState.portalYear || null;
+          this.state.lastPortalFlips = savedState.lastPortalFlips || [];
+          this.state.trapezoid = savedState.trapezoid || null;
           this.state.carouselYear = savedState.carouselYear || null;
           this.state.honorsYear = savedState.honorsYear || null;
           this.state.honorsKept = !!savedState.honorsKept;
@@ -499,6 +501,8 @@ window.SimEngine = {
           recruitingLive: this.liveRecruitingSnapshot(),
           pendingWire: this.state.pendingWire || [],
           portalYear: this.state.portalYear || null,
+          lastPortalFlips: this.state.lastPortalFlips || [],
+          trapezoid: this.state.trapezoid || null,
           carouselYear: this.state.carouselYear || null,
           honorsYear: this.state.honorsYear || null,
           honorsKept: !!this.state.honorsKept,
@@ -1944,7 +1948,7 @@ window.SimEngine = {
     // the season that is. Classes that have finished keep their final ranks
     // and all-star picks.
     const out = { v: 2, season: year, at: Math.round(this.seasonProgress() * 1000) / 1000, classes: [1, 2, 3, 4].map(n => year + n), openFrom: year + 5,
-      finals: this.state.classFinals || {}, stars: this.allStarNames(year + 1), players: [] };
+      finals: this.state.classFinals || {}, stars: this.allStarNames(year + 1), starTeams: this.allStarTeams(year + 1), players: [] };
     out.classes.forEach(c => {
       this.hsClassView(c).forEach(e => {
         const r = e.r, live = this.isLiveRecruit(r);
@@ -1960,20 +1964,26 @@ window.SimEngine = {
     return out;
   },
 
-  // Who made each all-star game, by name, once it's been announced.
-  allStarNames(classYear) {
+  // Who made each all-star game, team by team, once it's been announced:
+  // { mcd: { East: [name, ...], West: [...] }, ... }. Every page reads these.
+  allStarTeams(classYear) {
     const cal = this.state.hsCalendar, out = {};
     if (!cal || cal.year !== classYear - 1) return out;
     const byId = new Map((this.state.allRecruits || []).map(r => [r.id, r]));
-    Object.entries(cal.events || {}).forEach(([k, e]) => { out[k] = Object.values(e.rosters || {}).flat().map(id => (byId.get(id) || {}).name).filter(Boolean); });
+    Object.entries(cal.events || {}).forEach(([k, e]) => {
+      out[k] = Object.fromEntries(Object.entries(e.rosters || {}).map(([team, ids]) => [team, ids.map(id => (byId.get(id) || {}).name).filter(Boolean)]));
+    });
     return out;
+  },
+  allStarNames(classYear) {
+    return Object.fromEntries(Object.entries(this.allStarTeams(classYear)).map(([k, teams]) => [k, Object.values(teams).flat()]));
   },
   // Where a class finished: kept once its season is over, and carried by
   // its players into college.
   freezeClass(classYear) {
     const ranks = {};
     this.hsClassView(classYear).forEach(e => { if (e.rank) ranks[e.r.name] = e.rank; });
-    if (Object.keys(ranks).length) (this.state.classFinals = this.state.classFinals || {})[classYear] = { ranks, stars: this.allStarNames(classYear) };
+    if (Object.keys(ranks).length) (this.state.classFinals = this.state.classFinals || {})[classYear] = { ranks, stars: this.allStarNames(classYear), starTeams: this.allStarTeams(classYear) };
   },
   applyClassFinals(classYear) {
     const f = (this.state.classFinals || {})[classYear];
@@ -1982,6 +1992,8 @@ window.SimEngine = {
     people.forEach(p => {
       if (Number(p.recClassYear) !== Number(classYear) || p.fromOthers || !(Number(p.rsci) > 0)) return;
       if (f.ranks[p.name]) p.rsci = f.ranks[p.name];
+      // The games he really made, not the ones the sheet wrote down.
+      if (f.stars && Object.keys(f.stars).length) p.allStar = Object.fromEntries(['mcd', 'jbc', 'nhs'].map(k => [k, (f.stars[k] || []).includes(p.name)]));
       delete p.hsBuzz;
     });
   },
@@ -2256,7 +2268,7 @@ window.SimEngine = {
     const P = this.state.summer;
     if (!P || P.season !== this.summerSeason()) return 'Tip off the summer circuit';
     if (P.v === 2 && !P.done) return typeof window !== 'undefined' && window.__BTR_AUTO_SUMMER ? `Play ${P.steps[P.step].short}` : 'Play the summer on the Recruiting page';
-    return 'On to final rosters';
+    return 'See final rosters';
   },
   setSummerTab(k) { this._summerTab = k; this.renderOffseasonOverlay(); },
 
@@ -2526,7 +2538,15 @@ window.SimEngine = {
   // commits to programs of similar standing that still need players.
   // Sheet commitments are never moved.
   projectedRoom(team) {
-    const staying = (team.roster || []).filter(p => !['SR', 'GR'].includes(this.normalizeClassStanding(p.class)) || (this.state.ncaaDone && !!this.redshirtFor(p))).length;
+    let staying = 0, maybe = 0;
+    (team.roster || []).forEach(p => {
+      const cls = this.normalizeClassStanding(p.class);
+      if (!['SR', 'GR'].includes(cls)) staying++;
+      else if (this.state.ncaaDone && this.returnsNextSeason(p)) staying++;
+      // Some seniors will use a fifth season; which ones isn't known yet.
+      else if (cls === 'SR' && !(p.fifthYear && p.fifthYear.year === this.state.year)) maybe += TransferCore.fifthYearChance(p) * 0.6;
+    });
+    staying += Math.round(maybe);
     return Math.max(1, this.ROSTER_TARGET - staying + 1);   // +1: a spot usually opens in the portal
   },
   rebalanceRecruitCommits(classYear) {
@@ -3349,9 +3369,11 @@ window.SimEngine = {
   computeTeamStats(team) {
     const totals = { min:0, pts:0, oreb:0, dreb:0, reb:0, ast:0, stl:0, blk:0, tov:0, pf:0,
                      fgm:0, fga:0, twoPm:0, twoPa:0, threePm:0, threePa:0, ftm:0, fta:0 };
+    const extra = new Map();   // conference and NCAA tournament games
     (team.roster || []).forEach(p => {
       (p.gameLog || []).forEach(log => {
         for (const k in totals) totals[k] += (log[k] || 0);
+        if (log.phase && log.phase !== 'conf' && log.phase !== 'nonconf') extra.set(`${log.phase}|${log.week}|${log.opponent}|${log.teamScore}-${log.oppScore}`, log.oppScore || 0);
       });
     });
 
@@ -3362,7 +3384,8 @@ window.SimEngine = {
       oppPts += isHome ? g.result.awayScore : g.result.homeScore;
     });
 
-    const gp = played.length;
+    extra.forEach(v => { oppPts += v; });
+    const gp = played.length + extra.size;
     const d = Math.max(1, gp);
     const t1 = v => (v / d).toFixed(1);
     const t3 = (m, a) => a > 0 ? (m / a).toFixed(3).replace(/^0+/, '') : '.000';
@@ -3462,6 +3485,10 @@ window.SimEngine = {
     this.state.ncaaRoundsRevealed = 0;
     this.state.draftDeclarations = [];
     this.state.scheduleViewWeek = 1;
+    this._trap = null;
+    // Every coach has a tempo, not only the ones with a style on file.
+    this.state.teams.forEach(t => { if (t.coachProfile && t.coachProfile.pace === 1) t.coachProfile.pace = this.coachPace(t); });
+    this.rebuildCoachProfileMap();
 
     this.state.teams.forEach(team => {
       let roster = this.state.activePlayers.filter(p => p.school === team.school);
@@ -3471,7 +3498,7 @@ window.SimEngine = {
       // handed the top handful of players enormous minute shares, which then
       // inflated every counting stat through usageScale. A gentler decay
       // spreads 200 minutes across a believable 9-10 man rotation.
-      const top8 = roster.slice(0, 8);
+      const top8 = roster.filter(p => !this.isSittingOut(p)).slice(0, 8);
       // Traits like IQ and defense are worth a little more (or less) than
       // the rating says, and that's what decides games.
       const teamOvr = top8.reduce((sum, p) => sum + parseFloat(p.rating) + this.traitEffects(p).impact, 0) / Math.max(1, Math.min(8, top8.length));
@@ -3690,7 +3717,8 @@ window.SimEngine = {
   },
 
   buildRotation(team) {
-    const roster = [...(team.roster || [])].sort((a, b) => parseFloat(b.rating) - parseFloat(a.rating));
+    (team.roster || []).forEach(p => { if (this.isSittingOut(p)) p.allocatedMpg = 0; });
+    const roster = (team.roster || []).filter(p => !this.isSittingOut(p)).sort((a, b) => parseFloat(b.rating) - parseFloat(a.rating));
     const assigned = new Set();
     const starters = [];
 
@@ -4776,11 +4804,45 @@ window.SimEngine = {
   redshirtFor(p) {
     if (!p) return null;
     const cls = this.normalizeClassStanding(p.class);
-    if (cls === 'GR') return null;
+    if (cls === 'GR' || !TransferCore.hasSeasonLeft({ ...p, class: cls })) return null;
+    // Sitting out after a second transfer uses the season up, and a player
+    // just in from a junior college hasn't had one here yet.
+    if (this.isSittingOut(p) || this.isNewJuco(p)) return null;
     const i = p.injury;
     if (i && i.seasonEnding && i.year === this.state.year) return 'medical';
     if (!p.redshirtUsed && !p.isPro && this.state.seasonInitialized !== false && ((p.stats && p.stats.gp) || 0) === 0 && (this.state.week > 0 || this.state.ncaaDone)) return 'regular';
     return null;
+  },
+
+  // Sitting this season out: a second transfer that wasn't free.
+  isSittingOut(p) { return !!(p && p.sitOut && p.sitOut.year === this.state.year); },
+  isNewJuco(p) { return !!(p && p.juco && p.juco.year === this.state.year + 1); },
+  canPlay(p) { return !this.isInjuredOut(p) && !this.isSittingOut(p); },
+  // Back next season? Underclassmen, redshirts, anyone the next tab lists,
+  // and seniors using their fifth season (settled when the portal opens).
+  returnsNextSeason(p) {
+    if (!['SR', 'GR'].includes(this.normalizeClassStanding(p.class))) return true;
+    return !!this.listedNextSeason(p) || !!this.redshirtFor(p) || !!(p.fifthYear && p.fifthYear.year === this.state.year && p.fifthYear.stay);
+  },
+  // Which seniors come back for a fifth season. Anyone who withdrew from the
+  // draft does; the rest by how much they play, best first, while there's
+  // a scholarship left once the signees are counted.
+  resolveFifthYears() {
+    const s = this.state, declared = new Set((s.draftDeclarations || []).map(d => d.id));
+    const withdrew = new Set((s.returningPlayers || []).map(d => d.id));
+    s.teams.forEach(t => (t.roster || []).forEach(p => { if (!p.fifthYear || p.fifthYear.year !== s.year) p.fifthYear = null; }));
+    const room = this.nextSeasonRoom();
+    s.teams.forEach(t => {
+      (t.roster || []).filter(p => this.normalizeClassStanding(p.class) === 'SR' && !p.fifthYear && !declared.has(p.id) && !this.returnsNextSeason(p) && TransferCore.hasSeasonLeft(p))
+        .sort((a, b) => (withdrew.has(b.id) ? 1 : 0) - (withdrew.has(a.id) ? 1 : 0) || (parseFloat(b.rating) || 0) - (parseFloat(a.rating) || 0))
+        .forEach(p => {
+          const wants = withdrew.has(p.id) || Math.random() < TransferCore.fifthYearChance(p);
+          const fits = room[t.school] > 2;
+          // Wants the season but his school has no place for him: the portal.
+          p.fifthYear = { year: s.year, stay: wants && (fits || withdrew.has(p.id) || Math.random() < 0.5), squeezed: wants && !fits };
+          if (p.fifthYear.stay && fits) room[t.school]--;
+        });
+    });
   },
 
   // Out with an injury right now (see injury-core.js).
@@ -4791,7 +4853,7 @@ window.SimEngine = {
 
   availableRosterFor(team) {
     const full = team.simData.rosterRef || team.roster || [];
-    const available = full.filter(p => !this.isInjuredOut(p));
+    const available = full.filter(p => this.canPlay(p));
     const lostMinutes = full
       .filter(p => this.isInjuredOut(p))
       .reduce((n, p) => n + (parseFloat(p.expectedStats && p.expectedStats.mpg) || 0), 0);
@@ -4826,6 +4888,42 @@ window.SimEngine = {
   // One game between two teams, with injuries: whoever is hurt sits, and
   // anyone who gets hurt during the game leaves partway through (his
   // minutes go to his teammates) and misses the games it takes to heal.
+  // How a coach's teams play: the pace his style describes, or for a coach
+  // without one on file, a pace of his own.
+  coachPace(t) {
+    const p = t && t.coachProfile && t.coachProfile.pace;
+    if (p && p !== 1) return p;
+    const c = (t && t.coach) || {}, rng = typeof HSCore !== 'undefined' ? HSCore.rngFor(`tempo|${c.id || c.name || (t && t.school)}`) : () => 0.5;
+    return Math.round((1 + (rng() + rng() + rng() - 1.5) * 0.075) * 1000) / 1000;
+  },
+  // Every team's net rating (adjusted for opponents) and tempo, for the
+  // Trapezoid of Excellence (trapezoid.js). Once the NCAA field is set it's
+  // the picture on Selection Sunday, before the tournament changes it.
+  trapezoidRows() {
+    const s = this.state, kept = s.trapezoid;
+    if (kept && kept.year === s.year && s.ncaaTournament) return kept.rows;
+    return s.teams.filter(t => t.simData && t.simData.adjEM != null)
+      .map(t => ({ school: t.school, net: t.simData.adjEM, tempo: Math.round((Trapezoid.TEMPO + (this.coachPace(t) - 1) * 52) * 10) / 10 }));
+  },
+  trapezoid() {
+    const s = this.state, key = `${s.year}|${s.week}|${s.confTourneyStep || 0}|${s.ncaaTournament ? 1 : 0}`;
+    if (this._trap && this._trap.key === key) return this._trap;
+    const rows = this.trapezoidRows();
+    return (this._trap = { key, rows, by: new Map(rows.map(r => [r.school, r])), zone: Trapezoid.zone(rows) });
+  },
+  // What the season says the margin should be. In the postseason that's
+  // each team's net rating with its roster, and a team in the Trapezoid
+  // plays above both; before that, net rating is a small part of it.
+  expectedMarginFor(home, away, neutral) {
+    const T = this.trapezoid();
+    const side = t => ({ school: t.school, ovr: t.simData.teamOvr, tempo: 0, ...(T.by.get(t.school) || { net: null }) });
+    const a = side(home), b = side(away);
+    if (neutral) return Trapezoid.margin(a, b, T.zone);
+    const talent = (a.ovr - b.ovr) * 0.85;
+    const played = Math.min(home.simData.wins + home.simData.losses, away.simData.wins + away.simData.losses);
+    return a.net == null || b.net == null || played < 6 ? talent : talent * 0.75 + (a.net - b.net) * 0.62 * 0.25;
+  },
+
   simulateMatchup(home, away, opts = {}) {
     const homeAvail = this.availableRosterFor(home);
     const awayAvail = this.availableRosterFor(away);
@@ -4851,6 +4949,8 @@ window.SimEngine = {
     // brackets are played on neutral floors without it, as they always were.
     const neutral = opts.homeCourtEdge === 0 && !opts.calibrated;
     const result = GameCore.simulateSingleGame(home, away, {
+      expectedMargin: this.expectedMarginFor(home, away, neutral),
+      ...(neutral ? { marginVarianceStd: 10 } : {}),
       ...opts,
       homeMinutesMultiplier: hm,
       awayMinutesMultiplier: am,
@@ -5584,8 +5684,10 @@ window.SimEngine = {
       if ((cls === 'SR' || cls === 'GR') && this.redshirtFor(p) !== 'medical') {
         // Eligibility is gone either way; only the plausible pros are
         // listed as draft entrants rather than simply graduating.
-        mandatory = true;
-        declares = rating >= 78 || rank <= 120;
+        // Under the five-season rule most four-year seniors have a season
+        // left: they can test the waters and come back.
+        mandatory = cls === 'GR' || !TransferCore.hasSeasonLeft({ ...p, class: cls });
+        declares = rank <= 120 || (rating >= 78 && (mandatory || Math.random() < 0.2));
       } else {
         const st = p.stats || {};
         const ppg = parseFloat(st.ppg) || 0;
@@ -6261,12 +6363,7 @@ window.SimEngine = {
           p.collegeHistory.push(destTeam.school);
         }
         destTeam.roster.push(p);
-        moved.push({
-          id: p.id, name: p.name, pos: p.pos, class: p.class,
-          rating: parseFloat(p.rating) || 0,
-          ppg: p.stats ? p.stats.ppg : '0.0',
-          from: team.school, to: destTeam.school, reason: 'Scheduled transfer'
-        });
+        moved.push(this.transferRecord({ player: p, from: team.school, to: destTeam.school, reason: 'Scheduled transfer' }));
       });
     });
     if (moved.length) console.log(`Applied ${moved.length} scripted transfers from the roster sheet.`);
@@ -6299,6 +6396,8 @@ window.SimEngine = {
 
   computeTransfers(excludeIds) {
     const transfers = [];
+    // A head coach leaving frees his players to go.
+    const coachLeft = new Set((this.state.lastCoachChanges || []).filter(c => c.kind === 'hired').flatMap(c => [c.school, c.from]).filter(Boolean));
     const declaredIds = new Set((this.state.draftDeclarations || []).map(d => d.id));
     const incoming = this.incomingStarsBySchool();
 
@@ -6309,7 +6408,14 @@ window.SimEngine = {
         if (declaredIds.has(p.id)) return;                 // already leaving for the draft
         if (excludeIds && excludeIds.has(p.id)) return;     // already moved by a scripted transfer
         if (this.listedNextSeason(p)) return;               // next season's tab says where he plays
-        if (p.class === 'SR' || p.class === 'GR') return;   // out of eligibility anyway
+        const cls = this.normalizeClassStanding(p.class);
+        if (cls === 'GR' || !this.returnsNextSeason(p) || !TransferCore.hasSeasonLeft(p)) return;   // done with college
+        if (this.isSittingOut(p) || this.isNewJuco(p)) return;   // he just got here
+        const rule = TransferCore.ruleFor(p, { coachLeft: coachLeft.has(team.school) });
+        // A second move that costs a season is rare, and nobody makes it
+        // with a single season left to give up.
+        const cost = rule.free ? 1 : TransferCore.seasonsUsed(p) >= 4 ? 0 : 0.16;
+        if (!cost) return;
 
         const st = p.stats || this.getZeroStats();
         const mpg = parseFloat(st.mpg) || 0;
@@ -6354,6 +6460,14 @@ window.SimEngine = {
           if (c > chance) { chance = c; reason = 'Top recruit at his position'; }
         }
 
+        // A senior with a fifth season to play: his degree is done, so plenty
+        // look for one last stop.
+        if (cls === 'SR') {
+          const c = p.fifthYear && p.fifthYear.squeezed ? 0.95 : 0.24;
+          if (c > chance) { chance = c; reason = 'One last season'; }
+        }
+        if (coachLeft.has(team.school) && mpg > 12 && chance < 0.16) { chance = 0.16; reason = 'Coach left'; }
+
         // In the portal; where he lands is settled once every entrant is
         // known (placePortalEntrants), against the room each roster has.
         // NIL: a name worth more than his school can pay is courted, even
@@ -6367,12 +6481,12 @@ window.SimEngine = {
         // after a rough season, but now and then one who played well.
         let nilChance = 0;
         if (nil >= 58) nilChance = Math.min(0.3, 0.05 + (nil - 58) * 0.003 + (bpm < 0 || mpg < 20 ? 0.1 : 0) + Math.max(0, short) * 0.006);
-        if (nilChance > 0 && Math.random() < nilChance) {
-          transfers.push({ player: p, from: team.school, reason: 'NIL opportunity', nil, richer: true });
+        if (nilChance > 0 && Math.random() < nilChance * cost) {
+          transfers.push({ player: p, from: team.school, reason: 'NIL opportunity', nil, richer: true, rule });
           return;
         }
 
-        if (chance > 0 && Math.random() < chance) transfers.push({ player: p, from: team.school, reason, nil });
+        if (chance > 0 && Math.random() < chance * cost) transfers.push({ player: p, from: team.school, reason, nil, rule });
       });
     });
 
@@ -6399,9 +6513,7 @@ window.SimEngine = {
     const room = {};
     this.state.teams.forEach(t => {
       const back = (t.roster || []).filter(p => {
-        if (declared.has(p.id) || leaving.has(p.id)) return false;
-        const cls = this.normalizeClassStanding(p.class);
-        return !['SR', 'GR'].includes(cls) || !!this.listedNextSeason(p) || !!this.redshirtFor(p);
+        return !declared.has(p.id) && !leaving.has(p.id) && this.returnsNextSeason(p);
       }).length;
       room[t.school] = this.ROSTER_LIMIT - back - (signed[t.school] || 0);
     });
@@ -6422,6 +6534,14 @@ window.SimEngine = {
       : (parseFloat(t.simData && t.simData.teamOvr) || 72);
     const bySchool = new Map(this.state.teams.map(t => [t.school, t]));
     const placed = [], unsigned = [];
+    // Everyone better than him who'll be competing for his minutes: those
+    // coming back, the freshmen signed and the transfers already in.
+    const spot = pos => { const x = String(pos || '').toUpperCase(); return /^(PG|CG|SG|G)$/.test(x) ? 'G' : /^(C|PF|F\/C|F-C)$/.test(x) ? 'B' : 'W'; };
+    const ahead = {}, gone0 = new Set(entrants.map(e => e.player.id));
+    const seat = (school, pos, rating) => { (ahead[school] = ahead[school] || []).push([spot(pos), parseFloat(rating) || 0]); };
+    this.state.teams.forEach(t => (t.roster || []).forEach(p => { if (!gone0.has(p.id) && this.returnsNextSeason(p)) seat(t.school, p.pos, p.rating); }));
+    this.signedRecruits().forEach(r => seat(r.school, r.pos, r.rating));
+    const crowd = (school, pos, rating) => (ahead[school] || []).filter(([g, v]) => g === spot(pos) && v > rating).length;
     entrants.slice().sort((a, b) => (parseFloat(b.player.rating) || 0) - (parseFloat(a.player.rating) || 0)).forEach(e => {
       const p = e.player, r = parseFloat(p.rating) || 70;
       const from = bySchool.get(e.from);
@@ -6448,19 +6568,20 @@ window.SimEngine = {
         const need = this.rosterNeeds(t).neediest.slice(0, 2).some(slot => (this.SLOT_ELIGIBILITY[slot] || []).includes(posUp)) ? 1.6 : 1;
         const pay = this.nilBudget(t) - nil;
         const money = forNil ? Math.max(0.03, Math.min(6, Math.exp(pay / 9))) : nil >= 40 ? 1 + 0.35 * Math.max(-1, Math.min(1, pay / 25)) : 1;
-        return { t, w: Math.exp(-(d * d) / (2 * sigma * sigma)) * need * money * Math.sqrt(room[t.school]) };
+        return { t, w: Math.exp(-(d * d) / (2 * sigma * sigma)) * need * money * Math.sqrt(room[t.school]) * Math.pow(minutes ? 0.55 : 0.72, crowd(t.school, posUp, r)) };
       });
       const total = w.reduce((n, x) => n + x.w, 0);
       if (total < 1e-6) { unsigned.push(e); return; }
       let x = Math.random() * total, dest = w[w.length - 1].t;
       for (const y of w) { x -= y.w; if (x <= 0) { dest = y.t; break; } }
       room[dest.school]--;
+      seat(dest.school, posUp, r);
       placed.push({ ...e, to: dest.school });
     });
     // Nobody had room: back to his school if it still does.
     const stay = [], gone = [];
     // A star nobody outbid simply stays.
-    unsigned.forEach(e => { if (/NIL/.test(e.reason || '') || room[e.from] > 0) { room[e.from]--; stay.push(e); } else gone.push(e); });
+    unsigned.forEach(e => { if ((/NIL/.test(e.reason || '') || room[e.from] > 0) && !(e.player.fifthYear && e.player.fifthYear.squeezed)) { room[e.from]--; stay.push(e); } else gone.push(e); });
     return { placed, unsigned: gone, returned: stay };
   },
 
@@ -6479,7 +6600,107 @@ window.SimEngine = {
       if (!player.collegeHistory) player.collegeHistory = [from];
       if (player.collegeHistory[player.collegeHistory.length - 1] !== to) player.collegeHistory.push(to);
       toTeam.roster.push(player);
+      if (opts.sits && opts.sits.has(player.id)) player.sitOut = { year: this.state.year + 1, school: to };
     });
+  },
+
+  // Next season's freshmen, as signed today.
+  signedRecruits() {
+    const next = this.state.year + 1;
+    return (this.state.recruits || []).filter(r => !r.fromOthers && !r.enrolled && Number(r.recClassYear) === next
+      && r.school && r.school !== 'Uncommitted' && r.school !== 'Free Agent');
+  },
+
+  // A proven transfer landing on top of a signee's spot sends some of them
+  // looking again: rare, rarer for the very best recruits, and never one
+  // the recruiting sheet itself committed.
+  flipBuriedRecruits(moves) {
+    const s = this.state, flips = [];
+    if (!this.hsReady()) return flips;
+    const byTeam = {};
+    moves.filter(m => (parseFloat(m.player.rating) || 0) >= 74).forEach(m => (byTeam[m.to] = byTeam[m.to] || []).push(m.player));
+    const pres = n => { const t = this.findTeam(n); return t && t.prestige != null ? t.prestige : 50; };
+    let room = null;
+    this.signedRecruits().forEach(r => {
+      if (!this.isLiveRecruit(r) || flips.length >= 14) return;
+      const spot = String(r.pos || '').toUpperCase(), from = r.school;
+      const over = (byTeam[from] || []).filter(p => String(p.pos || '').toUpperCase() === spot && (parseFloat(p.rating) || 0) >= (parseFloat(r.rating) || 0) + 1)
+        .sort((a, b) => b.rating - a.rating)[0];
+      if (!over) return;
+      const rank = parseFloat(r.rsci) || 999;
+      if (Math.random() > (rank <= 15 ? 0.05 : rank <= 60 ? 0.13 : 0.17)) return;
+      room = room || this.nextSeasonRoom();
+      const base = pres(from);
+      const open = s.teams.filter(t => t.school !== from && room[t.school] > 0 && Math.abs(pres(t.school) - base) <= 14
+        && !(byTeam[t.school] || []).some(p => String(p.pos || '').toUpperCase() === spot && p.rating > r.rating));
+      if (!open.length) return;
+      // Schools that were on his list first, then programs like the one he left.
+      const known = new Set((r.liveOver || []).concat(r.offers || []));
+      const w = open.map(t => ({ t, w: Math.exp((pres(t.school) - base) / 12) * (known.has(t.school) ? 6 : 1) }));
+      let x = Math.random() * w.reduce((n, y) => n + y.w, 0), dest = w[w.length - 1].t;
+      for (const y of w) { x -= y.w; if (x <= 0) { dest = y.t; break; } }
+      room[dest.school]--; room[from]++;
+      r.school = dest.school; r.committedSchool = dest.school; r.liveWith = null;
+      const f = { year: s.year, classYear: Number(r.recClassYear), name: r.name, id: r.id, pos: r.pos, rank: rank < 999 ? rank : null, from, to: dest.school, reason: 'buried', behind: over.name };
+      flips.push(f);
+      const text = `${rank < 999 ? `#${rank} ` : ''}${r.name} decommits from ${from} after ${over.name} transfers in, and flips to ${dest.school}`;
+      this.logNews(text);
+      this.queueWire({ kind: 'commit', id: r.id, rank: rank < 999 ? rank : null, school: dest.school, text });
+    });
+    s.recruitFlips = (s.recruitFlips || []).concat(flips).slice(-400);
+    return flips;
+  },
+
+  // Junior-college players signing with four-year schools: a few dozen a
+  // year, nearly all to low majors. One reaching a high major is a story.
+  signJucoPlayers() {
+    if (typeof RosterGen === 'undefined') return [];
+    const s = this.state, room = this.nextSeasonRoom(), out = [];
+    const pres = t => (t.prestige != null ? t.prestige : 50);
+    const open = s.teams.filter(t => room[t.school] >= 3).map(t => {
+      const high = this.isHighMajor(t.conference), p = pres(t);
+      return { t, high, w: (high ? 0.02 : 1) * Math.exp(-Math.pow(Math.max(0, p - 30), 2) / 320) };
+    });
+    const used = new Set(s.activePlayers.map(p => p.name));
+    const n = 30 + Math.floor(Math.random() * 21);
+    for (let i = 0; i < n && open.length; i++) {
+      let x = Math.random() * open.reduce((k, y) => k + y.w, 0), at = open.length - 1;
+      for (let j = 0; j < open.length; j++) { x -= open[j].w; if (x <= 0) { at = j; break; } }
+      const { t, high } = open.splice(at, 1)[0];
+      const pos = (this.SLOT_ELIGIBILITY[this.rosterNeeds(t).neediest[0]] || ['SF'])[0];
+      const level = typeof Prestige !== 'undefined' ? Prestige.programLevel(pres(t)) : 70;
+      const p = RosterGen.generateFillerPlayer(t.school, t.conference, pos, level, 0, used);
+      used.add(p.name);
+      p.class = Math.random() < 0.72 ? 'SO' : 'FR';                 // two years there, usually
+      p.rating = Math.round(Math.max(56, Math.min(high ? 84 : 78, level - 4 + (Math.random() + Math.random()) * 5)));
+      p.potential = Math.min(90, p.rating + 3 + Math.round(Math.random() * 5));
+      const big = /^(PF|C)$/.test(pos), j = (lo, hi) => (lo + Math.random() * (hi - lo)).toFixed(1);
+      p.juco = { school: TransferCore.JUCOS[Math.floor(Math.random() * TransferCore.JUCOS.length)], year: s.year + 1,
+        ppg: j(11, 21), rpg: big ? j(6, 11) : j(2.5, 6), apg: pos === 'PG' ? j(3.5, 7) : j(0.8, 3) };
+      Object.assign(p, { school_logo: this.getTeamLogo(t.school), stats: this.getZeroStats(), statsFull: this.getZeroStats(), statsConf: this.getZeroStats(),
+        collegeHistory: [t.school], allocatedMpg: 0 });
+      t.roster.push(p);
+      s.activePlayers.push(p);
+      out.push({ player: p, from: p.juco.school, to: t.school, reason: 'Junior college', juco: true });
+      if (high) this.logNews(`${p.name} makes the jump from ${p.juco.school} to ${t.school}`);
+    }
+    this.assignMissingJerseys();
+    return out;
+  },
+
+  // Everything the portal page shows about a move.
+  transferRecord(t) {
+    const p = t.player, st = p.stats || {}, j = t.juco && p.juco;
+    const rule = t.rule || null;
+    return {
+      id: p.id, name: p.name, pos: p.pos, class: p.class, ht: p.ht || '', rating: parseFloat(p.rating) || 0,
+      ppg: j ? j.ppg : st.ppg || '0.0', rpg: j ? j.rpg : st.rpg || '0.0', apg: j ? j.apg : st.apg || '0.0',
+      mpg: j ? null : st.mpg || '0.0', bpm: j ? null : st.bpm || '0.0', ts: j ? null : st.threePPct || null,
+      from: t.from, to: t.to, reason: t.reason,
+      ...(j ? { juco: true } : { nil: this.nilTier(t.nil != null ? t.nil : this.nilValue(p)), move: TransferCore.movesUsed(p) + (p.school === t.to ? 0 : 1) }),
+      ...(rule && !rule.free ? { sits: true } : {}),
+      ...(this.normalizeClassStanding(p.class) === 'SR' ? { fifth: true } : {})
+    };
   },
 
   // Early entrants can withdraw and return to school. Seniors and players
@@ -6581,8 +6802,8 @@ window.SimEngine = {
 
   stageToView(key) {
     if (key === 'summary' || key === 'draft') return 'draft';
-    if (key === 'portal' || key === 'rosters') return 'transfers';
-    if (key === 'summer') return 'summer';
+    if (key === 'portal') return 'transfers';
+    if (key === 'summer' || key === 'rosters') return 'rosters';
     return 'champion';
   },
 
@@ -7124,6 +7345,7 @@ window.SimEngine = {
 
     // Then the random portal, which skips anyone already moved. Entrants
     // land only where next season has a scholarship open.
+    this.resolveFifthYears();
     const entrants = this.computeTransfers(new Set(scripted.map(t => t.id).concat(followers.map(f => f.player.id))));
     const { placed, unsigned } = this.placePortalEntrants(entrants);
     // Unsigned, with no spot to go back to: out of Division I.
@@ -7134,15 +7356,15 @@ window.SimEngine = {
       this.markDeparted(e.player);
     });
     this.state.portalUnsigned = unsigned.length;
-    const transfers = followers.concat(placed);
-    this.state.lastTransfers = scripted.concat(transfers.map(t => ({
-      id: t.player.id, name: t.player.name, pos: t.player.pos, class: t.player.class,
-      rating: parseFloat(t.player.rating) || 0,
-      ppg: t.player.stats ? t.player.stats.ppg : '0.0',
-      from: t.from, to: t.to, reason: t.reason,
-      nil: this.nilTier(t.nil != null ? t.nil : this.nilValue(t.player))
-    })));
-    this.applyTransfers(transfers.slice(followers.length), { counted: true });   // followers already moved
+    // A fifth-season senior his school had no room for, and nobody took: done.
+    const landed = new Set(placed.map(t => t.player.id));
+    this.state.teams.forEach(t => (t.roster || []).forEach(p => { if (p.fifthYear && p.fifthYear.squeezed && !landed.has(p.id)) p.fifthYear.stay = false; }));
+    const records = followers.concat(placed).map(t => this.transferRecord(t));
+    // Followers already moved; the rest move now.
+    this.applyTransfers(placed, { counted: true, sits: new Set(placed.filter(t => t.rule && !t.rule.free).map(t => t.player.id)) });
+    this.state.lastPortalFlips = this.flipBuriedRecruits(followers.concat(placed));
+    const juco = this.signJucoPlayers().map(t => this.transferRecord(t));
+    this.state.lastTransfers = scripted.concat(records, juco);
 
     // Every move is kept (the recruiting page's Transfer Portal reads the
     // full history), labelled with the season the player transfers into.
@@ -7194,6 +7416,7 @@ window.SimEngine = {
           return true;
         }
         if (nextClass) { p.class = nextClass; return true; }
+        if (p.class === 'SR' && p.fifthYear && p.fifthYear.year === this.state.year && p.fifthYear.stay) { p.class = 'GR'; return true; }   // his fifth season
         this.archiveDeparted(p);                                             // eligibility exhausted
         this.markDeparted(p);
         return false;
@@ -8470,7 +8693,7 @@ window.SimEngine = {
     const colleges = (player.collegeHistory && player.collegeHistory.length) ? player.collegeHistory : [];
     const before = colleges.filter(c => c !== player.school);
     const schoolLink = c => `<span class="clickable-school" onclick="SimEngine.goToTeamFromPlayer('${this.esc(this.jsArg(c))}')">${this.esc(c)}</span>`;
-    const notices = (this.isInjuredOut(player) && typeof InjuryCore !== 'undefined'
+    const notices = (this.isSittingOut(player) && !departed ? `<div class="pp-injury"><span class="pp-injury-tag">Sitting out</span> His second transfer wasn't a free one, so he can't play until next season.</div>` : '') + (this.isInjuredOut(player) && typeof InjuryCore !== 'undefined'
       ? `<div class="pp-injury"><span class="pp-injury-tag">Injured</span> ${this.esc(InjuryCore.label(player.injury.type))} · ${InjuryCore.outlook(player.injury)}</div>` : '')
       + (departed ? `<div class="pf-card pp-left"><b>${player.leftFor === 'draft' && player.draft ? `Left for the ${player.draft.year} NBA Draft` : player.leftFor === 'undrafted' ? 'Declared for the draft and went undrafted' : 'Graduated'}</b>
         <span>after the ${this.seasonLabelFor(player.leftAfter)} season${player.isPro && player.club ? ` · played professionally for ${this.esc(player.club)}` : ''}. The numbers are from his final season.</span></div>` : '');
@@ -8872,6 +9095,8 @@ window.SimEngine = {
     };
 
     if (!this.state.ncaaTournament) {
+      this.state.trapezoid = { year: this.state.year, rows: this.trapezoidRows() };
+      this._trap = null;
       const seeds = this.selectionSeeds(sel);
       this.state.teams.forEach(t => { t.ncaaSeed = seeds[t.school] ? seeds[t.school].seed : null; });
       const view = { playIn: [], rounds: [], champion: null };
@@ -9223,6 +9448,25 @@ window.SimEngine = {
       <tbody>${rows}</tbody></table></div>`;
   },
 
+  // The Trapezoid of Excellence: where every contender sits, and which of
+  // them have a champion's profile.
+  renderTrapezoid() {
+    if (typeof Trapezoid === 'undefined' || (!this.state.regularSeasonDone && (this.state.week || 0) < 5)) return '';
+    const T = this.trapezoid();
+    if (!T.zone) return '';
+    const sel = this.state.confChampsDone && this.state.ncaaSelection && !this.state.ncaaSelection.projected ? new Set(this.state.ncaaSelection.order.flatMap(r => this.state.ncaaSelection.regions[r].map(e => e.school)).concat((this.state.ncaaSelection.firstFour || []).flatMap(g => g.teams)).filter(Boolean)) : null;
+    const best = T.rows.slice().sort((a, b) => b.net - a.net);
+    const rows = sel && sel.size ? best.filter(r => sel.has(r.school)) : best.slice(0, 68);
+    const team = r => `<li onclick="SimEngine.goToTeamPage('${this.jsArg(r.school)}')"><img src="${this.getTeamLogo(r.school)}" alt=""><span><b>${this.esc(r.school)}</b><small>Net +${r.net.toFixed(1)} · tempo ${r.tempo.toFixed(1)}</small></span></li>`;
+    const ins = rows.filter(r => Trapezoid.inside(r, T.zone)), out = rows.filter(r => Trapezoid.outOfTempo(r, T.zone));
+    const champ = this.state.ncaaDone && this.state.ncaaTournament && this.state.ncaaTournament.champion;
+    return `<section class="tz"><h4 class="award-section-title">The Trapezoid of Excellence</h4>
+      <p class="sub-text">Champions nearly always come from the green zone: an elite net rating at a tempo that isn't extreme. ${champ ? `${this.esc(champ.school)} won it all from ${Trapezoid.inside(T.by.get(champ.school), T.zone) ? 'inside' : 'outside'} the zone.` : sel ? 'This is the tournament field.' : 'These are the 68 best teams today.'}</p>
+      <div class="tz-grid2"><div class="tz-wrap">${Trapezoid.svg(rows, T.zone, { logo: n => this.getTeamLogo(n), open: n => `SimEngine.goToTeamPage('${this.jsArg(n)}')` })}</div>
+        <div class="tz-lists"><h5>In the zone <small>${ins.length}</small></h5>${ins.length ? `<ul>${ins.map(team).join('')}</ul>` : '<p class="sub-text">Nobody yet.</p>'}
+        ${out.length ? `<h5>Good enough, wrong tempo</h5><ul>${out.map(team).join('')}</ul>` : ''}</div></div></section>`;
+  },
+
   updatePostseasonTab() {
     const container = document.getElementById('postseasonContainer');
     if (!container) return;
@@ -9234,6 +9478,7 @@ window.SimEngine = {
     let html = '';
     const actual = this.state.confChampsDone && this.state.ncaaSelection && !this.state.ncaaSelection.projected;
     html += this.renderWatchStrip();
+    html += this.renderTrapezoid();
 
     if (this.state.ncaaTournament) {
       html += `<div class="flex-between wrap-gap mb-1"><h4 class="award-section-title">NCAA Tournament</h4>
@@ -9275,6 +9520,8 @@ window.SimEngine = {
     }
 
     container.innerHTML = html;
+    const chart = container.querySelector('.tz-wrap');
+    if (chart) chart.scrollLeft = (chart.scrollWidth - chart.clientWidth) / 2;
   },
 
   // Dashboard: whichever bracket is the story right now.
@@ -9324,9 +9571,7 @@ window.SimEngine = {
       { ms: 2600, html: C.titleCard(`${yearLabel} NCAA Tournament`, 'Selection<br>Sunday', `The field of ${sel.fieldSize} is revealed`) },
       { ms: 3400, html: C.heading('Automatic bids', `${autos.length} conference champions punch their tickets.`) +
           `<div class="sel-autos">${autos.map(([c, s], i) => `<div class="sel-auto cs-item" style="--d:${i * 45}ms">${logo(s)}<span>${this.esc(s)}</span><small>${this.esc(c)}</small></div>`).join('')}</div>` },
-      { ms: 3600, html: C.heading('The No. 1 seeds') +
-          `<div class="cs-cards">${ones.map((e, i) => `<div class="cs-card cs-item" style="--d:${200 + i * 520}ms"><div class="cs-card-kicker">${e.region}</div>
-            ${e.school ? `<img src="${this.getTeamLogo(e.school)}" alt="" class="cs-logo">` : ''}<div class="cs-card-name">${this.esc(e.school || '')}</div></div>`).join('')}</div>` },
+      { ms: 3800, html: C.heading('The No. 1 seeds') + C.panels(ones.map(e => ({ logo: this.getTeamLogo(e.school || ''), kicker: e.region, name: this.esc(e.school || '') }))) },
       ...sel.order.map(region => ({ ms: 3900, html: C.heading(`${region} Region`) +
           `<div class="sel-region">${[...sel.regions[region]].sort((a, b) => a.seed - b.seed).map((e, i) => {
             const name = e.school || (sel.firstFour.find(g => g.id === e.playin) || { teams: ['', ''] }).teams.join(' / ');
@@ -10927,12 +11172,13 @@ window.SimEngine = {
       },
       transfers: (this.state.transferHistory || []).map(t => ({
         name: t.name, pos: t.pos, class: t.class, rating: t.rating, ppg: t.ppg,
-        from: t.from, to: t.to, season: t.season, scheduled: !!t.scheduled, reason: t.reason, ...(t.nil ? { nil: t.nil } : {})
+        from: t.from, to: t.to, season: t.season, scheduled: !!t.scheduled, reason: t.reason,
+        ...Object.fromEntries(['nil', 'ht', 'rpg', 'apg', 'mpg', 'bpm', 'move', 'sits', 'fifth', 'juco'].filter(k => t[k]).map(k => [k, t[k]]))
       })),
       alumni,
       // Recruits whose commitment the sim moved (a program ran out of
       // scholarships), so the recruiting page shows where they really went.
-      recruitFlips: (this.state.recruitFlips || []).map(f => ({ name: f.name, classYear: f.classYear, from: f.from, to: f.to, year: f.year })),
+      recruitFlips: (this.state.recruitFlips || []).map(f => ({ name: f.name, classYear: f.classYear, from: f.from, to: f.to, year: f.year, ...(f.behind ? { behind: f.behind } : {}) })),
       // The high-school classes as the sim has them today: ranks, grades,
       // commitments and the lists still being decided (see recruit-live.js).
       recruitingLive: this.liveRecruitingSnapshot(),
@@ -11479,6 +11725,8 @@ window.SimEngine = {
         const rosters = this.hsRosters(incoming, key);
         if (!rosters) return;
         e = cal.events[key] = { key, classYear: incoming, rosters, result: null, seen: false };
+        // The high-school season's own list is this one.
+        if (key === 'mcd' && s.prep && s.prep.year === year) s.prep.mcd = Object.values(rosters).flat();
         wire.push({ kind: 'roster', key, text: `${ev.name} rosters announced` });
         this.hsSpotlight(key, 'roster');
       }
@@ -11842,20 +12090,79 @@ window.SimEngine = {
         <td class="bold-text">${this.esc(c.coach)}</td>
         <td>${c.from ? `<div class="team-cell-wrap"><img src="${this.getTeamLogo(c.from)}" class="xs-logo" alt=""><span>${this.esc(c.from)}</span></div>` : '<span class="sub-text-sm">First head job</span>'}</td>
       </tr>`).join('')}</tbody></table></div></div>` : '';
-    return `${carousel}<p class="sub-text mb-1">${transfers.length} players changed schools. Producing well against a weak schedule pulls players upward; highly-rated players who underperformed or barely played look for a new situation.</p>
-      <div class="table-scroll"><table class="data-table">
-        <thead><tr><th>Player</th><th>Pos</th><th>Cl</th><th>PPG</th><th>From</th><th></th><th>To</th><th>Reason</th></tr></thead><tbody>
-        ${transfers.map(t => `<tr>
-          <td><span class="clickable-player" onclick="SimEngine.openPlayerModal('${String(t.id || t.name).replace(/'/g, "\\'")}')">${t.name}</span></td>
-          <td class="sub-text">${t.pos}</td>
-          <td class="sub-text">${t.class}</td>
-          <td class="bold-text">${t.ppg}</td>
-          <td><div class="team-cell-wrap"><img alt="" src="${this.getTeamLogo(t.from)}" class="xs-logo"><span>${t.from}</span></div></td>
-          <td class="transfer-arrow">&rarr;</td>
-          <td><div class="team-cell-wrap"><img alt="" src="${this.getTeamLogo(t.to)}" class="xs-logo"><span>${t.to}</span></div></td>
-          <td class="sub-text-sm">${t.reason}</td>
-        </tr>`).join('')}
-      </tbody></table></div>`;
+    return `<div id="ncaaPortalBoard"></div>${carousel}`;
+  },
+  // The board itself (portal-board.js): sortable by school or by player.
+  mountPortalBoard() {
+    const el = document.getElementById('ncaaPortalBoard');
+    if (!el || typeof PortalBoard === 'undefined') return;
+    const recruits = this.nextFreshmen().map(r => ({ id: r.id, name: r.name, school: r.school, pos: r.pos, rank: Number(r.rsci) || null, stars: Number(r.stars) || 0, rating: parseFloat(r.rating) || 0 }));
+    PortalBoard.show(el, { moves: this.state.lastTransfers || [], recruits, flips: this.state.lastPortalFlips || [] }, {
+      logo: n => `<img src="${this.getTeamLogo(n)}" alt="" loading="lazy" class="school-logo">`,
+      open: (name, id) => `SimEngine.openPlayerModal('${this.jsArg(id || name)}')`
+    });
+  },
+  // The class arriving next: signed recruits, or once the season has turned,
+  // the ones who came.
+  nextFreshmen() {
+    // Ranked where the class finished, as the Recruiting page has them.
+    const f = (this.state.classFinals || {})[this.state.year + 1];
+    return this.signedRecruits().map(r => (f && f.ranks ? { ...r, rsci: f.ranks[r.name] || null } : r));
+  },
+
+  // A team as it stands for next season.
+  nextRoster(team) {
+    const declared = new Set((this.state.draftDeclarations || []).map(d => d.id));
+    const came = new Map((this.state.lastTransfers || []).filter(t => t.to === team.school).map(t => [t.id, t]));
+    const back = [], ins = [], gone = [];
+    (team.roster || []).forEach(p => {
+      if (came.has(p.id)) ins.push({ p, t: came.get(p.id) });
+      else if (!declared.has(p.id) && this.returnsNextSeason(p)) back.push(p);
+      else gone.push({ p, why: declared.has(p.id) ? 'NBA Draft' : 'Graduated' });
+    });
+    (this.state.lastTransfers || []).filter(t => t.from === team.school && !t.juco).forEach(t => gone.push({ p: t, why: `To ${t.to}` }));
+    const by = (a, b) => (parseFloat(b.rating) || 0) - (parseFloat(a.rating) || 0);
+    return { back: back.sort(by), ins: ins.sort((a, b) => by(a.p, b.p)), fresh: this.nextFreshmen().filter(r => r.school === team.school).sort((a, b) => (Number(a.rsci) || 999) - (Number(b.rsci) || 999)), gone: gone.sort((a, b) => by(a.p, b.p)) };
+  },
+  ICON_SWAP: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h14m-4-4 4 4-4 4M20 16H6m4-4-4 4 4 4"/></svg>',
+  ICON_RECRUIT: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 1v5m0 12v5M1 12h5m12 0h5"/><circle cx="12" cy="10" r="2.2"/><path d="M8.4 16.2c.6-2 2-3 3.6-3s3 1 3.6 3"/></svg>',
+  // Final Rosters: the Teams page as it'll be, each school marked with how
+  // many transfers and freshmen it's adding. Click one for its roster.
+  renderOffseasonRosters() {
+    const s = this.state, open = this._rosterTeam && this.findTeam(this._rosterTeam);
+    const cls = p => ({ FR: 'SO', SO: 'JR', JR: 'SR', SR: 'GR' }[this.normalizeClassStanding(p.class)] || p.class);
+    if (open) {
+      const r = this.nextRoster(open), n = r.back.length + r.ins.length + r.fresh.length;
+      const who = p => `<span class="clickable-player" onclick="SimEngine.openPlayerModal('${this.jsArg(p.id || p.name)}')">${this.esc(p.name)}</span>`;
+      const row = (p, c, how, sub) => `<tr><td>${who(p)}</td><td>${this.esc(p.pos || '')}</td><td>${c}</td><td>${this.esc(p.ht || '')}</td><td><b>${Math.round(parseFloat(p.rating) || 0)}</b></td><td class="fr-how">${how}${sub ? ` <small>${sub}</small>` : ''}</td></tr>`;
+      const same = p => { const rs = this.redshirtFor(p); return rs ? this.normalizeClassStanding(p.class) : cls(p); };
+      return `<div class="fr-team"><button type="button" class="nav-back-btn" onclick="SimEngine.openFinalRoster('')">&larr; All teams</button>
+        <header><img src="${this.getTeamLogo(open.school)}" alt=""><div><h2>${this.esc(open.school)}</h2><p>${this.esc(open.conference)} · ${n} on next season's roster${n < this.ROSTER_TARGET ? `, ${this.ROSTER_TARGET - n} spot${this.ROSTER_TARGET - n === 1 ? '' : 's'} left for late signees` : ''}${open.coach ? ` · ${this.esc(open.coach.name)}` : ''}</p></div>
+          <div class="fr-counts"><span>${r.ins.length}${this.ICON_SWAP}<small>Transfers</small></span><span>${r.fresh.length}${this.ICON_RECRUIT}<small>Recruits</small></span></div></header>
+        <div class="table-scroll"><table class="data-table fr-table"><thead><tr><th>Player</th><th>Pos</th><th>Class</th><th>Ht</th><th>OVR</th><th>How</th></tr></thead><tbody>
+          ${r.ins.map(({ p, t }) => row(p, same(p), `Transfer from ${this.esc(t.from)}`, t.sits ? 'sits out the season' : t.fifth ? 'fifth season' : t.juco ? 'junior college' : '')).join('')}
+          ${r.fresh.map(p => row(p, 'FR', 'Freshman', Number(p.rsci) ? `No. ${p.rsci} recruit` : '')).join('')}
+          ${r.back.map(p => row(p, same(p), 'Returning', this.normalizeClassStanding(p.class) === 'SR' ? 'fifth season' : `${(p.stats && p.stats.ppg) || '0.0'} ppg`)).join('')}
+        </tbody></table></div>
+        ${r.gone.length ? `<h3 class="section-title">Gone</h3><ul class="fr-gone">${r.gone.map(g => `<li>${who(g.p)} <small>${this.esc(g.p.pos || '')} · ${this.esc(g.why)}</small></li>`).join('')}</ul>` : ''}</div>`;
+    }
+    const ins = {}, fresh = {};
+    (s.lastTransfers || []).forEach(t => { ins[t.to] = (ins[t.to] || 0) + 1; });
+    this.nextFreshmen().forEach(r => { fresh[r.school] = (fresh[r.school] || 0) + 1; });
+    const confs = {};
+    s.teams.forEach(t => (confs[t.conference || 'Independent'] = confs[t.conference || 'Independent'] || []).push(t));
+    return `<div class="fr"><div class="section-head"><div><h3 class="section-title">Final rosters</h3><p class="section-sub">Every team for ${this.seasonLabelFor(s.year + 1)}. Pick one to see who's on it.</p></div>
+        <p class="fr-key"><span>${this.ICON_SWAP} Transfers in</span><span>${this.ICON_RECRUIT} New recruits</span></p></div>
+      ${Object.keys(confs).sort().map(c => `<div class="conf-section"><div class="conf-section-header">${this.getConferenceLogoImg(c, 'conf-logo')}<h4 class="conf-section-title">${this.esc(c)}</h4></div>
+        <div class="conf-team-grid">${confs[c].sort((a, b) => a.school.localeCompare(b.school)).map(t => `<button type="button" class="team-index-card team-tile" onclick="SimEngine.openFinalRoster('${this.jsArg(t.school)}')" aria-label="${this.esc(t.school)}: ${ins[t.school] || 0} transfers, ${fresh[t.school] || 0} recruits">
+          ${t.apRank ? `<span class="team-tile-rank">${t.apRank}</span>` : ''}<span class="fr-badges"><span>${ins[t.school] || 0}${this.ICON_SWAP}</span><span>${fresh[t.school] || 0}${this.ICON_RECRUIT}</span></span>
+          <img src="${this.getTeamLogo(t.school)}" class="team-tile-logo" alt="" loading="lazy"><span class="team-index-name">${this.esc(t.school)}</span><span class="team-tile-rec">${t.simData ? `${t.simData.wins || 0}-${t.simData.losses || 0}` : ''}</span></button>`).join('')}</div></div>`).join('')}</div>`;
+  },
+  openFinalRoster(school) {
+    this._rosterTeam = school || null;
+    this.renderOffseasonOverlay();
+    const el = document.getElementById('offseasonOverlay');
+    if (el) el.scrollTop = 0;
   },
 
   // ============================================================
@@ -12188,6 +12495,7 @@ window.SimEngine = {
   },
 
   setOffseasonStage(stage) {
+    this._rosterTeam = null;
     this.state.offseasonStage = stage;
     this.renderOffseasonOverlay();
   },
@@ -12196,7 +12504,7 @@ window.SimEngine = {
     const idx = this.state.offseasonStageIndex || 0;
     const P = this.state.summer;
     if (idx === 3 && P && P.season === this.summerSeason()) return 'summer';
-    return ['champion', 'draft', 'transfers', 'transfers', 'summer'][idx] || 'champion';
+    return ['champion', 'draft', 'transfers', 'transfers', 'rosters'][idx] || 'champion';
   },
 
   OFFSEASON_VIEWS: [
@@ -12234,11 +12542,15 @@ window.SimEngine = {
       ];
       track.innerHTML = this.OFFSEASON_VIEWS.map((v, i) => `
         <li class="${done(i) ? 'done' : i === idx ? 'current' : ''} ${view === v.key ? 'viewing' : ''}"
-            ${done(i) || i === idx ? `onclick="SimEngine.setOffseasonStage('${v.key === 'rosters' ? 'transfers' : v.key}')" role="button" tabindex="0"` : ''}>
+            ${done(i) || i === idx ? `onclick="SimEngine.setOffseasonStage('${v.key}')" role="button" tabindex="0"` : ''}>
           <span class="stage-dot">${done(i) ? '✓' : i + 1}</span>
           <span><b>${v.label}</b><small>${subs[i]}</small></span>
         </li>`).join('');
     }
+
+    // On a phone the steps scroll sideways: bring the open one into view.
+    const at = track && track.querySelector('li.viewing');
+    if (at && track.scrollWidth > track.clientWidth) track.scrollLeft = at.offsetLeft - (track.clientWidth - at.offsetWidth) / 2;
 
     // The action button names whatever comes next.
     const actionBtn = document.getElementById('offseasonAdvanceBtn');
@@ -12258,8 +12570,10 @@ window.SimEngine = {
     const body = view === 'draft' ? this.renderOffseasonDraft()
       : view === 'transfers' ? this.renderOffseasonTransfers()
       : view === 'summer' ? this.renderOffseasonSummer()
+      : view === 'rosters' ? this.renderOffseasonRosters()
       : this.renderOffseasonChampion();
     el.innerHTML = `<div class="rp-rise">${body}</div>`;
+    if (view === 'transfers') this.mountPortalBoard();
   },
 
   // The overlay's Continue button.
@@ -12330,7 +12644,7 @@ window.SimEngine = {
           <div class="card"><div class="section-head"><h3 class="section-title">Most picks</h3></div>
             <ul class="count-list">${topSchools.map(([sc, n]) => `<li onclick="SimEngine.goToTeamPage('${this.jsArg(sc)}');SimEngine.closeOffseason()"><img src="${this.getTeamLogo(sc)}" class="xs-logo" alt=""><span>${this.esc(sc)}</span><b>${n}</b></li>`).join('')}</ul></div>
           <div class="card"><div class="section-head"><h3 class="section-title">Withdrew</h3><p class="section-sub">${back.length} withdrew at the deadline</p></div>
-            <ul class="count-list">${back.slice().sort((a, b) => (a.boardRank || 999) - (b.boardRank || 999)).slice(0, 8).map(r => `<li onclick="SimEngine.openPlayerModal('${this.jsArg(r.id)}')"><img src="${this.getTeamLogo(r.school)}" class="xs-logo" alt=""><span>${this.esc(r.name)}</span><small>${this.esc(r.college ? `${r.school} → ${r.college}` : r.school)}</small></li>`).join('') || '<li><span class="sub-text-sm">Nobody withdrew.</span></li>'}</ul></div>
+            <ul class="count-list">${back.slice().sort((a, b) => (a.boardRank || 999) - (b.boardRank || 999)).slice(0, 15).map(r => `<li onclick="SimEngine.openPlayerModal('${this.jsArg(r.id)}')"><img src="${this.getTeamLogo(r.school)}" class="xs-logo" alt=""><span>${this.esc(r.name)}</span><small>${this.esc(r.college ? `${r.school} → ${r.college}` : r.school)}</small></li>`).join('') || '<li><span class="sub-text-sm">Nobody withdrew.</span></li>'}</ul></div>
         </div>
       </div>
     </div>`;
@@ -12379,7 +12693,7 @@ window.SimEngine = {
       if (moves.length) scenes.push({ ms: 4000, html: C.heading('Biggest moves') + `<div class="cs-list">${moves.map((t, i) => `<div class="cs-row cs-item" style="--d:${i * 170}ms">${logo(t.from)}<span class="cs-arrow">&rarr;</span>${logo(t.to)}<span class="cs-name">${this.esc(t.name)}</span><span class="cs-meta">${t.pos} · ${this.esc(t.from)} to ${this.esc(t.to)}</span></div>`).join('')}</div>` });
     }
     scenes.push({ ms: 2800, html: C.titleCard('BYTHERIM NCAA RP', `${label}<br>Season`, `${s.teams.length} teams. One champion.`) });
-    if (top.length) scenes.push({ ms: 4200, html: C.heading('Preseason Top 5') + `<div class="cs-cards">${top.map((t, i) => `<div class="cs-card cs-item" style="--d:${200 + i * 300}ms"><div class="cs-card-kicker">No. ${i + 1}</div><img src="${this.getTeamLogo(t.school)}" alt="" class="cs-logo"><div class="cs-card-name">${this.esc(t.school)}</div><div class="cs-card-meta">${this.esc(t.conference)}</div></div>`).join('')}</div>` });
+    if (top.length) scenes.push({ ms: 4200, html: C.heading('Preseason top five') + C.panels(top.map((t, i) => ({ logo: this.getTeamLogo(t.school), kicker: `No. ${i + 1}`, name: this.esc(t.school), meta: this.esc(t.conference) }))) });
     if (stars.length) scenes.push({ ms: 4000, html: C.heading('Players to watch', pa.poy ? `${this.esc(pa.poy.name)} opens the year as the favorite for Player of the Year.` : '') +
       `<div class="cs-list">${stars.map((p, i) => `<div class="cs-row cs-item" style="--d:${i * 150}ms">${logo(p.school)}<span class="cs-name">${this.esc(p.name)}</span><span class="cs-meta">${p.pos} · ${p.class} · ${this.esc(p.school)}</span></div>`).join('')}</div>` });
     if (fresh.length) scenes.push({ ms: 3800, html: C.heading('Freshmen to watch') +
@@ -12405,11 +12719,11 @@ window.SimEngine = {
     try { npoy = this.computeNationalAwards().npoy; } catch (e) { npoy = null; }
     const label = `${s.year}-${String(s.year + 1).slice(2)}`;
     const scenes = [
-      { ms: 4200, html: C.confetti(70) + `<img src="${this.getTeamLogo(champ)}" alt="" class="cs-logo big">` + C.titleCard(`${label} National Champions`, this.esc(champ), team ? `${team.simData.wins}-${team.simData.losses}${(seeds[champ] || {}).seed ? ` · ${seeds[champ].seed} seed` : ''}` : '') },
-      runner ? { ms: 3200, html: C.heading('The title game') + `<div class="cs-stats"><div class="cs-stat"><b>${score}</b><span>${this.esc(champ)} over ${this.esc(runner)}</span></div></div>` } : null,
-      ff.length ? { ms: 3600, html: C.heading('The Final Four') + `<div class="cs-cards">${ff.map((sc, i) => `<div class="cs-card cs-item" style="--d:${150 + i * 220}ms"><img src="${this.getTeamLogo(sc)}" alt="" class="cs-logo"><div class="cs-card-name">${this.esc(sc)}</div><div class="cs-card-meta">${(seeds[sc] || {}).seed ? seeds[sc].seed + ' seed' : ''}</div></div>`).join('')}</div>` } : null,
-      (s.postseasonHonors && s.postseasonHonors.finalFour) ? (() => { const m = s.postseasonHonors.finalFour.mop; return { ms: 3400, html: C.heading('Most Outstanding Player') + `<div class="cs-card" style="max-width:380px;margin:0 auto"><img src="${this.getTeamLogo(m.school)}" alt="" class="cs-logo"><div class="cs-card-name">${this.esc(m.name)}</div><div class="cs-card-meta">${this.esc(m.school)} · ${this.esc(m.line)}</div></div>` }; })() : null,
-      npoy ? { ms: 3600, html: C.heading('Player of the Year') + `<div class="cs-card" style="max-width:360px;margin:0 auto"><img src="${this.getTeamLogo(npoy.school)}" alt="" class="cs-logo"><div class="cs-card-name">${this.esc(npoy.name)}</div><div class="cs-card-meta">${this.esc(npoy.school)} · ${npoy.stats.ppg} ppg · ${npoy.stats.rpg} rpg · ${npoy.stats.apg} apg</div></div>` } : null,
+      { ms: 4600, school: this.getTeamLogo(champ), html: C.confetti(60) + C.hero({ logo: this.getTeamLogo(champ), kicker: `${label} national champions`, title: this.esc(champ),
+        sub: team ? `${team.simData.wins}-${team.simData.losses}${(seeds[champ] || {}).seed ? ` · ${seeds[champ].seed} seed` : ''}` : '', stats: runner && score ? [[score, `over ${this.esc(runner)} in the title game`]] : [] }) },
+      ff.length ? { ms: 3600, html: C.heading('The Final Four') + C.panels(ff.map(sc => ({ logo: this.getTeamLogo(sc), kicker: sc === champ ? 'Champion' : sc === runner ? 'Runner-up' : '', name: this.esc(sc), meta: (seeds[sc] || {}).seed ? `${seeds[sc].seed} seed` : '' }))) } : null,
+      (s.postseasonHonors && s.postseasonHonors.finalFour) ? (() => { const m = s.postseasonHonors.finalFour.mop; return { ms: 3400, school: this.getTeamLogo(m.school), html: C.hero({ logo: this.getTeamLogo(m.school), kicker: 'Most Outstanding Player', title: this.esc(m.name), sub: `${this.esc(m.school)} · ${this.esc(m.line)}` }) }; })() : null,
+      npoy ? { ms: 3600, school: this.getTeamLogo(npoy.school), html: C.hero({ logo: this.getTeamLogo(npoy.school), kicker: 'National Player of the Year', title: this.esc(npoy.name), sub: this.esc(npoy.school), stats: [[npoy.stats.ppg, 'points'], [npoy.stats.rpg, 'rebounds'], [npoy.stats.apg, 'assists']] }) } : null,
       { ms: 0, html: C.titleCard('', '<span class="small">The offseason begins</span>', `${(s.draftDeclarations || []).length} players have declared for the ${this.upcomingDraftYear()} NBA Draft.`) }
     ];
     C.play({ id: 'seasonWrap', theme: 'gold', label: 'National Champions', scenes, actions: [{ label: 'Enter the offseason', primary: true }] });
@@ -12439,9 +12753,14 @@ window.SimEngine = {
       ], actions: [{ label: 'Continue', primary: true }] });
     } else if (key === 'portal') {
       const moves = (s.lastTransfers || []).slice().sort((a, b) => (b.rating || 0) - (a.rating || 0));
+      const flips = s.lastPortalFlips || [], star = moves[0];
+      const schools = typeof PortalBoard !== 'undefined' ? PortalBoard.schoolRows({ moves, recruits: this.nextFreshmen().map(r => ({ school: r.school, rank: Number(r.rsci) || null, rating: parseFloat(r.rating) || 0 })) }).sort((a, b) => a.place - b.place).slice(0, 4) : [];
       C.play({ id: 'portalShow', label: 'Transfer portal', scenes: [
-        { ms: 2600, html: C.titleCard('Offseason', 'The Portal<br>Is Open', `<span data-count="${moves.length}">0</span> players are on the move.`) },
-        moves.length ? { ms: 4600, html: C.heading('Biggest names') + `<div class="cs-list">${moves.slice(0, 6).map((t, i) => `<div class="cs-row cs-item" style="--d:${i * 170}ms">${logo(t.from)}<span class="cs-arrow">&rarr;</span>${logo(t.to)}<span class="cs-name">${this.esc(t.name)}</span><span class="cs-meta">${t.pos} · ${t.ppg} ppg · ${this.esc(t.reason || '')}</span></div>`).join('')}</div>` } : null,
+        { ms: 2600, html: C.titleCard(`${s.year + 1} offseason`, 'The portal<br>is open', `<span data-count="${moves.length}">0</span> players are on the move.`) },
+        star ? { ms: 3600, school: this.getTeamLogo(star.to), html: C.hero({ logo: this.getTeamLogo(star.to), kicker: `${this.esc(star.from)} to ${this.esc(star.to)}`, title: this.esc(star.name), sub: `${star.pos} · ${this.esc(star.reason || '')}`, stats: [[star.ppg, 'points'], [star.rpg || '0.0', 'rebounds'], [star.apg || '0.0', 'assists']] }) } : null,
+        moves.length > 1 ? { ms: 4600, html: C.heading('Biggest names') + `<div class="cs-list">${moves.slice(1, 7).map((t, i) => `<div class="cs-row cs-item" style="--d:${i * 120}ms">${t.juco ? '' : logo(t.from)}<span class="cs-arrow">&rarr;</span>${logo(t.to)}<span class="cs-name">${this.esc(t.name)}</span><span class="cs-meta">${t.pos} · ${t.ppg} ppg · ${this.esc(t.reason || '')}</span></div>`).join('')}</div>` } : null,
+        schools.length ? { ms: 4200, html: C.heading('Who won the offseason') + C.panels(schools.map(x => ({ logo: this.getTeamLogo(x.school), kicker: `No. ${x.place}`, name: this.esc(x.school), meta: `${x.in} transfer${x.in === 1 ? '' : 's'}, ${x.rec} recruit${x.rec === 1 ? '' : 's'}` }))) } : null,
+        flips.length ? { ms: 4000, html: C.heading('Changed their minds', 'Recruits who backed out when a transfer took their spot.') + `<div class="cs-list">${flips.slice(0, 5).map((f, i) => `<div class="cs-row cs-item" style="--d:${i * 120}ms">${logo(f.from)}<span class="cs-arrow">&rarr;</span>${logo(f.to)}<span class="cs-name">${f.rank ? `#${f.rank} ` : ''}${this.esc(f.name)}</span><span class="cs-meta">behind ${this.esc(f.behind)}</span></div>`).join('')}</div>` } : null,
         { ms: 0, html: C.titleCard('', '<span class="small">Every move is in</span>') }
       ], actions: [{ label: 'See every transfer', primary: true }] });
     } else if (key === 'summer') {
