@@ -11291,17 +11291,21 @@ window.SimEngine = {
   renderRecruitCard(r) {
     const s = this.state;
     const cls = HSCore.currentClass(r, s.year, this.seasonProgress());
-    const e = this.hsClassView(cls).find(x => x.r === r) || { rank: null, stars: Number(r.stars) || 0, delta: 0 };
+    const view = this.hsClassView(cls);
+    const e = view.find(x => x.r === r) || { rank: null, stars: Number(r.stars) || 0, delta: 0 };
+    const posRank = e.rank && !e.intl ? view.filter(x => x.rank && !x.intl && x.r.pos === r.pos).findIndex(x => x.r === r) + 1 : 0;
     const star = n => `<span class="rec-stars s${n}">${'★'.repeat(n)}<i>${'★'.repeat(5 - n)}</i></span>`;
     const cal = s.hsCalendar && s.hsCalendar.year === s.year ? s.hsCalendar : null;
     const picked = cal ? Object.keys(cal.events).filter(k => Object.values(cal.events[k].rosters || {}).some(ids => ids.includes(r.id)))
       .map(k => { const t = Object.keys(cal.events[k].rosters).find(n => cal.events[k].rosters[n].includes(r.id)); return `${HSCore.EVENTS[k].name} · ${t}`; }) : [];
-    const line = (label, value) => (value ? `<p><b>${label}:</b> ${value}</p>` : '');
     const known = v => (v && v !== 'N/A' ? this.esc(v) : '');
-    const commit = e.school ? line('Committed to', `<img src="${this.getTeamLogo(e.school)}" alt="" onerror="this.remove()"> ${this.esc(e.school)}`)
-      : e.club ? line('Turning pro', `<img src="${this.proLogo(e.club)}" alt="" onerror="this.remove()"> ${this.esc(e.club)}`)
-      : line('Status', 'Uncommitted');
-    const move = e.arrived ? '<span class="rec-move new">NEW</span>' : e.delta >= 1 ? `<span class="rec-move up">▲${e.delta} since the preseason</span>` : e.delta <= -1 ? `<span class="rec-move down">▼${-e.delta} since the preseason</span>` : '';
+    // The same masthead as the recruiting page: commitment banner, then the rating.
+    const logo = src => `<span class="rx-banner-logo"><img src="${src}" alt="" onload="window.paintSchoolBanner && paintSchoolBanner(this)" onerror="this.parentNode.remove()"></span>`;
+    const banner = (img, label, value) => `<div class="rx-banner">${img}<span class="rx-banner-text"><small>${label}</small><b>${value}</b></span></div>`;
+    const commit = e.school ? banner(logo(this.getTeamLogo(e.school)), 'Committed to', this.esc(e.school))
+      : e.club ? banner(logo(this.proLogo(e.club)), 'Turning pro', this.esc(e.club))
+      : banner('', 'Recruitment', 'Uncommitted');
+    const move = e.arrived ? '<span class="rec-move new">NEW</span>' : e.delta >= 1 ? `<span class="rec-move up" title="Since the preseason">▲${e.delta}</span>` : e.delta <= -1 ? `<span class="rec-move down" title="Since the preseason">▼${-e.delta}</span>` : '';
     const sc = r.scout || {};
     const born = typeof PlayerCore !== 'undefined' ? PlayerCore.parseDob(r.dob) : null;
     const from = HSCore.reclassFrom(r);
@@ -11310,25 +11314,30 @@ window.SimEngine = {
       r.liveDecommitFrom ? `Reopened his recruitment after ${this.esc(r.liveDecommitFrom)}'s coaching change.` : '',
       e.school && r.liveWith ? `Joining teammate ${this.esc(r.liveWith)}.` : ''
     ].filter(Boolean).map(n => `<p class="rec-tag">${n}</p>`).join('');
-    const section = (title, html) => `<div class="pf-card"><div class="pf-card-head"><h3>${title}</h3></div>${html}</div>`;
+    const section = (title, html) => `<section class="rx-sec"><div class="rx-h"><h3>${title}</h3></div>${html}</section>`;
     const photo = this.avatarUrl(r.avatar) || '../emptypfpicon.png';
-    return `<div class="pf recruit-card">
+    const info = [['Hometown', known(r.hometown)], ['High school', known(r.hs)], ['Born', born ? PlayerCore.birthdayLabel(born) : ''], ['Wingspan', known(r.wingspan)]]
+      .filter(x => x[1]).map(([label, v]) => `<div><dt>${label}</dt><dd>${v}</dd></div>`).join('');
+    const rank = (label, value) => `<div class="rx-rank"><small>${label}</small><b>${value}</b></div>`;
+    return `<div class="pf rx recruit-card">
       <div class="pf-top"><img src="ncaarplogo.png" class="pf-wordmark" alt="NCAA RP"><button type="button" class="pf-back nav-back-btn" onclick="SimEngine.closePlayerPage()">&larr; Back</button></div>
-      <div class="pf-head">
-        <div class="pf-photo"><img src="${this.esc(photo)}" alt="" onerror="this.onerror=null;this.src='../emptypfpicon.png';"></div>
-        <div class="pf-id">
-          <h1 class="pf-name player-page-name">${this.esc(r.name)}</h1>
-          <div class="pf-lines">
-            ${e.stars ? `<p>${star(e.stars)}</p>` : ''}
-            <p class="pf-line">${[this.esc(r.pos || ''), [known(r.ht), r.wt ? this.esc(r.wt) + ' lb' : ''].filter(Boolean).join(', '), `Class of ${cls}`].filter(Boolean).join(' · ')}</p>
-            ${line(`${cls} rank`, `${e.rank ? '#' + e.rank : (e.intl ? 'INTL' : 'NR')} ${move}`)}
-            ${commit}
-            ${line('Born', born ? PlayerCore.birthdayLabel(born) : '')}
-            ${line('Wingspan', known(r.wingspan))}
-            ${line('High school', known(r.hs))}
-            ${line('Hometown', known(r.hometown))}
+      <div class="rx-top">
+        ${commit}
+        <header class="rx-hero">
+          <div class="rx-photo"><img src="${this.esc(photo)}" alt="" onerror="this.onerror=null;this.src='../emptypfpicon.png';"></div>
+          <div class="rx-id">
+            <h1 class="rx-name player-page-name">${this.esc(r.name)}</h1>
+            <p class="rx-meta">${[this.esc(r.pos || ''), known(r.ht), r.wt ? this.esc(r.wt) + ' lb' : ''].filter(Boolean).join(' · ')}<span>Class of ${cls}</span></p>
           </div>
-        </div>
+          <div class="rx-rating">
+            <div class="rx-grade"><small>Rating</small><b>${e.grade || '—'}</b>${e.stars ? star(e.stars) : ''}</div>
+            <div class="rx-ranks">
+              ${rank(e.intl ? 'INTL' : 'National', `${e.rank ? '#' + e.rank : (e.intl ? '—' : 'NR')}${move}`)}
+              ${posRank ? rank(this.esc(r.pos), '#' + posRank) : ''}
+            </div>
+          </div>
+          ${info ? `<dl class="rx-info">${info}</dl>` : ''}
+        </header>
       </div>
       ${notes}
       ${this.summerCardHTML(r)}

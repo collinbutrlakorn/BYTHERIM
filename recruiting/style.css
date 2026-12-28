@@ -1331,23 +1331,11 @@ select.award-season { max-width: 100%; }
 
 /* ---------- The recruit's page: the same flat layout as the college and
    draft player pages (rp/css/profile.css), in the recruiting orange. ---------- */
-.rc-profile { text-align: left; }
-.rc-profile-head { border-bottom: 2px solid var(--school-color, var(--accent)); padding-bottom: 0.8rem; }
-.rc-profile .player-avatar-lg { border-radius: 0; }
-.rc-profile .pf-lines .stars-5, .rc-profile .pf-lines .stars-4, .rc-profile .pf-lines .stars-3 { font-size: 1.05rem; letter-spacing: 1px; }
-.rc-rank-link { background: none; border: 0; padding: 0; margin: 0; font: 700 0.93rem 'Barlow Semi Condensed', sans-serif; color: var(--accent); cursor: pointer; text-transform: none; }
-.profile-commit-chip { display: inline-flex; align-items: center; gap: 0.3rem; padding: 0; margin: 0; border: 0; background: none; color: var(--accent); font: 700 0.93rem 'Barlow Semi Condensed', sans-serif; text-transform: none; letter-spacing: 0; cursor: pointer; vertical-align: bottom; }
-.profile-commit-chip img { width: 18px; height: 18px; object-fit: contain; }
 .profile-nav { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; max-width: 920px; margin: 0 auto 0.6rem; }
 .profile-nav-pos { font-size: 0.8rem; color: var(--text-muted); text-align: center; }
 .profile-nav-right { display: flex; gap: 1rem; }
 .profile-nav-btn { background: none; border: 0; padding: 0.35rem 0; color: var(--accent); font-family: inherit; font-weight: 700; font-size: 0.86rem; cursor: pointer; text-transform: uppercase; }
 @media (max-width: 600px) { .profile-nav-pos { display: none; } .profile-nav-btn span { display: none; } }
-.rc-schools { list-style: none; margin: 0 0 0.6rem; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 0 1rem; }
-.rc-schools li { display: flex; align-items: center; gap: 0.45rem; padding: 0.3rem 0; border-bottom: 1px solid var(--border); font-size: 0.92rem; min-width: 0; }
-.rc-schools li.is-commit { font-weight: 800; color: var(--accent); }
-.rc-logo { width: 20px; height: 20px; object-fit: contain; flex: none; }
-.rc-schools.offers li { color: var(--text-muted); }
 .rc-accolades { list-style: none; margin: 0; padding: 0; }
 .rc-accolades li { border-bottom: 1px solid var(--border); }
 .rc-accolades .accolade-pill { display: flex; align-items: center; gap: 0.6rem; width: 100%; margin: 0; padding: 0.4rem 0; background: none; border: 0; color: var(--text-main); font: 600 0.93rem 'Barlow Semi Condensed', sans-serif; text-align: left; text-transform: none; cursor: pointer; }
@@ -1355,7 +1343,6 @@ select.award-season { max-width: 100%; }
 .rc-accolades .accolade-logo { width: 22px; height: 22px; object-fit: contain; flex: none; }
 .rc-profile .stats-box-full { padding: 0 0; margin: 0; }
 .rc-profile .rp-career-head, .rc-profile .summer-log h3 { border-bottom: 1px solid var(--border); padding-bottom: 0.25rem; }
-.rc-profile h4 { margin: 0.8rem 0 0.1rem; }
 .rc-profile .profile-stats-table th { background: none; }
 .rc-profile .profile-stats-table th, .rc-profile .profile-stats-table td { padding: 0.35rem 0.5rem; white-space: nowrap; }
 /* Underlined tabs */

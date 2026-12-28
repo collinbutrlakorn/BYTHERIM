@@ -907,6 +907,24 @@
     cloud().then(c => { if (c && c.onChange) c.onChange(() => fn(!!c.admin)); else fn(false); });
   }
 
+  // Colours a recruit's commitment banner with the school's colour, looked up
+  // by its logo's file name (data/school-colors.json). Only the recruiting
+  // page and the NCAA RP use it, both one folder down.
+  let schoolColors = null;
+  window.paintSchoolBanner = img => {
+    const banner = img.closest('.rx-banner');
+    const key = decodeURIComponent(img.src.split('?')[0].split('/').pop()).replace(/\.png$/i, '');
+    if (!banner) return;
+    schoolColors = schoolColors || fetch('../data/school-colors.json').then(r => (r.ok ? r.json() : {})).catch(() => ({}));
+    schoolColors.then(all => {
+      const hex = all && all[key] && all[key][0];
+      if (!/^#[0-9a-f]{6}$/i.test(hex || '')) return;
+      const [r, g, b] = [1, 3, 5].map(n => parseInt(hex.slice(n, n + 2), 16));
+      banner.style.setProperty('--school-color', hex);
+      banner.style.setProperty('--school-ink', 0.299 * r + 0.587 * g + 0.114 * b > 150 ? '#10131a' : '#fff');
+    });
+  };
+
   window.BTR = {
     CONFIG, mount, track, whenAdmin, toggleTheme, icon, esc, stripHtml, truncate, fmtDate, fmtDuration,
     fetchFeed, loadPosts, parseCSV, schoolLogo, schoolKey, initialsBadge, socialButtons, postCard, hydrateIcons, xFeed, socialEmbed,

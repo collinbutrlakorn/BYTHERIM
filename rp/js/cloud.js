@@ -385,20 +385,30 @@
       if (!this.admin) throw new Error('Only an admin can publish.');
       return this.putBlob('official/universe', json, { by: this.user.email });
     },
-    // The official universe: the one an admin published, else the file.
+    // The official universe: the one an admin published or the file in the
+    // repo, whichever is newer (so uploading a save replaces an old publish).
     async universe(url = '../data/universe.json') {
       // Accounts get a few seconds to start; after that the file is used.
       await within(this.init(), 2500, false);
+      const readFile = async () => {
+        try {
+          const r = await fetch(url, { cache: 'no-cache' });
+          return r.ok ? await r.json() : null;
+        } catch (e) { return null; }
+      };
+      let file;
       if (this.enabled) {
         try {
-          const got = await within(this.getBlob('official/universe'), 8000, null);
-          if (got) return JSON.parse(got.text);
+          const meta = await within(this.getMeta('official/universe'), 8000, null);
+          if (meta && meta.chunks) {
+            file = await readFile();
+            if (file && Date.parse(file.publishedAt) > (meta.updatedAt || 0)) return file;
+            const got = await within(this.getBlob('official/universe'), 8000, null);
+            if (got) return JSON.parse(got.text);
+          }
         } catch (e) { console.warn('Published universe unavailable, using the file:', e.message || e); }
       }
-      try {
-        const r = await fetch(url, { cache: 'no-cache' });
-        return r.ok ? await r.json() : null;
-      } catch (e) { return null; }
+      return file !== undefined ? file : readFile();
     },
 
     // ---------- usage counts ----------

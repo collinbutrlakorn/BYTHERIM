@@ -143,6 +143,13 @@ function fakeFirebase() {
   await Cloud.publishUniverse(JSON.stringify({ version: 1, season: { label: '2029-30' } }));
   const pubU = await Cloud.universe('../data/universe.json');
   ok(pubU && pubU.season && pubU.season.label === '2029-30', 'after an admin publishes, every page reads the published universe');
+  // A save uploaded to the repo after that publish takes over, and a later publish wins back.
+  const oldFetch = ctx.fetch;
+  ctx.fetch = async () => ({ ok: true, json: async () => ({ from: 'file', publishedAt: new Date(Date.now() + 60000).toISOString() }) });
+  ok((await Cloud.universe('../data/universe.json')).from === 'file', 'a newer data/universe.json replaces an older publish');
+  ctx.fetch = async () => ({ ok: true, json: async () => ({ from: 'file', publishedAt: '2020-01-01T00:00:00.000Z' }) });
+  ok((await Cloud.universe('../data/universe.json')).season.label === '2029-30', 'an older file does not override the publish');
+  ctx.fetch = oldFetch;
 
   // Usage counts: daily totals only, once per browser per day for visitors,
   // nothing from admins or browsers that ask not to be tracked.
