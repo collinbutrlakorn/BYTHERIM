@@ -84,7 +84,8 @@ const clone = o => JSON.parse(JSON.stringify(o));
     const fibaLed = checkTier('fiba', 2);
     const ppgLeaders = lines('aau').filter(x => (x.l.lead || []).includes('ppg'));
     ok(ppgLeaders.length >= 1 && ppgLeaders.length <= 3, `AAU: one scoring leader across all the circuits (${ppgLeaders.length})`);
-    const lead = aauLed[0].r;
+    // The card has no column for steals, blocks or free throws.
+    const lead = aauLed.find(x => x.l.lead.some(k => ['ppg', 'rpg', 'apg', 'fg', 'fg3', 'bpm'].includes(k))).r;
     ok(/<b class="lead-c"/.test(Sim.summerCardHTML(lead)) && /led all AAU circuits/.test(Sim.summerCardHTML(lead)), 'the recruit card in the NCAA RP shows AAU leaders in bold, with a note');
     ok(lines('aau').every(x => !x.r.summer.aau.lead || Array.isArray(x.r.summer.aau.lead)), 'a leader list is a plain list of fields (it saves with the recruit)');
   }

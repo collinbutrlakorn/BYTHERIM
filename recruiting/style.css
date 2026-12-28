@@ -1183,10 +1183,9 @@ a.query-btn { text-decoration: none; display: inline-flex; align-items: center; 
 
 /* Box scores: starters marked and bold, a rule above the bench. */
 .starter-badge {
-  display: inline-flex; align-items: center; justify-content: center; width: 1.05rem; height: 1.05rem;
-  margin-right: 0.35rem; border-radius: 3px; background: var(--accent, #F0761F);
-  color: var(--accent-contrast, #140a03); font-size: 0.62rem; font-weight: 800; line-height: 1;
-  vertical-align: 1px;
+  display: inline-flex; align-items: center; justify-content: center; width: 0.9rem; height: 0.9rem;
+  margin-left: 0.3rem; border: 1px solid currentColor; border-radius: 50%; background: none;
+  color: var(--text-muted); font-size: 0.55rem; font-weight: 700; line-height: 1; vertical-align: 1px;
 }
 .summer-box tr.is-starter td:first-child { font-weight: 700; }
 .summer-box tr.bench-start td { border-top: 1px solid var(--border); }
