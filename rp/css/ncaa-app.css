@@ -1158,3 +1158,24 @@ html[data-theme="light"] .conf-honors { --conf-ink: color-mix(in srgb, var(--con
 .ncaa-trophy span i { font-style: italic; font-weight: 900; font-size: 7.4cqw; margin-top: 7cqw; line-height: 1; }
 .trophy-scene { width: min(230px, 56%); }
 .ncaa-app .sr-only, .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.game-round { display: block; font-weight: 600; opacity: 0.7; font-size: 0.78em; }
+
+/* National honors wear the Naismith colours: navy and orange */
+.nais-honors { --nais: #0c1b2b; --nais-2: #ff9a3d; --nais-ink: #ff9a3d; --accent: var(--nais-ink);
+  background: linear-gradient(color-mix(in srgb, #1b3a5c 55%, transparent), color-mix(in srgb, #1b3a5c 12%, transparent) 620px); padding: 0 clamp(10px, 1.6vw, 22px) 1.4rem; margin: 0 calc(-1 * clamp(10px, 1.6vw, 22px)); }
+html[data-theme="light"] .nais-honors { --nais-ink: #b35900; }
+.nais-hero { display: grid; justify-items: center; align-content: center; gap: 0.7rem; min-height: 190px; margin: 0 calc(-1 * clamp(10px, 1.6vw, 22px)) 1.4rem; padding: 1.6rem 1rem 1.1rem; text-align: center; background: var(--nais); border-top: 6px solid var(--nais-2); border-bottom: 6px solid var(--nais-2); }
+.nais-hero img { width: min(374px, 82%); height: auto; }
+.nais-hero p { margin: 0; font: 700 1.05rem 'Barlow Semi Condensed', sans-serif; color: #e8dcc0; }
+.nais-honors .award-title, .nais-honors .award-table-title, .ncaa-app .nais-honors .award-section-title { color: var(--nais-ink); }
+.nais-honors .award-card { border-top: 3px solid var(--nais-2); }
+.nais-honors .award-card.major-award { background: linear-gradient(180deg, var(--nais), color-mix(in srgb, var(--nais) 70%, transparent)); color: #fff; }
+.nais-honors .award-card.major-award :is(.award-sub, .award-winner-school, .award-winner-stats) { color: #c9d3e0; }
+.nais-honors .award-card.major-award .award-winner-name { color: #fff; }
+.nais-honors .award-card.major-award .award-title { color: #ff9a3d; }
+.nais-honors .award-table-card, .nais-honors .aa-team-block { border-top: 3px solid var(--nais-2); }
+.nais-honors .data-table thead th { background: var(--nais); color: #ff9a3d; }
+.nais-honors .data-table tbody tr:hover td { background: color-mix(in srgb, var(--nais-2) 14%, transparent); }
+.wrap-seg { margin: 0 0 0.9rem; }
+html[data-theme="light"] .nais-honors { background: linear-gradient(color-mix(in srgb, #1b3a5c 14%, transparent), transparent 620px); }

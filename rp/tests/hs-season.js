@@ -102,7 +102,7 @@ const FIX = path.join(__dirname, 'fixtures');
     ok(slate.filter(evening).filter(g => Sim.tzOf(g.home) === 3).every(w => slate.filter(evening).filter(g => Sim.tzOf(g.home) === 0).every(e2 => Sim.tipMinutes(e2) < Sim.tipMinutes(w))),
       'evening games tip in the East before the West Coast');
   }
-  ok(/^\d{1,2}:\d{2} (AM|PM) ET$/.test(Sim.tipLabel(slate[0])), `tip times read like "${Sim.tipLabel(slate[0])}"`);
+  ok(/^(Mon|Tue|Wed|Thu|Fri|Sat|Sun), (Oct|Nov|Dec|Jan|Feb|Mar) \d{1,2} · \d{1,2}:\d{2} (AM|PM) ET$/.test(Sim.tipLabel(slate[0])), `tip times read like "${Sim.tipLabel(slate[0])}"`);
 
   for (let i = 0; i < 4; i++) await Sim.simulateWeek();
   ok(Sim.buildUniverseSnapshot().draft.pool.some(p => p.isPro && p.draftClass && p.dob !== undefined), 'mid-season, the Draft RP\'s live pool carries the pros');

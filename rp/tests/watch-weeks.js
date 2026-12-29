@@ -38,7 +38,7 @@ const memoryDb = () => {
   // ---- watch one game in the middle of week 2 ----
   const slate = Sim.upcomingSlate();
   ok(slate.length > 100 && slate.every(r => r.week === 2), `week 2's slate is known (${slate.length} games)`);
-  ok(slate.every((r, i) => i === 0 || Sim.tipMinutes(slate[i - 1]) <= Sim.tipMinutes(r)), 'it runs in tip order');
+  ok(slate.every((r, i) => i === 0 || Sim.tipStamp(slate[i - 1]) <= Sim.tipStamp(r)), 'it runs by day, then tip time');
   const rank0 = {};
   Sim.state.teams.forEach(t => { rank0[t.school] = t.apRank || 0; });
   const m = Math.floor(slate.length * 0.4);

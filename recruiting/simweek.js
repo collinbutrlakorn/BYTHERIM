@@ -34,7 +34,10 @@ const SimWeek = {
       }
       if (s.regularSeasonDone) return { where: `${when} · Conf. tournaments`, label: `Sim ${this.CONF[s.confTourneyStep || 0] || 'Championships'}` };
       const week = s.currentWeek || 0;
-      return { where: `${when} · ${week ? `Week ${week}` : 'Preseason'}`, label: s.weekOpen ? `Finish Week ${week}` : `Sim Week ${week + 1}` };
+      // The dates of the week the button is about to play.
+      const next = s.weekOpen ? week : week + 1;
+      const dates = typeof CalendarCore !== 'undefined' && next <= (s.confEnd || 19) ? ` · ${CalendarCore.weekRange(year, next, s.confEnd || 19)}` : '';
+      return { where: `${when} · ${week ? `Week ${week}` : 'Preseason'}${dates ? ` · next${dates}` : ''}`, label: s.weekOpen ? `Finish Week ${week}` : `Sim Week ${week + 1}` };
     }
     const where = `${when} · Offseason`;
     const next = year + 1;

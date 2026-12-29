@@ -28,6 +28,7 @@ window.SimEngine = {
     ncaaTournament: null,   // bracket result from TournamentCore
     ncaaSelection: null,    // the seeded field (Selection Sunday), plain school names
     postseasonHonors: null, // conference tournament MOPs, regional MOPs, Final Four MOP
+    awardsSnapshot: null,   // the awards pages as they stood when the season ended
     ncaaFullBracket: null,  // pre-simulated bracket, revealed round by round
     ncaaRoundsRevealed: 0,
     draftDeclarations: [],  // players leaving for the draft, computed when the season ends
@@ -264,6 +265,7 @@ window.SimEngine = {
     this.state.ncaaFullBracket = null;
     this.state.ncaaSelection = null;
     this.state.postseasonHonors = null;
+    this.state.awardsSnapshot = null;
     this.state.ncaaRoundsRevealed = 0;
     this.state.draftDeclarations = [];
     this.state.seasonHistory = [];
@@ -297,6 +299,7 @@ window.SimEngine = {
           this.state.ncaaTournament = savedState.ncaaTournament || null;
           this.state.ncaaSelection = savedState.ncaaSelection || null;
           this.state.postseasonHonors = savedState.postseasonHonors || null;
+          this.state.awardsSnapshot = savedState.awardsSnapshot || null;
           this.state.draftDeclarations = savedState.draftDeclarations || [];
           this.state.seasonHistory = savedState.seasonHistory || [];
           this.state.allRecruits = (savedState.allRecruits || []).map(r => {
@@ -472,6 +475,7 @@ window.SimEngine = {
           ncaaTournament: this.serializeBracket(this.state.ncaaTournament),
           ncaaSelection: this.state.ncaaSelection || null,
           postseasonHonors: this.state.postseasonHonors || null,
+          awardsSnapshot: this.state.awardsSnapshot || null,
           draftDeclarations: this.state.draftDeclarations,
           seasonHistory: this.state.seasonHistory,
           // Recruits who haven't played carry three all-zero stat blocks;
@@ -4555,7 +4559,7 @@ window.SimEngine = {
       return n ? this.NCAA_ROUND_NAMES[n - 1] : 'Selection Sunday';
     }
     if (s.regularSeasonDone) return s.confTourneyStep ? `Conf. ${String(this.CONF_TOURNEY_STEPS[s.confTourneyStep - 1] || 'tournaments').toLowerCase()}` : 'Conf. tournaments';
-    return s.week ? `Week ${s.week}` : 'Preseason';
+    return s.week ? this.weekTitle(s.week) : 'Preseason';
   },
 
   // Finds a team object by school name — schedule entries store school
@@ -4710,7 +4714,7 @@ window.SimEngine = {
   // a tournament's later rounds come after everything that leads up to them.
   orderedWeekGames(w) {
     return (this.state.schedule || []).filter(g => g.week === w)
-      .map((g, i) => ({ g, i, r: g.mteRound || 1, t: this.tipMinutes({ home: g.home, away: g.away, week: g.week, phase: g.isConf ? 'conf' : 'nonconf' }) }))
+      .map((g, i) => ({ g, i, r: g.mteRound || 1, t: this.tipStamp({ home: g.home, away: g.away, week: g.week, phase: g.isConf ? 'conf' : 'nonconf' }) }))
       .sort((a, b) => a.r - b.r || a.t - b.t || a.i - b.i)
       .map(x => x.g);
   },
@@ -6770,6 +6774,8 @@ window.SimEngine = {
   ],
 
   async runOffseason() {
+    // Keep the awards as they stand, before anyone leaves.
+    this.keepAwards();
     if (this.state.phase === 'Preseason') {
       alert("Simulate the regular season first before advancing to the offseason.");
       return;
@@ -8204,6 +8210,13 @@ window.SimEngine = {
     const national = !conf || conf === 'NATIONAL';
     const nat = document.getElementById('awardsNationalView'), cv = document.getElementById('awardsConfView');
     if (nat) nat.style.display = national ? '' : 'none';
+    if (nat) {
+      nat.classList.add('nais-honors');
+      let hero = nat.querySelector('.nais-hero');
+      if (!hero) { hero = document.createElement('header'); hero.className = 'nais-hero'; nat.insertBefore(hero, nat.firstChild); }
+      const yr = `${this.state.year}-${String(this.state.year + 1).slice(2)}`;
+      hero.innerHTML = `<img src="../assets/cutscene/awards/naismith.png" alt="Naismith Awards"><p>${yr} national honors</p>`;
+    }
     if (cv) cv.style.display = national ? 'none' : '';
     const sel = document.getElementById('awardConfFilter');
     if (sel && sel.value !== (conf || 'NATIONAL')) sel.value = conf || 'NATIONAL';
@@ -8215,8 +8228,71 @@ window.SimEngine = {
     this.updateAwardsTab();
   },
 
+  // The awards are worked out from the current rosters, so once players start
+  // leaving they're read from a copy taken when the season ended.
+  keptAwards() {
+    const s = this.state, k = s.awardsSnapshot;
+    return !this._keeping && s.ncaaDone && k && k.year === s.year ? k : null;
+  },
+
+  keepAwards() {
+    const s = this.state;
+    if (!s.ncaaDone || (s.offseasonStageIndex || 0) > 0 || this.keptAwards()) return;
+    const html = id => (document.getElementById(id) || {}).innerHTML || '';
+    if (!document.getElementById('nationalAwardsGrid')) return;
+    const view = s.selectedAwardConf;
+    this._keeping = true;
+    try {
+      s.selectedAwardConf = 'NATIONAL';
+      this.updateAwardsTab();
+      const kept = { year: s.year, postseason: html('postseasonHonors'), preseason: html('preseasonAwardsGrid'), national: html('nationalAwardsGrid'), aa: html('allAmericanContainer'), conf: {} };
+      [...new Set(s.teams.map(t => (t.conference || '').trim()))].filter(Boolean).forEach(c => {
+        this.renderConferenceAwards(c);
+        kept.conf[c] = html('confAwardsContainer');
+      });
+      s.awardsSnapshot = kept;
+    } finally {
+      this._keeping = false;
+      s.selectedAwardConf = view;
+      this.updateAwardsTab();
+    }
+  },
+
+  // Season Wrap-Up can show the whole Awards page: the page itself moves
+  // into the offseason screen, and goes back when you leave.
+  setWrapTab(tab) { this._wrapTab = tab; this.renderOffseasonOverlay(); },
+
+  mountWrapAwards() {
+    const slot = document.getElementById('wrapAwards'), tab = document.getElementById('awardsTab');
+    if (!slot || !tab) return;
+    this._awardsHome = { mark: document.createComment('awards'), active: tab.classList.contains('active') };
+    tab.parentNode.insertBefore(this._awardsHome.mark, tab);
+    slot.appendChild(tab);
+    tab.classList.add('active');
+    this.updateAwardsTab();
+  },
+
+  parkWrapAwards() {
+    const home = this._awardsHome, tab = document.getElementById('awardsTab');
+    if (!home || !tab) return;
+    home.mark.parentNode.insertBefore(tab, home.mark);
+    home.mark.remove();
+    tab.classList.toggle('active', home.active);
+    this._awardsHome = null;
+  },
+
   updateAwardsTab() {
     this.showAwardsView();
+    const kept = this.keptAwards();
+    if (kept) {
+      const put = (id, v) => { const el = document.getElementById(id); if (el) el.innerHTML = v; };
+      put('postseasonHonors', kept.postseason); put('preseasonAwardsGrid', kept.preseason);
+      put('nationalAwardsGrid', kept.national); put('allAmericanContainer', kept.aa);
+      const replay = document.getElementById('awardsReplay');
+      if (replay) replay.hidden = typeof Cutscene === 'undefined' || (this.state.offseasonStageIndex || 0) > 0;
+      if (this.state.selectedAwardConf && this.state.selectedAwardConf !== 'NATIONAL') this.renderConferenceAwards(this.state.selectedAwardConf);
+      return;
+    }
     this.renderPostseasonHonors();
     const preseasonEl = document.getElementById('preseasonAwardsGrid');
     if (preseasonEl) preseasonEl.innerHTML = this.renderPreseasonAwards();
@@ -8344,6 +8420,8 @@ window.SimEngine = {
       const yr = `${this.state.year}-${String(this.state.year + 1).slice(2)}`;
       hero.innerHTML = `${this.getConferenceLogoImg(confName, 'conf-hero-logo')}<p>${yr} conference honors</p>`;
     }
+    const kept = this.keptAwards();
+    if (kept && kept.conf[confName]) { confBodyEl.innerHTML = kept.conf[confName]; return; }
 
     if (!this.state.regularSeasonDone) {
       confBodyEl.innerHTML = `<p class="sub-text">Complete the season to view conference awards.</p>`;
@@ -8482,7 +8560,7 @@ window.SimEngine = {
           <img src="${this.getTeamLogo(team.school)}" class="award-logo" alt="">
           <div class="award-winner-info">
             <span class="award-winner-name">${this.esc(c.name)}</span>
-            <span class="award-winner-school clickable-school" onclick="SimEngine.goToTeamPage('${school}')">${this.esc(team.school)} (${team.simData.wins}-${team.simData.losses})</span>
+            <span class="award-winner-school clickable-school" onclick="SimEngine.closeOffseason();SimEngine.goToTeamPage('${school}')">${this.esc(team.school)} (${team.simData.wins}-${team.simData.losses})</span>
             <span class="award-winner-stats">${team.simData.confWins}-${team.simData.confLosses} in conference${exp}</span>
           </div>
         </div>
@@ -8838,7 +8916,8 @@ window.SimEngine = {
     let filtersHtml = `<div class="filters-container mb-1">`;
     filtersHtml += `<select id="scheduleWeekSelect" class="filter-select" onchange="SimEngine.setScheduleWeek(this.value)">`;
     for (let w = 1; w <= maxViewableWeek; w++) {
-      const label = (w > this.state.nonConfEnd ? `Conf Wk ${w}` : `Non-Conf Wk ${w}`) + (w === upcoming ? (this.state.weekOpen ? ' · In progress' : ' · Up next') : '');
+      const dates = this.weekDates(w);
+      const label = (w > this.state.nonConfEnd ? `Conf Wk ${w}` : `Non-Conf Wk ${w}`) + (dates ? ` · ${dates}` : '') + (w === upcoming ? (this.state.weekOpen ? ' · In progress' : ' · Up next') : '');
       filtersHtml += `<option value="${w}" ${w === viewWeek ? 'selected' : ''}>${label}</option>`;
     }
     filtersHtml += `</select>`;
@@ -9998,7 +10077,7 @@ window.SimEngine = {
     const g = (s.schedule || []).find(x => x.week === ref.week && x.home === ref.home && x.away === ref.away);
     if (g && g.mte) return { label: `${g.mteName} · ${g.mteLabel}`, neutral: true, big: 0.4 };
     const conf = g ? g.isConf : ref.phase === 'conf';
-    return { label: `Week ${ref.week}${conf && home ? ' · ' + home.conference : ' · Non-conference'}`, neutral: false, big: 0 };
+    return { label: `${this.weekTitle(ref.week)}${conf && home ? ' · ' + home.conference : ' · Non-conference'}`, neutral: false, big: 0 };
   },
 
   buildLiveGame(ref) {
@@ -10109,12 +10188,12 @@ window.SimEngine = {
   // Other results from the same slate, revealed during the broadcast.
   slateTicker(watched, slate, watching = []) {
     const res = [];
-    const myTip = this.tipMinutes(watched);
+    const myTip = this.tipStamp(watched);
     const rng = typeof LiveCore !== 'undefined' ? LiveCore.rngFrom(this.gameKey(watched) + '|ticker') : Math.random;
     const rankOf = sc => { const t = this.findTeam(sc); return t ? this.pollRankOf(t) : null; };
     // Only games that would have finished by some point in this broadcast,
     // and never one still on the watch list.
-    const ranked = slate.filter(r => !this.sameGame(r, watched) && !watching.some(w => this.sameGame(w, r)) && this.tipMinutes(r) - myTip <= 20);
+    const ranked = slate.filter(r => !this.sameGame(r, watched) && !watching.some(w => this.sameGame(w, r)) && this.tipStamp(r) - myTip <= 20);
     // A game further down this week's slate hasn't been played yet, and
     // can't be on the ticker.
     const scored = ranked.map(r => ({ r, ref: this.resolveGameRef(r), w: (rankOf(r.home) ? 30 - rankOf(r.home) : 0) + (rankOf(r.away) ? 30 - rankOf(r.away) : 0) }))
@@ -10130,7 +10209,7 @@ window.SimEngine = {
         awayRank: ref.phase === 'ncaa' ? (seeds[ref.away] || {}).seed : rankOf(ref.away),
         // A game that tipped earlier ends earlier in this one: a two-hour
         // window, so one that started an hour before is final at halftime.
-        at: Math.max(0.02, Math.min(1.05, 1 + (this.tipMinutes(r) - myTip) / 120 + (rng() - 0.5) * 0.1))
+        at: Math.max(0.02, Math.min(1.05, 1 + (this.tipStamp(r) - myTip) / 120 + (rng() - 0.5) * 0.1))
       });
     });
     return res;
@@ -10174,10 +10253,49 @@ window.SimEngine = {
     const local = roll < 0.2 ? [12, 14, 16][Math.floor(rng() * 3)] * 60 : 19 * 60 + [0, 0, 30, -30][Math.floor(rng() * 4)];
     return local + this.tzOf(ref.home) * 60;
   },
+  // ---------- The calendar ----------
+  seasonWeeks() { return this.state.confEnd || 19; },
+  weekDates(week) { return typeof CalendarCore === 'undefined' ? '' : CalendarCore.weekRange(this.state.year, week, this.seasonWeeks()); },
+  // "Week 13 · Jan 22–28"
+  weekTitle(week) { const d = this.weekDates(week); return d ? `Week ${week} · ${d}` : `Week ${week}`; },
+  // The day a game is played.
+  gameTime(ref) {
+    if (typeof CalendarCore === 'undefined') return null;
+    const year = this.state.year;
+    if (ref.phase === 'ncaa') {
+      const d = this.describeGame(ref);
+      // Not played yet: it belongs to the next round.
+      const t = this.state.ncaaTournament;
+      return CalendarCore.ncaaDate(year, d.label === 'NCAA Tournament' ? ((t && t.rounds) || []).length : d.round);
+    }
+    if (ref.phase === 'conftourney') {
+      const d = this.describeGame(ref);
+      const b = this.state.confTournaments && this.state.confTournaments[d.conference];
+      if (!b || d.round == null || d.round < 0) return CalendarCore.confDate(year, 3 - (this.state.confTourneyStep || 0));
+      return CalendarCore.confDate(year, (b.totalRounds || b.rounds.length) - 1 - d.round);
+    }
+    const schedule = this.state.schedule || [];
+    const key = `${year}|${ref.week}|${schedule.length}`;
+    let c = this._dayCache;
+    if (!c || c.schedule !== schedule || c.length !== schedule.length || c.year !== year) c = this._dayCache = { schedule, length: schedule.length, year, weeks: {} };
+    const days = c.weeks[ref.week] || (c.weeks[ref.week] = CalendarCore.weekDays(schedule.filter(g => g.week === ref.week)));
+    const day = days.has(CalendarCore.gameId(ref)) ? days.get(CalendarCore.gameId(ref)) : 5;
+    return CalendarCore.weekStart(year, ref.week, this.seasonWeeks()) + day * CalendarCore.DAY;
+  },
+  gameDate(ref) { const t = this.gameTime(ref); return t == null ? '' : CalendarCore.short(t); },
+  gameDay(ref) { const t = this.gameTime(ref); return t == null ? '' : CalendarCore.long(t); },
+
+  // Day and tip together, for putting games in the order they're played.
+  tipStamp(ref) {
+    const t = this.gameTime(ref);
+    return (t == null ? 0 : t / 60000) + this.tipMinutes(ref);
+  },
+
   tipLabel(ref) {
+    const day = this.gameDay(ref);
     const m = this.tipMinutes(ref) % (24 * 60);
     const h = Math.floor(m / 60), mm = String(m % 60).padStart(2, '0');
-    return `${((h + 11) % 12) + 1}:${mm} ${h < 12 ? 'AM' : 'PM'} ET`;
+    return `${day ? day + ' · ' : ''}${((h + 11) % 12) + 1}:${mm} ${h < 12 ? 'AM' : 'PM'} ET`;
   },
   sameGame(a, b) {
     return a && b && a.week === b.week && (a.phase || '') === (b.phase || '') &&
@@ -10206,7 +10324,7 @@ window.SimEngine = {
     this._watchQueue = q;
     if (!q.length) { if (bar) bar.remove(); return; }
     if (!bar) { bar = document.createElement('div'); bar.id = 'watchBar'; bar.className = 'watch-bar'; document.body.appendChild(bar); }
-    const sorted = q.slice().sort((a, b) => this.tipMinutes(a) - this.tipMinutes(b));
+    const sorted = q.slice().sort((a, b) => this.tipStamp(a) - this.tipStamp(b));
     bar.innerHTML = `<div class="wb-games">${sorted.map(r => `<span class="wb-game"><small>${this.tipLabel(r)}</small><img src="${this.getTeamLogo(r.away)}" class="xs-logo" alt="">${this.esc(this.shortSchool ? this.shortSchool(r.away) : r.away)} <i>at</i> <img src="${this.getTeamLogo(r.home)}" class="xs-logo" alt="">${this.esc(this.shortSchool ? this.shortSchool(r.home) : r.home)}</span>`).join('')}</div>
       <div class="wb-actions"><button type="button" class="spot-secondary" onclick="SimEngine._watchQueue=[];SimEngine.renderWatchBar();SimEngine.updateScheduleTab&&SimEngine.updateScheduleTab();">Clear</button>
       <button type="button" class="spot-primary" onclick="SimEngine.watchGames(SimEngine._watchQueue.slice())">&#9654; Watch ${q.length} game${q.length === 1 ? '' : 's'}</button></div>`;
@@ -10250,7 +10368,7 @@ window.SimEngine = {
       const n = p.played - before;
       this.toast(`Week ${this.state.week}: ${p.played} of ${p.total} games final`, `${n} game${n === 1 ? '' : 's'} played before and during your pick${live.length === 1 ? '' : 's'}. The rest waits until you watch or simulate it.`, 6000);
     }
-    const order = live.map(r => this.resolveGameRef(r)).filter(Boolean).sort((a, b) => this.tipMinutes(a) - this.tipMinutes(b));
+    const order = live.map(r => this.resolveGameRef(r)).filter(Boolean).sort((a, b) => this.tipStamp(a) - this.tipStamp(b));
     if (!order.length) { this.releaseLiveHold(); return; }
     this.closePlayerPage();
     const play = i => {
@@ -10788,11 +10906,15 @@ window.SimEngine = {
     const upcoming = this.upcomingWeek();
     const typeOf = ph => ph === 'ncaa' ? 'NCAA' : ph === 'conftourney' ? 'Conf. Tourney' : ph === 'conf' ? 'Conf' : 'Non-Conf';
     let rows = '';
-    logs.forEach(l => {
-      const ref = this.gameRefFromLog(team.school, l);
-      const d = l.phase === 'ncaa' || l.phase === 'conftourney' ? this.describeGame(ref).label.replace(/^NCAA Tournament · /, '').replace(/ · .*Region$/, '') : `Week ${l.week}`;
+    // Listed by date, whatever order the week's games were played in.
+    logs.map(l => ({ l, ref: this.gameRefFromLog(team.school, l) }))
+      .map(x => ({ ...x, at: this.tipStamp(x.ref) }))
+      .sort((x, y) => x.at - y.at)
+      .forEach(({ l, ref }) => {
+      const d = l.phase === 'ncaa' || l.phase === 'conftourney' ? this.describeGame(ref).label.replace(/^NCAA Tournament · /, '').replace(/ · .*Region$/, '') : '';
+      const when = this.gameDate(ref);
       rows += `<tr class="game-row" onclick="${this.openGameJs(ref.home, ref.away, ref.week, ref.phase)}" title="Box score and play-by-play">
-        <td class="bold-sub-text">${this.esc(d)}</td>
+        <td class="bold-sub-text">${when}${d ? `<small class="game-round">${this.esc(d)}</small>` : ''}</td>
         <td class="sub-text-sm">${l.phase === 'ncaa' || l.phase === 'conftourney' || l.neutral || l.isHome ? 'vs' : '@'}</td>
         <td><div class="team-cell-wrap"><img alt="" src="${this.getTeamLogo(l.opponent)}" class="xs-logo"><span>${this.esc(l.opponent)}</span></div></td>
         <td class="sub-text-sm">${l.event ? this.esc(l.event) : typeOf(l.phase)}</td>
@@ -10802,12 +10924,13 @@ window.SimEngine = {
     });
     this.state.schedule
       .filter(g => !g.played && (g.home === team.school || g.away === team.school))
-      .sort((x, y) => x.week - y.week)
-      .forEach(g => {
+      .map(g => ({ g, at: this.tipStamp({ home: g.home, away: g.away, week: g.week, phase: g.isConf ? 'conf' : 'nonconf' }) }))
+      .sort((x, y) => x.g.week - y.g.week || x.at - y.at)
+      .forEach(({ g }) => {
         const isHome = g.home === team.school;
         const opp = isHome ? g.away : g.home;
         rows += `<tr>
-          <td class="bold-sub-text">Week ${g.week}</td>
+          <td class="bold-sub-text">${this.gameDate({ home: g.home, away: g.away, week: g.week, phase: g.isConf ? 'conf' : 'nonconf' })}</td>
           <td class="sub-text-sm">${isHome ? 'vs' : '@'}</td>
           <td><div class="team-cell-wrap clickable-school" onclick="SimEngine.setTeamPageSelection('${this.jsArg(opp)}')"><img alt="" src="${this.getTeamLogo(opp)}" class="xs-logo"><span>${this.esc(opp)}</span></div></td>
           <td class="sub-text-sm">${g.mte ? this.esc(g.mteName) : g.isConf ? 'Conf' : 'Non-Conf'}</td>
@@ -10820,7 +10943,7 @@ window.SimEngine = {
       <button class="outline-btn mb-1" onclick="SimEngine.setTeamPageView('team')">&larr; Back to ${team.school}</button>
       ${this.teamHeadHtml({ school: team.school, season: '', subtitle: 'Game Log' })}
       <div class="table-scroll"><table class="data-table">
-        <thead><tr><th>Game</th><th></th><th>Opponent</th><th>Type</th><th>W/L</th><th>Score</th></tr></thead>
+        <thead><tr><th>Date</th><th></th><th>Opponent</th><th>Type</th><th>W/L</th><th>Score</th></tr></thead>
         <tbody>${rows || `<tr><td colspan="6" class="empty-table-msg">No games scheduled yet.</td></tr>`}</tbody>
       </table></div>`;
   },
@@ -12100,7 +12223,12 @@ window.SimEngine = {
         <span class="wrap-line">${p.ppg}<small>ppg</small> ${p.rpg}<small>rpg</small> ${p.apg}<small>apg</small></span></li>` : '';
     const declared = (s.draftDeclarations || []).length;
     const idx = s.offseasonStageIndex || 0;
-    return `<div class="wrap-grid">
+    const awards = this._wrapTab === 'awards';
+    const tabs = `<div class="seg wrap-seg" role="tablist" aria-label="Season Wrap-Up">
+      <button type="button" role="tab" aria-selected="${!awards}" class="${awards ? '' : 'on'}" onclick="SimEngine.setWrapTab('summary')">Summary</button>
+      <button type="button" role="tab" aria-selected="${awards}" class="${awards ? 'on' : ''}" onclick="SimEngine.setWrapTab('awards')">All awards</button></div>`;
+    if (awards) return `${tabs}<div id="wrapAwards" class="ncaa-app"></div>`;
+    return `${tabs}<div class="wrap-grid">
       <div class="card wrap-champ">
         <img src="${this.getTeamLogo(w.champ)}" class="wrap-champ-logo" alt="">
         <div class="wrap-champ-text">
@@ -12302,7 +12430,8 @@ window.SimEngine = {
     if (k === 'confT') return 'Conference tournaments';
     if (k === 'pre') return 'Preseason';
     const total = s.confEnd || 15;
-    return `Week ${s.week} of ${total} · ${k === 'conf' ? 'Conference play' : 'Non-conference'}`;
+    const dates = this.weekDates(s.week);
+    return `Week ${s.week} of ${total}${dates ? ' · ' + dates : ''} · ${k === 'conf' ? 'Conference play' : 'Non-conference'}`;
   },
 
   seasonProgress() {
@@ -12434,7 +12563,7 @@ window.SimEngine = {
         .filter(x => x.ranked).sort((a, b) => a.weight - b.weight).slice(0, 5);
       if (title) title.textContent = 'Games to Watch';
       const wp = s.weekOpen ? this.weekProgress(next) : null;
-      if (sub) sub.textContent = wp ? `Week ${next} · ${wp.played} of ${wp.total} games final` : `Week ${next}`;
+      if (sub) sub.textContent = wp ? `${this.weekTitle(next)} · ${wp.played} of ${wp.total} games final` : this.weekTitle(next);
       el.innerHTML = games.length ? `<ul class="watch-list">${games.map(({ g }) => `<li>${team(g.away)}<span class="watch-at">at</span>${team(g.home)}${g.isConf ? '<span class="watch-tag">Conf</span>' : ''}<span class="watch-tip">${this.tipLabel({ home: g.home, away: g.away, week: g.week, phase: g.isConf ? 'conf' : 'nonconf' })}</span>${this.watchListBtn(g.home, g.away, g.week, g.isConf ? 'conf' : 'nonconf')}<button type="button" class="watch-btn sm" onclick="${this.watchGameJs(g.home, g.away, g.week, g.isConf ? 'conf' : 'nonconf')}" aria-label="Watch ${this.esc(g.away)} at ${this.esc(g.home)} live">&#9654; Watch</button></li>`).join('')}</ul>`
         : `<p class="sub-text-sm">${s.weekOpen ? 'No more ranked teams play this week. Finish the week to move on.' : 'No ranked teams play next week.'}</p>`;
       return;
@@ -12556,6 +12685,7 @@ window.SimEngine = {
 
   closeOffseason() {
     const overlay = document.getElementById('offseasonOverlay');
+    this.parkWrapAwards();
     if (overlay) overlay.style.display = 'none';
     document.body.classList.remove('offseason-open');
     this.watchForDraft(false);
@@ -12588,6 +12718,8 @@ window.SimEngine = {
     const s = this.state;
     const idx = s.offseasonStageIndex || 0;
     const view = s.offseasonStage || 'champion';
+    this.parkWrapAwards();
+    this.keepAwards();
 
     const yearEl = document.getElementById('offseasonYear');
     if (yearEl) {
@@ -12640,6 +12772,7 @@ window.SimEngine = {
       : view === 'rosters' ? this.renderOffseasonRosters()
       : this.renderOffseasonChampion();
     el.innerHTML = `<div class="rp-rise">${body}</div>`;
+    if (view === 'champion') this.mountWrapAwards();
     if (view === 'transfers') this.mountPortalBoard();
   },
 
