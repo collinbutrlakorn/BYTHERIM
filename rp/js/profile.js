@@ -131,10 +131,71 @@ const RPProfile = (() => {
       .replace(/^(1st|2nd|3rd|First|Second|Third) Team All-American/, 'Naismith $1 Team AA').replace(/All-American/g, 'AA').replace(/^National POY$/, 'Naismith POY').replace(/^National DPOY$/, 'Naismith DPOY').replace(/^Preseason /, 'Pre. ').replace(/Freshman of the Year/g, 'Freshman of Yr')
       .replace(/Defensive Player of the Year/g, 'DPOY').replace(/Player of the Year/g, 'POY').replace(/ Tournament /g, ' Tourney ');
   }
+  // Accolades are pills in the colours of whoever gives them, their logo on
+  // them. A conference: [logo file, fill, edge, text, logo sits bare].
+  const CONF_PILLS = {
+    'A-10': ['a10', '#b51822', '#ff7a80'], ACC: ['acc', '#013ca6', '#a5a9ab'], AAC: ['aac', '#0f2440', '#e1252b'], American: ['aac', '#0f2440', '#e1252b'],
+    'America East': ['aec', '#25104a', '#f0353f'], ASUN: ['asun', '#1a1a1a', '#f2dd14', '#f2dd14', true], 'Big 12': ['big12', '#c41f2b', '#ff8489'],
+    'Big East': ['bigeast', '#0f3d85', '#dc2338'], 'Big Sky': ['bigsky', '#0a3a9a', '#3acae2'], 'Big South': ['bigsouth', '#0a5f93', '#e26a22'],
+    'Big Ten': ['bigten', '#0b2341', '#0088ce'], 'Big West': ['bigwest', '#1d1d1f', '#8a8f98'], CAA: ['caa', '#0a2252', '#8fa3c4'],
+    'Conference USA': ['cusa', '#0c2340', '#dc2352'], CUSA: ['cusa', '#0c2340', '#dc2352'], 'C-USA': ['cusa', '#0c2340', '#dc2352'],
+    'Horizon League': ['horizonleague', '#1d1d1f', '#f7941d'], Horizon: ['horizonleague', '#1d1d1f', '#f7941d'], 'Ivy League': ['ivyleague', '#1d5138', '#b9d3c4'], Ivy: ['ivyleague', '#1d5138', '#b9d3c4'],
+    MAAC: ['maac', '#0a529a', '#e23a3a'], MAC: ['mac', '#0b2340', '#0f9a3e'], MEAC: ['meac', '#522282', '#fab222'],
+    'Missouri Valley': ['mvc', '#8d0a1c', '#5b8ac4'], 'Mountain West': ['mw', '#4f2683', '#a9adb3'], NEC: ['nec', '#0a4f97', '#82b2ca'],
+    'Ohio Valley': ['ovc', '#8f0f3a', '#cab282'], 'Pac-12': ['pac12', '#1a1a1c', '#8a8f98'], 'Patriot League': ['patriotleague', '#0a3a6a', '#e22222'], Patriot: ['patriotleague', '#0a3a6a', '#e22222'],
+    'Sun Belt': ['sbc', '#0a2240', '#fa9a0a'], SEC: ['sec', '#ffd046', '#ffd046', '#003a70', true], Southland: ['slc', '#2a2115', '#ca9a52'],
+    Southern: ['socon', '#0a3a9a', '#9ab2ca'], SoCon: ['socon', '#0a3a9a', '#9ab2ca'], 'The Summit': ['summitleague', '#0a3a9a', '#e2e6ee'], 'Summit League': ['summitleague', '#0a3a9a', '#e2e6ee'],
+    SWAC: ['swac', '#a3191f', '#ff7a80'], UAC: ['wac', '#82223a', '#c9a0ac'], WAC: ['wac', '#82223a', '#c9a0ac'], 'West Coast': ['wcc', '#0f5f73', '#27cedb'], WCC: ['wcc', '#0f5f73', '#27cedb']
+  };
+  const pill = (logo, fill, edge, ink = '#fff', bare = false) => ({ logo, fill, edge, ink, bare });
+  const CUTS = '../assets/cutscene/awards/';
+  const NAISMITH = pill(CUTS + 'naismith.png', '#0c1b2b', '#ff9a3d', '#fff', true);
+  const MADNESS = pill('img/march-madness.png', '#0a2a52', '#1e88e5', '#fff', true);
+  const EVENTS = [
+    [/McDonald/i, pill('../mcdaag.png', '#8d1014', '#ffc72c', '#fff', true)],
+    [/Jordan Brand/i, pill('../jbc.png', '#141414', '#a8915f', '#fff', true)],
+    [/Hoop Summit/i, pill('../nikehoopsummit.png', '#161616', '#ef3b2d')],
+    [/Gatorade/i, pill(CUTS + 'gatorade.png', '#c2440f', '#ff9a5c')],
+    [/MaxPreps/i, pill(CUTS + 'maxpreps.png', '#05070d', '#d61f2c', '#fff', true)],
+    [/Wootten/i, pill(CUTS + 'wootten.png', '#3a2412', '#e8842c', '#fff', true)],
+    [/Mr\.? Basketball|High School/i, pill('', '#1c2233', '#4faef5')],
+    [/^Naismith (National )?(High School )?Player/i, NAISMITH],
+    [/^National Champion/i, pill('img/ncaa-trophy.png', '#4a3608', '#e0b23c', '#fff', true)],
+    [/Final Four|Region MOP|NCAA /i, MADNESS],
+    [/^National |All-American|Naismith|Cousy|Jerry West|Julius Erving|Karl Malone|Abdul-Jabbar/i, NAISMITH]
+  ];
+  const CONF_TEXT = [/^(?:(?:1st|2nd|3rd|First|Second) Team )?All-(.+?)(?: (?:First|Second) Team)?$/,
+    /^(.+?) (?:POY|DPOY|Player of the Year|Defensive Player of the Year|Freshman of the Year|Sixth Man of the Year|Most Improved|All-Freshman Team|All-Defensive Team|Tournament MOP)$/];
+  // The look an accolade wears, and what it says once the logo has said the rest.
+  function awardPill(text) {
+    const raw = String(text), pre = /^Preseason /i.test(raw), t = raw.replace(/^Preseason /i, '');
+    let look = null, label = t;
+    for (const re of CONF_TEXT) {
+      const m = t.match(re), c = m && CONF_PILLS[m[1]];
+      // "All-American" is the national team, not the American Conference.
+      if (!c || /All-American$/.test(t)) continue;
+      look = pill(`../conferencelogos/${c[0]}.png`, c[1], c[2], c[3], c[4]);
+      // "ACC DPOY" is just "DPOY" beside the ACC's logo; "All-ACC" stays.
+      if (t.startsWith(`${m[1]} `)) label = t.slice(m[1].length + 1);
+      break;
+    }
+    if (!look) {
+      const hit = EVENTS.find(e => e[0].test(t));
+      look = hit ? hit[1] : pill('', '#1c2233', '#4faef5');
+      if (look === NAISMITH) label = label.replace(/^Naismith /, '').replace(/^National (?=Player|POY|DPOY|Defensive|Freshman)/, '');
+    }
+    label = label.replace(/Defensive Player of the Year/g, 'DPOY').replace(/Player of the Year/g, 'POY').replace(/Freshman of the Year/g, 'Freshman of the Yr')
+      .replace(/Sixth Man of the Year/g, 'Sixth Man').replace(/Tournament /g, 'Tourney ').replace(/^Final Four Most Outstanding Player$/, 'Final Four MOP').replace(/ All-American Game$/, ' All-American').replace(/^NCAA /, '');
+    return { ...look, label: pre ? `Pre. ${label}` : label, pre };
+  }
   function awards(list) {
     if (!list || !list.length) return '';
-    return `<div class="pf-awards">${list.map(h => `<span class="pf-award${/preseason/i.test(h.text) ? ' is-preseason' : ''}" title="${esc(`${seasonLabel(h.year)} ${h.text}`)}">
-      <b>${seasonLabel(h.year).slice(2)}</b>${esc(shortAward(h.text))}</span>`).join('')}</div>`;
+    return `<ul class="pf-awards" aria-label="Accolades">${list.map(h => {
+      const a = awardPill(h.text);
+      return `<li class="pf-award${a.pre ? ' is-preseason' : ''}" style="--aw:${a.fill};--aw-edge:${a.edge};--aw-ink:${a.ink}" title="${esc(`${seasonLabel(h.year)} ${h.text}`)}">
+        ${a.logo ? `<i class="pf-award-logo${a.bare ? ' bare' : ''}"><img src="${a.logo}" alt="" onerror="this.parentNode.remove()"></i>` : ''}
+        <span><b>${seasonLabel(h.year).slice(2)}</b>${esc(a.label)}</span></li>`;
+    }).join('')}</ul>`;
   }
 
   function summaryTable(d) {
@@ -163,8 +224,7 @@ const RPProfile = (() => {
           ${typeof LeadersCore !== 'undefined' ? LeadersCore.legend() : ''}`)
       : card('Season stats', '<p class="pf-empty">No games played yet this season.</p>');
     const recent = (d.games || []).slice(-5).reverse();
-    return `${awards(d.awards)}
-      ${summaryTable(d)}
+    return `${summaryTable(d)}
       ${stats}
       ${recent.length ? card('Recent games', gameTable(recent, true), '<button type="button" class="pf-link" onclick="RPProfile.tab(this, \'log\')">All games &rarr;</button>') : ''}`;
   }
@@ -329,6 +389,7 @@ const RPProfile = (() => {
             ${school}${bio}${pick}
           </div>
         </div>
+        ${awards(d.awards)}
       </div>
       ${d.actions ? `<div class="pf-actions">${d.actions}</div>` : ''}
       ${d.notices || ''}
@@ -360,7 +421,7 @@ const RPProfile = (() => {
   // Start again from the first tab the next time anyone is opened.
   const reset = () => { view.id = null; };
 
-  return { render, tab, seg, reset, career, shortAward, hsRecord };
+  return { render, tab, seg, reset, career, shortAward, awardPill, hsRecord };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = RPProfile;

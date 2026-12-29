@@ -12,10 +12,10 @@
 :root[data-theme="light"] .pf-wordmark { background: #0c0e13; padding: 3px 8px; }
 .pf-back { flex: none; margin: 0; background: none; border: 0; color: var(--accent); font: 700 0.86rem/1 'Barlow Semi Condensed', sans-serif; text-transform: uppercase; letter-spacing: 0.4px; padding: 0.55rem 0; cursor: pointer; }
 
-.pf-head { display: flex; gap: 0.9rem; align-items: flex-start; }
+.pf-head { display: flex; flex-wrap: wrap; gap: 0.9rem; align-items: flex-start; }
 .pf-photo { flex: none; width: 96px; height: 124px; overflow: hidden; }
 .pf-photo img { width: 100%; height: 100%; object-fit: cover; object-position: top center; display: block; }
-.pf-id { min-width: 0; flex: 1; }
+.pf-id { min-width: 0; flex: 1 1 0; }
 .pf .pf-name { font-size: clamp(1.7rem, 5.5vw, 2.3rem); font-weight: 800; line-height: 1.05; margin: 0 0 0.3rem; text-transform: none; letter-spacing: 0; overflow-wrap: anywhere; }
 .pf-name span { color: var(--text-muted); font-weight: 600; }
 .pf-lines p { margin: 0; font-size: 0.93rem; line-height: 1.45; overflow-wrap: anywhere; }
@@ -45,11 +45,20 @@
 .pf-note { color: var(--text-muted); font-size: 0.85rem; }
 .pf-empty { color: var(--text-muted); }
 
-.pf-awards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.15rem 0.8rem; }
-@media (min-width: 720px) { .pf-awards { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-.pf-award { display: flex; align-items: baseline; gap: 0.35rem; font-size: 0.88rem; line-height: 1.25; min-width: 0; font-weight: 600; }
-.pf-award b { flex: none; font-weight: 800; color: var(--accent); }
-.pf-award.is-preseason { color: var(--text-muted); font-weight: 500; }
+.pf-awards { list-style: none; margin: 0; padding: 0; flex: 1 1 100%; min-width: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 0.4rem; align-content: start; }
+.pf-award { display: flex; align-items: center; gap: 0.5rem; min-width: 0; min-height: 44px; padding: 4px 0.8rem 4px 5px; border-radius: 999px; background: var(--aw); border: 1px solid var(--aw-edge); color: var(--aw-ink); }
+.pf-award-logo { flex: none; display: flex; align-items: center; justify-content: center; width: 50px; height: 32px; padding: 3px 6px; border-radius: 999px; background: #fff; }
+.pf-award-logo.bare { background: none; padding: 0; }
+.pf-award .pf-award-logo img { max-width: 100%; max-height: 100%; width: auto; height: auto; object-fit: contain; }
+.pf-award > span { display: flex; flex-direction: column; min-width: 0; font: 700 0.86rem/1.1 'Barlow Semi Condensed', sans-serif; }
+.pf-award > span:only-child { padding-left: 0.6rem; }
+.pf-award b { font-size: 0.7rem; font-weight: 600; opacity: 0.8; }
+.pf-award.is-preseason { background: transparent; border-style: dashed; color: var(--text-muted); border-color: var(--border); }
+.pf-award.is-preseason .pf-award-logo.bare { background: var(--aw); padding: 3px 6px; }
+@media (min-width: 860px) {
+  .pf-head .pf-id { flex: 0 1 auto; min-width: 250px; max-width: 360px; }
+  .pf-head .pf-awards { flex: 1 1 320px; margin-left: 0.6rem; }
+}
 
 .pf-summary { width: 100%; border-collapse: collapse; text-align: center; border-top: 2px solid var(--border); border-bottom: 1px solid var(--border); }
 .pf-summary th { font-size: 0.72rem; color: var(--text-muted); text-transform: uppercase; padding: 0.4rem 0.3rem 0.15rem; }
