@@ -2463,6 +2463,12 @@ window.SimEngine = {
     people.forEach(p => {
       const raw = byKey.get(key(p.name, p.recClassYear)) || (p.recClassYear ? null : byName.get(String(p.name || '').trim().toLowerCase()));
       if (!raw) return;
+      // A player who had nothing on file when he was added picks up the
+      // playstyle of what's there now (his report and stat lines).
+      if (!p.playstyle) {
+        const made = this.normalizePlayerObj(raw, true).playstyle;
+        if (made) { p.playstyle = made; n++; }
+      }
       const real = this.recruitProduction(raw);
       if (real) {
         const ps = p.playstyle || { ...this.playstyleValues(null), base: this.playstyleValues(null) };

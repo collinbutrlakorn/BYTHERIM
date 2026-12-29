@@ -977,6 +977,19 @@
     return { strengths: strengths.join(', '), weaknesses: weaknesses.join(', '), scouting };
   }
 
+  // A sheet player with no report at all (no scouting, strengths or
+  // weaknesses) is given one, the same kind generated players get. It comes
+  // from his name and class, so it reads the same on every page and visit.
+  // One written word of any of the three and his report is left alone.
+  function fillReport(r, year, K) {
+    const text = k => String(r[K(k)] || '').trim();
+    const blank = k => !text(k) || /^n\/a$/i.test(text(k));
+    if (!text('name') || !['scouting', 'strengths', 'weaknesses'].every(blank)) return;
+    const made = profileText(rngFor(`report|${year}|${text('name').toLowerCase()}`), (text('pos') || 'SF').toUpperCase().split('/')[0]);
+    ['scouting', 'strengths', 'weaknesses'].forEach(k => { r[K(k)] = made[k]; });
+    r.__madeUpReport = true;
+  }
+
   // ---------- a class ----------
   // sheetRows: the sheet's domestic rows for this class (row objects in
   // the caller's key style). Returns the generated rows, and writes each
@@ -1078,6 +1091,7 @@
       fillBlanks(r, year, K);
       if (!r.__madeUpSchool) settleHometown(r, K);
       settleAau(r, K, aauCounts);
+      fillReport(r, year, K);
       settleStats(r, K, ['hs', 'aau', 'fiba']);
     });
     for (let slot = 1; slot <= SLOTS && j < POOL; slot++) {
@@ -1310,6 +1324,8 @@
     const pos = String(r[K('pos')] || 'SF').toUpperCase();
     const rating = parseFloat(r[K('rating')]);
     levels.forEach(lvl => {
+      // Stats you wrote are never bent to fit a made-up report.
+      if (r.__madeUpReport && String(get(`${lvl}_ppg`) || '').trim()) return;
       if (fitLine(get, set, lvl, pos, report, name)) return;
       const blank = !String(get(`${lvl}_ppg`) || '').trim() && !String(get(`${lvl}_gp`) || '').trim();
       // High school and AAU are lines every prospect has.
@@ -1355,6 +1371,7 @@
     abroad.forEach(r => {
       const y = Number(String(r[K('classYear')] || r.__tab).trim()) || Number(r.__tab);
       fillBlanks(r, y, K);
+      fillReport(r, y, K);
       const rt = parseFloat(r[K('rating')]);
       if (!isNaN(rt)) r[K('stars')] = starsFor(rt) ? String(starsFor(rt)) : '';
       settleStats(r, K, ['intl', 'fiba']);
