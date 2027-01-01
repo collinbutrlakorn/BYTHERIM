@@ -66,7 +66,10 @@ window.SimEngine = {
     returningPlayers: [],   // early entrants who withdrew and came back
     seasonInitialized: false,
     scheduleViewWeek: 1,
-    weekOpen: false,        // part of this week's slate has been played (watched games), the rest waits
+    weekOpen: false,        // some of this week's days have been played, the rest are still to come
+    confOpen: false,        // conference tournaments: the first day's play-in games are in
+    lastDay: null,          // the date (a timestamp) of the last day played
+    lastDaySummary: null,   // what happened on it
     teamPageSelection: '',
     teamPageView: 'current',
     teamStatSortCol: 'ppg',
@@ -272,6 +275,7 @@ window.SimEngine = {
     this.state.seasonInitialized = false;
     this.state.scheduleViewWeek = 1;
     this.state.weekOpen = false;
+    this.clearDay();
   },
 
   async loadSavedGame() {
@@ -285,6 +289,9 @@ window.SimEngine = {
           this.state.year = savedState.currentYear || 2028;
           this.state.week = savedState.currentWeek || 0;
           this.state.weekOpen = !!savedState.weekOpen;
+          this.state.confOpen = !!savedState.confOpen;
+          this.state.lastDay = savedState.lastDay || null;
+          this.state.lastDaySummary = savedState.lastDaySummary || null;
           this.state.phase = savedState.currentPhase || 'Preseason';
           this.state.simCompleted = savedState.simCompleted || false;
           this.state.schedule = savedState.schedule || [];
@@ -380,6 +387,7 @@ window.SimEngine = {
 
             this.state.teams = savedTeams;
             this.state.activePlayers = savedPlayers;
+            this._playersStored = true;
             this.refreshPrestige();
             this.backfillHonors();
             // Pending recruits aren't saved on their own; rebuild them from
@@ -433,6 +441,8 @@ window.SimEngine = {
       champion: bracket.champion ? { school: bracket.champion.school } : null,
       playIn: (bracket.playIn || []).map(slimGame),
       rounds: (bracket.rounds || []).map(round => round.map(slimGame)),
+      // A round with a day still to play: the games in so far.
+      ...(bracket.today ? { today: { round: bracket.today.round, games: bracket.today.games.map(g => (g ? slimGame(g) : null)) } } : {}),
       seeds: bracket.seeds || null,
       // Still being played: its size and who's left, in bracket order.
       ...(bracket.totalRounds ? { totalRounds: bracket.totalRounds } : {}),
@@ -444,6 +454,8 @@ window.SimEngine = {
   async saveStateToDB() {
     // Skipping ahead saves once, at the end, not after every week.
     if (this._skipping) { this._skipDirty = true; return; }
+    // While the season moves on, everything is written once, at the end.
+    if (this._deferSave) { this._saveWanted = true; return; }
     this.scheduleCloudSync();
     this.maybeOfferAccount();
     if (typeof db === 'undefined' || !db.leagueState) return;
@@ -461,6 +473,10 @@ window.SimEngine = {
           currentYear: this.state.year,
           currentWeek: this.state.week,
           weekOpen: !!this.state.weekOpen,
+          confOpen: !!this.state.confOpen,
+          lastDay: this.state.lastDay || null,
+          lastDaySummary: this.state.lastDaySummary || null,
+          nextSim: this.nextSim(),
           currentPhase: this.state.phase,
           simCompleted: this.state.simCompleted,
           schedule: this.state.schedule,
@@ -562,10 +578,19 @@ window.SimEngine = {
           return rest;
         });
         await db.teams.bulkAdd(slimTeams);
-        await db.players.clear();
-        await db.players.bulkAdd(this.state.activePlayers);
+        // In the middle of a week only the players on teams that played have
+        // changed, so only they are written; the rest are already there.
+        const only = this._savePlayers;
+        if (only && this._playersStored && db.players.bulkPut) {
+          await db.players.bulkPut(this.state.activePlayers.filter(p => only.has(p.school)));
+        } else {
+          await db.players.clear();
+          await db.players.bulkAdd(this.state.activePlayers);
+        }
       });
+      this._playersStored = true;
     } catch (err) {
+      this._playersStored = false;
       console.error("Failed to save state to IndexedDB:", err);
     }
   },
@@ -3698,6 +3723,7 @@ window.SimEngine = {
     this.state.maxWeeks = confEnd;
     this.state.scheduleViewWeek = 1;
     this.state.weekOpen = false;
+    this.clearDay();
 
     // Both depend on the finished schedule and on every team's rating,
     // so they run here rather than during roster construction.
@@ -4474,14 +4500,22 @@ window.SimEngine = {
     const el = document.getElementById('simSpinner');
     if (!el) return;
     const elapsed = Date.now() - (this._spinnerShownAt || 0);
-    if (elapsed < 650) await new Promise(r => setTimeout(r, 650 - elapsed));
+    if (elapsed < 250) await new Promise(r => setTimeout(r, 250 - elapsed));
     el.classList.remove('active');
     const btn = document.getElementById('simWeekBtn');
     if (btn) btn.classList.remove('busy');
   },
 
-  async simulateWeek(opts = {}) {
-    if (!opts.through) this.track('rp_sim_week');
+  // ---------- Moving the season on ----------
+  //
+  // simulateDay plays the next day with games on it, which is what the main
+  // button does. simulateWeek plays the larger step: the rest of the week, a
+  // stage of the conference tournaments, or a round of the NCAA Tournament.
+  simulateDay(opts = {}) { return this.advanceSeason({ ...opts, day: true }); },
+  simulateWeek(opts = {}) { return this.advanceSeason(opts); },
+
+  async advanceSeason(opts = {}) {
+    if (!opts.through) this.track(opts.day ? 'rp_sim_day' : 'rp_sim_week');
     if (this.state.teams.length === 0) {
       alert("No active teams detected. Please refresh or check data sources.");
       return;
@@ -4497,35 +4531,106 @@ window.SimEngine = {
       this.initSeasonData();
     }
 
-    if (!this.state.regularSeasonDone) {
-      await this.simulateRegularSeasonWeek(opts);
-      // Watching a game plays only what comes before it. The calendars that
-      // move with the week wait until its last game is in.
-      if (this.state.weekOpen) return;
-    } else if (!this.state.confChampsDone) {
-      await this.simulateConferenceChampionships();
-    } else if (!this.state.ncaaDone) {
-      await this.simulateNCAATournament();
+    this._deferSave = true;
+    this._saveWanted = false;
+    this._savePlayers = null;
+    this._playedNow = new Set();
+    try {
+      if (!this.state.regularSeasonDone) {
+        await this.simulateRegularSeasonWeek(opts);
+      } else if (!this.state.confChampsDone) {
+        await this.simulateConferenceChampionships(opts);
+      } else if (!this.state.ncaaDone) {
+        await this.simulateNCAATournament(opts);
+      }
+      // The high-school season, recruiting and the international pros keep the
+      // same calendar, a day at a time.
+      this.advanceHsCalendar();
+      this.updateProSeasons();
+      await this.saveHsState();
+    } finally { this._deferSave = false; }
+    if (this._saveWanted) await this.saveStateToDB();
+    this._savePlayers = this._playedNow = null;
+  },
+
+  clearDay() { Object.assign(this.state, { confOpen: false, lastDay: null, lastDaySummary: null }); },
+
+  // ---------- The next day ----------
+  // Days left before the conference championship games when play resumes: 4
+  // for the play-in games of the biggest leagues, 0 for the finals.
+  confDaysLeft() {
+    const s = this.state;
+    if (s.confTourneyStep) return Math.max(0, 3 - s.confTourneyStep);
+    if (s.confOpen) return 3;
+    const n = {};
+    s.teams.forEach(t => { const c = t.conference || 'Independent'; n[c] = (n[c] || 0) + 1; });
+    return Object.values(n).some(x => x > 16) ? 4 : 3;
+  },
+  // The date the main button plays next (a timestamp), or null once the
+  // season is over.
+  nextSimDay() {
+    const s = this.state;
+    if (typeof CalendarCore === 'undefined' || !s.teams.length || s.ncaaDone) return null;
+    if (!s.regularSeasonDone) {
+      const w = this.upcomingWeek();
+      const g = w && this.orderedWeekGames(w).find(x => !x.played && this.findTeam(x.home) && this.findTeam(x.away));
+      return g ? this.gameTime(this.refOf(g)) : w ? CalendarCore.weekStart(s.year, w, this.seasonWeeks()) : null;
     }
-    // The high-school season and the international pros move with it.
-    this.advanceHsCalendar();
-    this.updateProSeasons();
-    await this.saveHsState();
+    if (!s.confChampsDone) return CalendarCore.confDate(s.year, this.confDaysLeft());
+    const next = this.upcomingNcaaGames();
+    return next.length ? next.reduce((m, g) => Math.min(m, g.at), Infinity) : null;
+  },
+  // The button's label and where the season stands, for this page and (saved
+  // with the universe) for the Recruiting page's copy of the button.
+  nextSim() {
+    const t = this.nextSimDay();
+    if (t == null) return null;
+    return { t, label: `Sim ${CalendarCore.long(t)}`, where: this.nextUpText() };
+  },
+  nextUpText() {
+    const s = this.state;
+    if (!s.regularSeasonDone) return `Week ${this.upcomingWeek() || s.week}`;
+    if (!s.confChampsDone) return `Conf. tournaments · ${['Championship games', 'Semifinals', 'Quarterfinals', 'Second round', 'First round'][this.confDaysLeft()]}`;
+    const t = s.ncaaTournament;
+    return t && (t.playIn || []).length + t.rounds.length ? (this.NCAA_ROUND_NAMES[t.rounds.length] || 'NCAA Tournament') : 'First Four';
+  },
+  refOf(g) { return { home: g.home, away: g.away, week: g.week, phase: g.isConf ? 'conf' : 'nonconf' }; },
+  // Days of a week (timestamps), and its games on one of them.
+  weekDayList(w) {
+    const t0 = CalendarCore.weekStart(this.state.year, w, this.seasonWeeks());
+    return [0, 1, 2, 3, 4, 5, 6].map(i => t0 + i * CalendarCore.DAY);
+  },
+  gamesOnDay(w, t) { return this.orderedWeekGames(w).filter(g => this.gameTime(this.refOf(g)) === t); },
+
+  // Plays every day up to and including this date.
+  async simThrough(t) {
+    if (this.isSimBusy()) return;
+    this._simBusy = true;
+    this.showSimSpinner(`Simulating to ${CalendarCore.long(t)}…`);
+    await new Promise(r => setTimeout(r, 30));
+    try {
+      for (let n = 0; n < 60; n++) {
+        const d = this.nextSimDay();
+        if (d == null || d > t) break;
+        await (this.state.regularSeasonDone ? this.simulateDay() : this.advanceSeason({ until: t }));
+      }
+    } finally { this._simBusy = false; await this.hideSimSpinner(); }
   },
 
   // The high-school calendar and the pros change after the main save has
   // already run, so they're written on their own.
   async saveHsState() {
     if (this._skipping) { this._skipDirty = true; return; }
+    if (this._deferSave) { this._saveWanted = true; return; }
     try {
       if (typeof db !== 'undefined' && db.leagueState && db.leagueState.update) {
-        await db.leagueState.update(1, { hsCalendar: this.state.hsCalendar || null, prep: this.state.prep || null, prepPrev: this.state.prepPrev || null, prepHistory: this.state.prepHistory || [], prepPast: this.state.prepPast || [], classFinals: this.state.classFinals || {}, recruitingLive: this.liveRecruitingSnapshot(), proPlayers: this.state.proPlayers || [], clubSeason: this.state.clubSeason || null, savedAt: this.stampSave() });
+        await db.leagueState.update(1, { hsCalendar: this.state.hsCalendar || null, prep: this.state.prep || null, prepPrev: this.state.prepPrev || null, prepHistory: this.state.prepHistory || [], prepPast: this.state.prepPast || [], classFinals: this.state.classFinals || {}, recruitingLive: this.liveRecruitingSnapshot(), proPlayers: this.state.proPlayers || [], clubSeason: this.state.clubSeason || null, nextSim: this.nextSim(), savedAt: this.stampSave() });
       }
     } catch (e) { console.warn('Saving the high-school calendar:', e); }
   },
 
   // ---------- Two pages, one save ----------
-  // The Recruiting page's Sim Week button runs this engine against the same
+  // The Recruiting page's sim button runs this engine against the same
   // save. Every write is stamped, so a page that didn't make the latest one
   // knows to read the save again before it writes over it.
   stampSave() {
@@ -4561,11 +4666,12 @@ window.SimEngine = {
     const s = this.state;
     if (s.ncaaDone) return 'April';
     if (s.confChampsDone) {
-      const n = s.ncaaTournament ? s.ncaaTournament.rounds.length : 0;
-      return n ? this.NCAA_ROUND_NAMES[n - 1] : 'Selection Sunday';
+      const t = s.ncaaTournament, n = t ? t.rounds.length : 0;
+      if (t && t.today) return this.NCAA_ROUND_NAMES[n] || 'NCAA Tournament';
+      return n ? this.NCAA_ROUND_NAMES[n - 1] : t ? 'First Four' : 'Selection Sunday';
     }
     if (s.regularSeasonDone) return s.confTourneyStep ? `Conf. ${String(this.CONF_TOURNEY_STEPS[s.confTourneyStep - 1] || 'tournaments').toLowerCase()}` : 'Conf. tournaments';
-    return s.week ? this.weekTitle(s.week) : 'Preseason';
+    return s.weekOpen && s.lastDay ? CalendarCore.long(s.lastDay) : s.week ? this.weekTitle(s.week) : 'Preseason';
   },
 
   // Finds a team object by school name — schedule entries store school
@@ -4716,12 +4822,12 @@ window.SimEngine = {
     return `<div class="mte-panel"><h4 class="award-section-title">Tournaments this week</h4>${evs.map(card).join('')}</div>`;
   },
 
-  // The week's games in the order they tip. Within a week that's by tip time;
-  // a tournament's later rounds come after everything that leads up to them.
+  // The week's games in the order they tip, day by day. A tournament's rounds
+  // are on consecutive days.
   orderedWeekGames(w) {
     return (this.state.schedule || []).filter(g => g.week === w)
       .map((g, i) => ({ g, i, r: g.mteRound || 1, t: this.tipStamp({ home: g.home, away: g.away, week: g.week, phase: g.isConf ? 'conf' : 'nonconf' }) }))
-      .sort((a, b) => a.r - b.r || a.t - b.t || a.i - b.i)
+      .sort((a, b) => a.t - b.t || a.r - b.r || a.i - b.i)
       .map(x => x.g);
   },
 
@@ -4748,26 +4854,30 @@ window.SimEngine = {
     return { played: games.filter(g => g.played).length, total: games.length };
   },
 
-  // Runs the upcoming week's games: real head-to-head matchups via GameCore,
-  // with both teams' records and every player's game log updated from the
-  // same simulated result.
+  // Plays the upcoming week's games, a day at a time: real head-to-head
+  // matchups via GameCore, with both teams' records and every player's game
+  // log updated from the same simulated result.
   //
-  // With opts.through (the games being watched), only the games up to and
-  // including the last of them tip off; the rest of the week waits, to be
-  // watched or simulated later. The week closes (poll, averages, summary)
-  // once its last game has been played.
+  // How far it goes:
+  //   opts.day      the next day with games
+  //   opts.until    every day up to a date
+  //   opts.through  the games being watched: everything that tips before the
+  //                 last of them, and nothing after it
+  //   (nothing)     the rest of the week
+  // The week closes (poll, summary) once its last game has been played.
   async simulateRegularSeasonWeek(opts = {}) {
     const s = this.state;
     const w = s.weekOpen ? s.week : s.week + 1;
-    const slate = this.orderedWeekGames(w).filter(g => !g.played);
-    const through = opts.through || [];
-    let upto = slate.length;
-    if (through.length) {
-      let last = -1;
-      slate.forEach((g, i) => { if (through.some(r => this.sameGame(r, { home: g.home, away: g.away, week: w, phase: g.isConf ? 'conf' : 'nonconf' }))) last = i; });
-      if (last < 0) return;
-      upto = last + 1;
-    }
+    const live = g => !g.played && this.findTeam(g.home) && this.findTeam(g.away);
+    const at = g => this.gameTime(this.refOf(g));
+    const slate = this.orderedWeekGames(w).filter(live);
+    let stop = Infinity, last = null;
+    if (opts.through && opts.through.length) {
+      slate.forEach(g => { if (opts.through.some(r => this.sameGame(r, this.refOf(g)))) last = g; });
+      if (!last) return;
+      stop = at(last);
+    } else if (opts.until) stop = opts.until;
+    else if (opts.day && slate.length) stop = at(slate[0]);
     if (!s.weekOpen) {
       s.week = w;
       s.weekOpen = true;
@@ -4777,29 +4887,39 @@ window.SimEngine = {
       this.applyScriptedGrowth(w);
     }
 
-    const playEntry = g => {
-      const home = this.findTeam(g.home);
-      const away = this.findTeam(g.away);
-      if (!home || !away) return;
-      this.playGame(home, away, g, g.isConf ? 'conf' : 'nonconf');
-    };
-    slate.slice(0, upto).forEach(playEntry);
-    const partial = through.length > 0;
-    if (partial) {
-      // A round that just finished sets up the next one, later in the slate.
+    const played = [];
+    for (let guard = 0; guard < 14; guard++) {
+      const left = this.orderedWeekGames(w).filter(live);
+      if (!left.length) break;
+      const day = at(left[0]);
+      if (day > stop) break;
+      let games = left.filter(g => at(g) === day);
+      if (last && day === stop) games = games.slice(0, games.indexOf(last) + 1);
+      games.forEach(g => this.playGame(this.findTeam(g.home), this.findTeam(g.away), g, g.isConf ? 'conf' : 'nonconf'));
+      played.push(...games);
+      s.lastDay = day;
+      // A round that just finished sets up the next day's: winners play
+      // winners and losers play losers.
       this.advanceMtes(w);
-    } else {
-      // Tournament weekends: winners play winners and losers play losers
-      // within the same week, so each round sets up the next.
-      for (let more = this.advanceMtes(w), guard = 0; more.length && guard < 6; more = this.advanceMtes(w), guard++) more.forEach(playEntry);
+      if (last && day === stop) break;
     }
+    const ranks = {};
+    s.teams.forEach(t => { const r = this.pollRankOf(t); if (r) ranks[t.school] = r; });
+    const today = played.filter(g => at(g) === s.lastDay);
+    s.lastDaySummary = { ...this.summarizeWeek(this.orderedWeekGames(w).filter(g => g.played && at(g) === s.lastDay), ranks), t: s.lastDay };
 
-    if (partial && this.orderedWeekGames(w).some(g => !g.played && this.findTeam(g.home) && this.findTeam(g.away))) {
+    if (this.orderedWeekGames(w).some(live)) {
       // Still games to come: the numbers move, the week stays open.
+      this._savePlayers = new Set(played.flatMap(g => [g.home, g.away]));
       this.recalculateAllAverages();
       await this.saveStateToDB();
       s.scheduleViewWeek = w;
+      s.scheduleViewDay = null;
       this.syncUI();
+      if (!last && today.length) {
+        const d = s.lastDaySummary;
+        this.toast(`${CalendarCore.long(s.lastDay)} is final`, d.headline ? `${d.games} games · ${d.headline}` : `${d.games} game${d.games === 1 ? '' : 's'} played`);
+      }
       return;
     }
 
@@ -4812,20 +4932,23 @@ window.SimEngine = {
     this.recalculateAllAverages();
     this.computeAPPoll();
     this.recordBoardTrail();
-    await this.saveStateToDB();
-
     // The Schedule tab moves on to the next week up (or the last one, once
     // the regular season is over).
     s.scheduleViewWeek = this.scheduleDefaultWeek();
+    s.scheduleViewDay = null;
+    if (s.week < s.confEnd) {
+      if (s.week === s.nonConfEnd) s.phase = 'Conference Play';
+      s.lastWeekSummary = this.summarizeWeek(gamesThisWeek, rankBefore);
+    }
+    await this.saveStateToDB();
+
     if (s.week >= s.confEnd) {
       this.finalizeRegularSeason();
     } else {
-      if (s.week === s.nonConfEnd) s.phase = 'Conference Play';
-      s.lastWeekSummary = this.summarizeWeek(gamesThisWeek, rankBefore);
       this.syncUI();
       this.logNews(`Week ${s.week} simulation complete (${gamesThisWeek.length} games).`);
       const ws = s.lastWeekSummary;
-      this.toast(`Week ${s.week} is in the books`, ws.headline ? `${ws.upsets} ranked team${ws.upsets === 1 ? '' : 's'} lost · ${ws.headline}` : `${ws.games} games played`);
+      this.toast(`Week ${s.week} is in the books`, `New poll out. ${ws.headline ? `${ws.upsets} ranked team${ws.upsets === 1 ? '' : 's'} lost this week · ${ws.headline}` : `${ws.games} games played`}`);
     }
   },
 
@@ -5430,14 +5553,9 @@ window.SimEngine = {
     player.stats = this.state.scopeFilter === 'conf' ? player.statsConf : player.statsFull;
   },
 
-  finalizeRegularSeason() {
-    this.state.phase = 'Regular Season Final';
-    
-    this.state.teams.forEach(t => {
-       t.simData.winPct = (t.simData.wins / Math.max(1, t.simData.wins + t.simData.losses)).toFixed(3).replace(/^0+/, '');
-    });
-
-    this.computeAPPoll();
+  // Every award's score as things stand: the races during the season, and the
+  // winners once it's over.
+  scoreAwards() {
     this.computeCoachScores();
 
     this.state.activePlayers.forEach(p => {
@@ -5460,8 +5578,18 @@ window.SimEngine = {
       p.awardScore = ((bpm * 2.5) + (ppg * 0.6) + (apg * 0.6) + (rpg * 0.4)) * level + (teamWinPct * 24);
       p.defensiveScore = ((dbpm * 3.5) + (stl * 2.5) + (blk * 2.5)) * level + (teamWinPct * 10);
     });
-    
     this.creditTeamLeaders();
+  },
+
+  finalizeRegularSeason() {
+    this.state.phase = 'Regular Season Final';
+    
+    this.state.teams.forEach(t => {
+       t.simData.winPct = (t.simData.wins / Math.max(1, t.simData.wins + t.simData.losses)).toFixed(3).replace(/^0+/, '');
+    });
+
+    this.computeAPPoll();
+    this.scoreAwards();
     this.state.regularSeasonDone = true;
     this.awardSeasonHonors();
     this.syncUI();
@@ -5478,6 +5606,7 @@ window.SimEngine = {
     if (bracketGame._logged) return;   // rounds can be re-rendered; only count once
     bracketGame._logged = true;
 
+    if (this._playedNow) { this._playedNow.add(teamA.school); this._playedNow.add(teamB.school); }
     const aIsWinner = winner === teamA;
     winner.simData.wins++;
     (aIsWinner ? teamB : teamA).simData.losses++;
@@ -5588,25 +5717,49 @@ window.SimEngine = {
     if (next.length === 1) b.champion = team(next[0]);
   },
 
-  async simulateConferenceChampionships() {
+  // One day of them, `left` days before the finals: every bracket plays the
+  // round that falls on that day (and any it should already have played).
+  playConfDay(left) {
+    Object.entries(this.state.confTournaments).forEach(([confName, b]) => {
+      let guard = 0;
+      const due = () => (!b.field ? b.totalRounds >= left || !(b.playInPairs || []).length : (b.totalRounds - b.rounds.length) > left);
+      while (!b.champion && due() && guard++ < 12) this.playConfRound(confName, b);
+    });
+    if (typeof CalendarCore !== 'undefined') this.state.lastDay = CalendarCore.confDate(this.state.year, left);
+  },
+
+  async simulateConferenceChampionships(opts = {}) {
     const s = this.state;
-    if (!s.confTourneyStep || !Object.keys(s.confTournaments || {}).length) {
+    if (!(s.confTourneyStep || s.confOpen) || !Object.keys(s.confTournaments || {}).length) {
       s.confTournaments = this.startConferenceTournaments();
       s.confTourneyStep = 0;
+      s.confOpen = false;
+    }
+    // The biggest leagues play their way in the day before everyone else.
+    if (!s.confTourneyStep && !s.confOpen && this.confDaysLeft() === 4) {
+      this.playConfDay(4);
+      s.confOpen = true;
+      if (opts.day) {
+        this.recalculateAllAverages();
+        s.phase = `Conference Tournaments — ${this.CONF_TOURNEY_STEPS[0]}`;
+        this._savePlayers = this._playedNow;
+        await this.saveStateToDB();
+        this.syncUI();
+        this.logNews('Conference tournaments are under way.');
+        return;
+      }
     }
     const step = Math.min(this.CONF_TOURNEY_STEPS.length, (s.confTourneyStep || 0) + 1);
     // After this sim, how many rounds each bracket has left.
-    const left = this.CONF_TOURNEY_STEPS.length - step;
-    Object.entries(s.confTournaments).forEach(([confName, b]) => {
-      let guard = 0;
-      while (!b.champion && (!b.field || (b.totalRounds - b.rounds.length) > left) && guard++ < 12) this.playConfRound(confName, b);
-    });
+    this.playConfDay(this.CONF_TOURNEY_STEPS.length - step);
+    s.confOpen = false;
     s.confTourneyStep = step;
     this.recalculateAllAverages();
 
     if (step < this.CONF_TOURNEY_STEPS.length) {
       const name = this.CONF_TOURNEY_STEPS[step - 1];
       s.phase = `Conference Tournaments — ${this.CONF_TOURNEY_STEPS[step]}`;
+      this._savePlayers = this._playedNow;
       await this.saveStateToDB();
       this.syncUI();
       this.logNews(`Conference tournaments: ${name.toLowerCase()} complete.`);
@@ -6890,6 +7043,14 @@ window.SimEngine = {
     if (target === 'off') return !!s.ncaaDone;
     return true;
   },
+  // To the end of the week (or the round), one save at the end.
+  async finishWeek() {
+    if (this.isSimBusy() || this.state.ncaaDone) return;
+    this._simBusy = true;
+    this.showSimSpinner('Simulating the rest of the week…');
+    await new Promise(r => setTimeout(r, 30));
+    try { await this.simulateWeek(); } finally { this._simBusy = false; await this.hideSimSpinner(); }
+  },
   isSimBusy() { return !!(this._simBusy || this._skipping || this._watching); },
   // Whether the season hasn't reached this point yet (what the menus show).
   skipAvailable(target) {
@@ -6944,7 +7105,8 @@ window.SimEngine = {
     if (typeof document === 'undefined') return;
     const menu = document.getElementById('skipMenu');
     if (!menu) return;
-    menu.innerHTML = this.SKIP_TARGETS.map(t => {
+    const s = this.state, round = s.confChampsDone ? 'End of the round' : 'End of the week';
+    menu.innerHTML = (s.teams.length && !s.ncaaDone && !(s.regularSeasonDone && !s.confChampsDone) ? `<button role="menuitem" onclick="SimEngine.closeAppMenu(); SimEngine.finishWeek()">${round}</button>` : '') + this.SKIP_TARGETS.map(t => {
       const ok = this.skipAvailable(t.key);
       return `<button role="menuitem" ${ok ? '' : 'disabled'} onclick="SimEngine.closeAppMenu(); SimEngine.skipTo('${t.key}')">${t.label}</button>`;
     }).join('');
@@ -6956,7 +7118,7 @@ window.SimEngine = {
   // open the offseason (whose own Continue button moves it along).
   async simButtonAction() {
     if (this.state.ncaaDone) { this.openOffseason(); return; }
-    await this.simulateWeek();
+    await this.simulateDay();
   },
 
   async runOffseasonStage(key) {
@@ -7505,6 +7667,7 @@ window.SimEngine = {
     this.getNbaLeague(this.upcomingDraftYear());
     this.state.week = 0;
     this.state.weekOpen = false;
+    this.clearDay();
     this.state.phase = 'Preseason';
     this.state.simCompleted = false;
     this.state.regularSeasonDone = false;
@@ -7579,22 +7742,9 @@ window.SimEngine = {
 
     const btn = document.getElementById('simWeekBtn');
     if (btn) {
-      if (this.state.ncaaDone) {
-        btn.innerText = 'Open Offseason';
-        btn.disabled = false;
-      } else if (this.state.confChampsDone) {
-        const played = this.state.ncaaTournament ? this.state.ncaaTournament.rounds.length : 0;
-        btn.innerText = `Sim ${played === 0 ? 'First Round' : (this.NCAA_ROUND_NAMES[played] || 'Next Round')}`;
-        btn.disabled = false;
-      } else if (this.state.regularSeasonDone) {
-        btn.innerText = `Sim ${this.CONF_TOURNEY_STEPS[this.state.confTourneyStep || 0] || 'Championships'}`;
-        btn.disabled = false;
-      } else {
-        // Some of this week's games are already final (watched ones, and
-        // everything that tipped before them): this finishes the rest.
-        btn.innerText = this.state.weekOpen ? `Finish Week ${this.state.week}` : `Sim Week ${this.state.week + 1}`;
-        btn.disabled = false;
-      }
+      const next = this.nextSim();
+      btn.innerText = this.state.ncaaDone ? 'Open Offseason' : next ? next.label : 'Sim Next Day';
+      btn.disabled = false;
     }
 
     // Each section renders in isolation. Previously these ran as a plain
@@ -7670,6 +7820,7 @@ window.SimEngine = {
   sortAndRenderStatsTable() {
     const statsBody = document.getElementById('statsBody');
     const statsHeader = document.getElementById('statsHeader');
+    this.renderFinder();
     if (!statsBody || !statsHeader || this.state.week === 0) return;
     
     let col = this.state.sortCol;
@@ -7688,7 +7839,7 @@ window.SimEngine = {
     let pool = this.state.activePlayers.filter(p =>
       this.matchesConfFilter(p.conference, this.state.confFilter) &&
       this.matchesPosFilter(p.pos, this.state.statsPosFilter) &&
-      (query ? hits(p) : qualifies(p)));
+      (query ? hits(p) : qualifies(p)) && this.finderHit(p));
 
     pool.sort((a, b) => {
       let valA = a.stats ? a.stats[col] : 0;
@@ -7737,6 +7888,9 @@ window.SimEngine = {
 
     let currentHeaders = this.state.statView === 'box' ? boxHeaders
       : this.state.statView === 'total' ? totalHeaders : advHeaders;
+    this._statsPool = pool; this._statsCols = currentHeaders;
+    const shownCount = document.getElementById('statsCount');
+    if (shownCount) shownCount.textContent = `${pool.length.toLocaleString()} player${pool.length === 1 ? '' : 's'}`;
     let theadHtml = `<tr><th class="rank-col-head">#</th>`;
     currentHeaders.forEach(h => {
       let isSort = this.state.sortCol === h.id;
@@ -7765,7 +7919,7 @@ window.SimEngine = {
       board.sort(cmp).forEach((p, i) => boardRank.set(p, i + 1));
     }
     if (pool.length === 0) {
-      tbodyHtml = `<tr><td colspan="25" class="empty-table-msg">${query ? `No player matches “${this.esc(this._statsQuery.trim())}”.` : `No players found for conference: ${this.state.confFilter}`}</td></tr>`;
+      tbodyHtml = `<tr><td colspan="25" class="empty-table-msg">${query ? `No player matches “${this.esc(this._statsQuery.trim())}”.` : 'No players match these filters.'}</td></tr>`;
     } else {
       // Show a readable slice rather than every player in the country. The
       // rank column reflects the current sort, so flipping to ascending
@@ -7865,7 +8019,7 @@ window.SimEngine = {
     const el = document.getElementById('dashTopPerformances');
     if (!el) return;
     if (this.state.week === 0) {
-      el.innerHTML = `<p class="sub-text">Simulate a week to see standout performances.</p>`;
+      el.innerHTML = `<p class="sub-text">Play a day to see standout performances.</p>`;
       return;
     }
     const perfs = this.getTopPerformances(this.state.week, 5);
@@ -8043,7 +8197,14 @@ window.SimEngine = {
   awardEligible(p, kind) {
     const st = (p && p.stats) || {};
     const mpg = parseFloat(st.mpg) || 0;
-    return mpg >= (kind === 'sixth' ? 12 : 20) && (parseFloat(st.gp) || 0) >= 15;
+    return mpg >= (kind === 'sixth' ? 12 : 20) && (parseFloat(st.gp) || 0) >= this.awardGames();
+  },
+  // Fifteen games over a season; before it's done, most of what's been played.
+  awardGames() {
+    const s = this.state;
+    if (s.regularSeasonDone || s.ncaaDone || !s.week) return 15;
+    const gp = s.teams.reduce((n, t) => n + t.simData.wins + t.simData.losses, 0) / Math.max(1, s.teams.length);
+    return Math.max(2, Math.min(15, Math.floor(gp * 0.7)));
   },
   awardPool(players, kind) {
     return players.filter(p => this.awardEligible(p, kind));
@@ -8072,7 +8233,7 @@ window.SimEngine = {
     });
   },
   coachAward(teams, national) {
-    const pool = teams.filter(t => t.coach && t.coach.name && t.coachScore != null && t.simData.wins + t.simData.losses >= 15);
+    const pool = teams.filter(t => t.coach && t.coach.name && t.coachScore != null && t.simData.wins + t.simData.losses >= this.awardGames());
     const level = t => (typeof DraftCore !== 'undefined') ? Math.sqrt(DraftCore.competitionFactor(t.conference)) : 1;
     return pool.sort((a, b) => (b.coachScore * (national ? level(b) : 1)) - (a.coachScore * (national ? level(a) : 1)))[0] || null;
   },
@@ -8300,6 +8461,8 @@ window.SimEngine = {
       return;
     }
     this.renderPostseasonHonors();
+    const raceEl = document.getElementById('awardRace');
+    if (raceEl && this.state.regularSeasonDone) raceEl.innerHTML = '';
     const preseasonEl = document.getElementById('preseasonAwardsGrid');
     if (preseasonEl) preseasonEl.innerHTML = this.renderPreseasonAwards();
 
@@ -8309,9 +8472,14 @@ window.SimEngine = {
     if (!natEl || !aaEl || !confEl) return;
 
     if (!this.state.regularSeasonDone) {
-      natEl.innerHTML = `<p class="sub-text">Complete the season to calculate National Award winners.</p>`;
-      aaEl.innerHTML = `<p class="sub-text">Complete the season to view All-American teams.</p>`;
-      confEl.innerHTML = `<p class="sub-text">Complete the season to view conference award winners.</p>`;
+      natEl.innerHTML = `<p class="sub-text">Handed out when the regular season ends.</p>`;
+      aaEl.innerHTML = `<p class="sub-text">Named when the regular season ends.</p>`;
+      // The races are worked out only while someone's looking at them.
+      const tab = document.getElementById('awardsTab');
+      if (!tab || tab.classList.contains('active')) {
+        this.renderAwardRace();
+        if (this.state.selectedAwardConf && this.state.selectedAwardConf !== 'NATIONAL') this.renderConferenceAwards(this.state.selectedAwardConf);
+      }
       return;
     }
 
@@ -8429,9 +8597,15 @@ window.SimEngine = {
     const kept = this.keptAwards();
     if (kept && kept.conf[confName]) { confBodyEl.innerHTML = kept.conf[confName]; return; }
 
-    if (!this.state.regularSeasonDone) {
-      confBodyEl.innerHTML = `<p class="sub-text">Complete the season to view conference awards.</p>`;
-      return;
+    const early = !this.state.regularSeasonDone;
+    if (early) {
+      if (this.pollWeek() < 2) {
+        confBodyEl.innerHTML = `<p class="sub-text">The races take shape after a couple of weeks.</p>`;
+        return;
+      }
+      this.scoreAwards();
+      const line = view && view.querySelector('.conf-hero p');
+      if (line) line.textContent += ' · if the season ended today';
     }
 
     const picks = this.conferenceAwardPicks(confName);
@@ -8858,7 +9032,7 @@ window.SimEngine = {
   // The current big board, cached per week: ranks and the prospects on it.
   draftBoardCache() {
     const s = this.state;
-    const key = `${s.year}|${s.week}|${s.phase}`;
+    const key = `${s.year}|${s.week}|${s.phase}|${s.lastDay || ''}`;
     if (!this._boardRanks || this._boardRanks.key !== key) {
       const ranks = {}, players = [];
       try { this.computeDraftBigBoard(150).forEach((e, i) => { ranks[e.player.id] = i + 1; players.push(e.player); }); } catch (e) { /* board unavailable */ }
@@ -8941,8 +9115,19 @@ window.SimEngine = {
     filtersHtml += `</select>`;
     filtersHtml += `</div>`;
 
+    // One day at a time: the next one up in the week in progress, the last one
+    // in a week that's over.
+    const weekDays = this.weekDayList(viewWeek), dayOf = g => this.gameTime(this.refOf(g));
+    const count = new Map(weekDays.map(t => [t, 0]));
+    this.orderedWeekGames(viewWeek).forEach(g => count.set(dayOf(g), (count.get(dayOf(g)) || 0) + 1));
+    const nextDay = viewWeek === upcoming ? this.nextSimDay() : null;
+    let viewDay = this.state.scheduleViewDay;
+    if (!count.get(viewDay)) viewDay = count.get(nextDay) ? nextDay : weekDays.filter(t => count.get(t)).pop();
+    filtersHtml += this.dayStrip(weekDays.filter(t => count.get(t)), { active: viewDay, click: t => `SimEngine.setScheduleDay(${t})` });
+
     // In the order they tip, so "every game before it" reads top to bottom.
-    let games = this.orderedWeekGames(viewWeek);
+    let games = this.orderedWeekGames(viewWeek).filter(g => dayOf(g) === viewDay);
+    const dayGames = games.length, dayDone = games.filter(g => g.played).length;
     const prog = this.weekProgress(viewWeek);
     const inProgress = viewWeek === upcoming && this.state.weekOpen && prog.played < prog.total;
 
@@ -8974,9 +9159,9 @@ window.SimEngine = {
 
     let gamesHtml = `<div class="schedule-pill-list">`;
     if (top25Unavailable) {
-      gamesHtml += `<p class="empty-table-msg">AP rankings aren't available until the regular season ends.</p>`;
+      gamesHtml += `<p class="empty-table-msg">The AP poll comes out after the first week.</p>`;
     } else if (games.length === 0) {
-      gamesHtml += `<p class="empty-table-msg">No games match these filters this week.</p>`;
+      gamesHtml += `<p class="empty-table-msg">No games match these filters on this day.</p>`;
     } else {
       games.forEach(g => {
         const homeTeam = this.findTeam(g.home);
@@ -9002,7 +9187,7 @@ window.SimEngine = {
           foot = `<span class="sb-status">Final${g.mte ? ` · ${kind}` : ''}</span><button type="button" class="sb-link game-link" onclick="${this.openGameJs(g.home, g.away, g.week, phase)}" title="Box score and play-by-play">Box score &rsaquo;</button>`;
         } else if (g.week === upcoming) {
           const ref = { home: g.home, away: g.away, week: g.week, phase };
-          foot = `<span class="sb-status">${this.tipLabel(ref)}</span><span class="sb-watch">${this.watchListBtn(g.home, g.away, g.week, phase)}<button type="button" class="watch-btn" onclick="${this.watchGameJs(g.home, g.away, g.week, phase)}">&#9654; Watch live</button></span>`;
+          foot = `<span class="sb-status">${this.tipLabel(ref).split(' · ').pop()}${g.mte ? ` · ${kind}` : ''}</span><span class="sb-watch">${this.watchListBtn(g.home, g.away, g.week, phase)}<button type="button" class="watch-btn" onclick="${this.watchGameJs(g.home, g.away, g.week, phase)}">&#9654; Watch live</button></span>`;
         } else {
           foot = `<span class="sb-status">${kind} · ${this.tipLabel({ home: g.home, away: g.away, week: g.week, phase })}</span>`;
         }
@@ -9016,9 +9201,11 @@ window.SimEngine = {
     }
     gamesHtml += `</div>`;
 
-    const progressHtml = inProgress ? `<div class="week-progress"><div class="wp-bar"><i style="width:${Math.round(prog.played / prog.total * 100)}%"></i></div>
-        <p><b>${prog.played} of ${prog.total} games final.</b> Watch a game and every game that tips before it goes final first; the rest waits until you watch it or finish the week.</p></div>` : '';
-    container.innerHTML = filtersHtml + progressHtml + this.renderMtePanel(this.state.scheduleViewWeek) + gamesHtml;
+    const canSim = nextDay != null && viewDay >= nextDay;
+    const progressHtml = `<div class="day-head"><div><h3 class="section-title">${CalendarCore.long(viewDay)}</h3><p class="section-sub">${dayDone ? `${dayDone} of ${dayGames} games final` : `${dayGames} game${dayGames === 1 ? '' : 's'}`}${inProgress ? ` · ${prog.played} of ${prog.total} games final this week` : ''}</p></div>
+      ${canSim ? `<button type="button" class="outline-btn" onclick="SimEngine.simThrough(${viewDay})">Sim through ${CalendarCore.short(viewDay)}</button>` : ''}</div>`
+      + (inProgress ? '<p class="sub-text-sm day-note">Watch a game and every game that tips before it goes final first. The rest waits until you watch it or sim the day.</p>' : '');
+    container.innerHTML = filtersHtml + progressHtml + gamesHtml + this.renderMtePanel(this.state.scheduleViewWeek);
   },
 
   setScheduleConfFilter(val) {
@@ -9033,6 +9220,11 @@ window.SimEngine = {
 
   setScheduleWeek(weekNum) {
     this.state.scheduleViewWeek = parseInt(weekNum, 10);
+    this.state.scheduleViewDay = null;
+    this.updateScheduleTab();
+  },
+  setScheduleDay(t) {
+    this.state.scheduleViewDay = Number(t);
     this.updateScheduleTab();
   },
 
@@ -9176,59 +9368,101 @@ window.SimEngine = {
 
   // ---------- Playing the tournament ----------
 
-  // One round per click: First Four with the opening round, then each
-  // round is drawn from the previous round's winners.
-  async simulateNCAATournament() {
+  // The 64 schools of the First Round in bracket order (null where a First
+  // Four game is still to be played).
+  ncaaEntrants() {
+    const sel = this.state.ncaaSelection, t = this.state.ncaaTournament;
+    if (!sel) return [];
+    const ff = {};
+    sel.firstFour.forEach((g, i) => { const p = t && (t.playIn || [])[i]; if (p) ff[g.id] = p.winner.school; });
+    const out = [];
+    sel.order.forEach(region => {
+      const bySeed = {};
+      sel.regions[region].forEach(e => { bySeed[e.seed] = e; });
+      this.REGION_PAIR_ORDER.forEach(pair => pair.forEach(seed => {
+        const e = bySeed[seed];
+        out.push(e ? (e.playin ? ff[e.playin] || null : e.school) : null);
+      }));
+    });
+    return out;
+  },
+  // A round's matchups: [schoolA, schoolB] by game, as far as they're known.
+  ncaaPairs(round) {
+    const t = this.state.ncaaTournament;
+    const from = round === 0 ? this.ncaaEntrants() : ((t && t.rounds[round - 1]) || []).map(g => g.winner.school);
+    const out = [];
+    for (let i = 0; i + 1 < from.length; i += 2) out.push([from[i], from[i + 1]]);
+    return out;
+  },
+  // The first four rounds are spread over two days. Winners of a pod meet two
+  // days later, so the halves hold all the way to the Elite Eight.
+  ncaaHalf(round, i) {
+    return round === 0 ? (i % 8 < 4 ? 0 : 1) : round === 1 ? (i % 4 < 2 ? 0 : 1) : round === 2 ? (i < 4 ? 0 : 1) : round === 3 ? (i < 2 ? 0 : 1) : 0;
+  },
+  ncaaDay(round, i) { return CalendarCore.ncaaDate(this.state.year, round) + (round < 0 ? 0 : this.ncaaHalf(round, i) * CalendarCore.DAY); },
+
+  // With opts.day: the First Four, or one day of a round. Otherwise the rest
+  // of the round (the First Four goes with the First Round). With
+  // opts.through (games being watched), every day up to theirs.
+  async simulateNCAATournament(opts = {}) {
     if (!this.state.ncaaSelection || this.state.ncaaSelection.projected) {
       this.state.ncaaSelection = this.buildSelection(false);
     }
     const sel = this.state.ncaaSelection;
     const bySchool = s => this.state.teams.find(t => t.school === (s && s.school ? s.school : s));
-    const play = (a, b) => {
+    const play = (a, b, round) => {
+      this._bracketCtx = { round };
       const result = this.simulateMatchup(a, b, { homeCourtEdge: 0 });
       const game = { teamA: a, teamB: b, result, winner: result.homeScore > result.awayScore ? a : b };
       this.attachBracketGameLogs(game, 'ncaa');
+      this._bracketCtx = null;
       return game;
     };
-    const pairs = teams => {
-      const round = [];
-      for (let i = 0; i + 1 < teams.length; i += 2) round.push(play(teams[i], teams[i + 1]));
-      return round;
-    };
+    const wanted = (opts.through || []).slice();
+    const seen = (a, b) => { for (let i = wanted.length - 1; i >= 0; i--) if ([wanted[i].home, wanted[i].away].includes(a) && [wanted[i].home, wanted[i].away].includes(b)) wanted.splice(i, 1); };
+    const oneDay = opts.day || wanted.length > 0;
+    const enough = () => oneDay && !wanted.length;
 
+    let fresh = false;
     if (!this.state.ncaaTournament) {
       this.state.trapezoid = { year: this.state.year, rows: this.trapezoidRows() };
       this._trap = null;
       const seeds = this.selectionSeeds(sel);
       this.state.teams.forEach(t => { t.ncaaSeed = seeds[t.school] ? seeds[t.school].seed : null; });
-      const view = { playIn: [], rounds: [], champion: null };
-      const ffWinner = {};
-      this._bracketCtx = { round: -1 };
+      const view = this.state.ncaaTournament = { playIn: [], rounds: [], champion: null };
       sel.firstFour.forEach(g => {
-        const game = play(bySchool(g.teams[0]), bySchool(g.teams[1]));
+        const game = play(bySchool(g.teams[0]), bySchool(g.teams[1]), -1);
         game.seed = g.seed; game.region = g.region;
         view.playIn.push(game);
-        ffWinner[g.id] = game.winner;
+        seen(g.teams[0], g.teams[1]);
       });
-      const entrants = [];
-      sel.order.forEach(region => {
-        const bySeed = {};
-        sel.regions[region].forEach(e => { bySeed[e.seed] = e; });
-        this.REGION_PAIR_ORDER.forEach(pair => pair.forEach(seed => {
-          const e = bySeed[seed];
-          entrants.push(e ? (e.playin ? ffWinner[e.playin] : bySchool(e.school)) : null);
-        }));
-      });
-      this._bracketCtx = { round: 0 };
-      view.rounds.push(pairs(entrants.filter(Boolean)));
-      this._bracketCtx = null;
-      this.state.ncaaTournament = view;
-    } else if (!this.state.ncaaTournament.champion) {
-      const view = this.state.ncaaTournament;
-      const last = view.rounds[view.rounds.length - 1];
-      this._bracketCtx = { round: view.rounds.length };
-      view.rounds.push(pairs(last.map(g => bySchool(g.winner))));
-      this._bracketCtx = null;
+      fresh = sel.firstFour.length > 0;
+      if (fresh && typeof CalendarCore !== 'undefined') this.state.lastDay = this.ncaaDay(-1, 0);
+    }
+    if (!this.state.ncaaTournament.champion && !(fresh && enough())) {
+      const view = this.state.ncaaTournament, round = view.rounds.length;
+      const pairs = this.ncaaPairs(round).filter(p => p[0] && p[1]);
+      if (!view.today) view.today = { round, games: pairs.map(() => null) };
+      const games = view.today.games;
+      for (const half of [0, 1]) {
+        const idx = pairs.map((_, i) => i).filter(i => !games[i] && this.ncaaHalf(round, i) === half);
+        if (!idx.length) continue;
+        idx.forEach(i => { games[i] = play(bySchool(pairs[i][0]), bySchool(pairs[i][1]), round); seen(pairs[i][0], pairs[i][1]); });
+        if (typeof CalendarCore !== 'undefined') this.state.lastDay = this.ncaaDay(round, idx[0]);
+        if (enough()) break;
+      }
+      if (games.every(Boolean)) { view.rounds.push(games); delete view.today; }
+    }
+    // A day is in but the round isn't over.
+    if (this.state.ncaaTournament.today || !this.state.ncaaTournament.rounds.length) {
+      const t = this.state.ncaaTournament, name = this.NCAA_ROUND_NAMES[t.rounds.length];
+      this.recalculateAllAverages();
+      this.state.phase = `NCAA Tournament — ${name}`;
+      this._savePlayers = this._playedNow;
+      await this.saveStateToDB();
+      this.syncUI();
+      this.logNews(t.today ? `${name}: the first day is in.` : 'The First Four is complete.');
+      return;
     }
 
     const view = this.state.ncaaTournament;
@@ -9378,7 +9612,8 @@ window.SimEngine = {
 
     // Game g of round r: the played game if there is one, otherwise the
     // two teams who will meet there (known once the feeder games are done).
-    const gameAt = (r, i) => (rounds[r] && rounds[r][i]) || null;
+    const today = (view && view.today) || null;
+    const gameAt = (r, i) => (rounds[r] && rounds[r][i]) || (today && today.round === r && today.games[i]) || null;
     const slotsAt = (r, i) => {
       if (r === 0) return [r64Slots[i * 2], r64Slots[i * 2 + 1]];
       const f1 = gameAt(r - 1, i * 2), f2 = gameAt(r - 1, i * 2 + 1);
@@ -9463,7 +9698,7 @@ window.SimEngine = {
     const cols = [];
     const first = bracket.rounds[0] || [];
     // Play-in games feed the opening round; teams with a bye skip them.
-    if (bracket.playIn && bracket.playIn.length) {
+    if (bracket.playIn && bracket.playIn.length && first.length) {
       const slots = [];
       first.forEach(g => [g.teamA, g.teamB].forEach(t => {
         const pi = bracket.playIn.find(p => p.winner.school === t.school);
@@ -9598,9 +9833,9 @@ window.SimEngine = {
       // Live bracketology: re-run after every week of games.
       const sel = this.buildSelection(true);
       const when = this.state.week === 0 ? 'Preseason projection' : this.state.regularSeasonDone
-        ? 'Final projection before the conference tournaments' : `Projected through Week ${this.state.week}`;
+        ? 'Final projection before the conference tournaments' : `Projected through ${this.state.weekOpen && this.state.lastDay ? CalendarCore.long(this.state.lastDay) : `Week ${this.state.week}`}`;
       html += `<div class="bracketology-head">
-        <div><p class="sub-text">${when}. Updates after every week. Conference leaders hold the projected automatic bids; everyone else is ranked on record, strength and schedule.</p></div>
+        <div><p class="sub-text">${when}. Updates after every day of games. Conference leaders hold the projected automatic bids; everyone else is ranked on record, strength and schedule.</p></div>
       </div>`;
       html += `<h4 class="award-section-title mt-1">Projected Seed List</h4>${this.renderSeedList(sel)}`;
       html += `<h4 class="award-section-title mt-2">Projected Bracket</h4>${this.renderNcaaBracket(sel, null, { hideFirstFour: false })}`;
@@ -10055,11 +10290,13 @@ window.SimEngine = {
       const has = g => g && [g.teamA.school, g.teamB.school].includes(ref.home) && [g.teamA.school, g.teamB.school].includes(ref.away);
       if (t) {
         if ((t.playIn || []).some(has)) return { label: 'NCAA Tournament · First Four', round: -1, neutral: true, big: 1 };
-        for (let r = 0; r < (t.rounds || []).length; r++) {
-          if (t.rounds[r].some(has)) {
+        const all = (t.rounds || []).concat(t.today ? [t.today.games] : []);
+        for (let r = 0; r < all.length; r++) {
+          const slot = all[r].findIndex(has);
+          if (slot >= 0) {
             const seeds = s.ncaaSelection ? this.selectionSeeds(s.ncaaSelection) : {};
             const region = r < 4 && seeds[ref.home] ? ` · ${seeds[ref.home].region} Region` : '';
-            return { label: `NCAA Tournament · ${this.NCAA_ROUND_NAMES[r]}${region}`, round: r, neutral: true, big: 1 };
+            return { label: `NCAA Tournament · ${this.NCAA_ROUND_NAMES[r]}${region}`, round: r, slot, neutral: true, big: 1 };
           }
         }
       }
@@ -10147,32 +10384,19 @@ window.SimEngine = {
     return this.upcomingNcaaGames();
   },
 
+  // The rest of the current round, in date order: `at` is the day each game
+  // is played.
   upcomingNcaaGames() {
-    const s = this.state;
-    const sel = s.ncaaSelection;
-    const w = s.week;
-    const out = [];
-    const t = s.ncaaTournament;
-    if (!t) {
-      if (!sel || sel.projected) return [];
-      sel.firstFour.forEach(g => out.push({ home: g.teams[0], away: g.teams[1], week: w, phase: 'ncaa', label: `First Four · ${g.region}` }));
-      sel.order.forEach(region => {
-        const bySeed = {};
-        sel.regions[region].forEach(e => { bySeed[e.seed] = e; });
-        this.REGION_PAIR_ORDER.forEach(([x, y]) => {
-          const a = bySeed[x], b = bySeed[y];
-          if (a && b && a.school && b.school) out.push({ home: a.school, away: b.school, week: w, phase: 'ncaa', label: `First Round · ${region}` });
-        });
-      });
-      return out;
-    }
-    if (t.champion) return [];
-    const last = t.rounds[t.rounds.length - 1] || [];
-    const name = this.NCAA_ROUND_NAMES[t.rounds.length] || 'Next Round';
-    for (let i = 0; i + 1 < last.length; i += 2) {
-      out.push({ home: last[i].winner.school, away: last[i + 1].winner.school, week: w, phase: 'ncaa', label: name });
-    }
-    return out;
+    const s = this.state, sel = s.ncaaSelection, t = s.ncaaTournament, out = [];
+    if (!sel || sel.projected || (t && t.champion)) return [];
+    if (!t) sel.firstFour.forEach(g => out.push({ home: g.teams[0], away: g.teams[1], week: s.week, phase: 'ncaa', label: `First Four · ${g.region}`, at: this.ncaaDay(-1, 0) }));
+    const round = t ? t.rounds.length : 0;
+    const name = this.NCAA_ROUND_NAMES[round] || 'Next Round';
+    this.ncaaPairs(round).forEach(([a, b], i) => {
+      if (!a || !b || (t && t.today && t.today.games[i])) return;
+      out.push({ home: a, away: b, week: s.week, phase: 'ncaa', label: round === 0 ? `${name} · ${sel.order[Math.floor(i / 8)]}` : name, at: this.ncaaDay(round, i) });
+    });
+    return out.sort((x, y) => x.at - y.at);
   },
 
   // Finds how a game was recorded (who was "home") once it's been played.
@@ -10270,14 +10494,17 @@ window.SimEngine = {
     const year = this.state.year;
     if (ref.phase === 'ncaa') {
       const d = this.describeGame(ref);
-      // Not played yet: it belongs to the next round.
+      if (d.label !== 'NCAA Tournament') return this.ncaaDay(d.round, d.slot || 0);
+      // Not played yet: it's on the day it's drawn for.
+      const g = this.upcomingNcaaGames().find(x => [x.home, x.away].includes(ref.home) && [x.home, x.away].includes(ref.away));
       const t = this.state.ncaaTournament;
-      return CalendarCore.ncaaDate(year, d.label === 'NCAA Tournament' ? ((t && t.rounds) || []).length : d.round);
+      return g ? g.at : CalendarCore.ncaaDate(year, ((t && t.rounds) || []).length);
     }
     if (ref.phase === 'conftourney') {
       const d = this.describeGame(ref);
       const b = this.state.confTournaments && this.state.confTournaments[d.conference];
-      if (!b || d.round == null || d.round < 0) return CalendarCore.confDate(year, 3 - (this.state.confTourneyStep || 0));
+      if (!b || d.round == null) return CalendarCore.confDate(year, this.confDaysLeft());
+      if (d.round < 0) return CalendarCore.confDate(year, b.totalRounds || 3);
       return CalendarCore.confDate(year, (b.totalRounds || b.rounds.length) - 1 - d.round);
     }
     const schedule = this.state.schedule || [];
@@ -10361,7 +10588,7 @@ window.SimEngine = {
     this.showSimSpinner(live.length > 1 ? `Heading to ${live.length} arenas…` : 'Heading to the arena…');
     await new Promise(r => setTimeout(r, 30));
     try {
-      await this.simulateWeek(season ? { through: live } : {});
+      await this.simulateWeek({ through: live });
     } catch (e) {
       console.error('Watching games:', e);
     } finally {
@@ -10372,7 +10599,9 @@ window.SimEngine = {
     if (season && this.state.weekOpen) {
       const p = this.weekProgress(this.state.week);
       const n = p.played - before;
-      this.toast(`Week ${this.state.week}: ${p.played} of ${p.total} games final`, `${n} game${n === 1 ? '' : 's'} played before and during your pick${live.length === 1 ? '' : 's'}. The rest waits until you watch or simulate it.`, 6000);
+      const day = this.state.lastDay ? CalendarCore.long(this.state.lastDay) : `Week ${this.state.week}`;
+      const left = this.orderedWeekGames(this.state.week).filter(g => !g.played && this.gameTime(this.refOf(g)) === this.state.lastDay).length;
+      this.toast(`${day}: ${left ? `${left} game${left === 1 ? '' : 's'} still to come` : 'every game is final'}`, `${n} game${n === 1 ? '' : 's'} played before and during your pick${live.length === 1 ? '' : 's'} (${p.played} of ${p.total} this week).`, 6000);
     }
     const order = live.map(r => this.resolveGameRef(r)).filter(Boolean).sort((a, b) => this.tipStamp(a) - this.tipStamp(b));
     if (!order.length) { this.releaseLiveHold(); return; }
@@ -10539,7 +10768,7 @@ window.SimEngine = {
     this.updateTeamTab();
     if (this.state.teamPageSelection) {
       this.pushNav({ type: 'team', key: this.state.teamPageSelection, view,
-        label: `${this.state.teamPageSelection}${view === 'gamelog' ? ' game log' : view === 'history' ? ' history' : ''}` });
+        label: `${this.state.teamPageSelection}${view === 'gamelog' ? ' game log' : view === 'history' ? ' history' : view === 'stats' ? ' stats' : ''}` });
     }
   },
 
@@ -10575,6 +10804,7 @@ window.SimEngine = {
       return;
     }
     if (this.state.teamPageView === 'history') container.innerHTML = this.renderTeamHistoryView(team);
+    else if (this.state.teamPageView === 'stats') container.innerHTML = this.renderTeamStatsView(team);
     else if (this.state.teamPageView === 'gamelog') container.innerHTML = this.renderTeamGameLog(team);
     else {
       container.innerHTML = this.renderTeamDetail(team);
@@ -10726,33 +10956,28 @@ window.SimEngine = {
     const ranked = key => (st.gp && st[key] !== undefined ? `${st[key]}${rk[key] ? ` <span class="ref-dim">(${this.ordinal(rk[key])} of ${this.state.teams.length})</span>` : ''}` : '');
     const coach = team.coach ? `<span class="ref-strong">${this.esc(team.coach.name)}</span> <span class="ref-dim">${this.coachMetaLine(team)}</span>` : '';
     const style = team.coach ? [(team.coachTags || []).join(', '), team.coach.style].filter(Boolean).join('. ') : '';
-    let html = this.teamHeadHtml({
-      school: team.school, season: `${this.state.year}-${(this.state.year + 1).toString().slice(2)}`,
-      lines: [
-        ['Record', `${team.simData.wins}-${team.simData.losses} (${team.simData.confWins}-${team.simData.confLosses} ${conf})`],
-        ['Rank', [this.state.regularSeasonDone && team.apRank && team.apRank <= 25 ? `AP #${team.apRank}` : pollRank ? `No. ${pollRank} in the poll` : 'Unranked',
-          team.preseasonRank ? `preseason #${team.preseasonRank}` : ''].filter(Boolean).join(', ')],
-        ['Coach', coach],
-        ['Style', style],
-        ['PS/G', ranked('ppg')],
-        ['PA/G', ranked('oppPpg')],
-        ['ORtg', ranked('ortg')],
-        ['DRtg', ranked('drtg')],
-        ['SOS', team.sosRank ? `${this.ordinal(team.sosRank)} of ${this.state.teams.length}` : ''],
-        ['Season', this.getSeasonResultText(team)]
-      ],
-      actions: `<button type="button" onclick="SimEngine.setTeamPageView('gamelog')">Game log</button>
-          <button type="button" onclick="SimEngine.setTeamPageView('history')">Team History</button>
-          <button type="button" onclick="SimEngine.backToTeamIndex()">All teams</button>
-          ${this.teamFinderHtml()}`
-    });
-
-    html += st.gp ? this.teamStatGrids(st, rk) : `<h4 class="ref-heading">Team Statistics</h4><p class="sub-text">Team and national-rank numbers fill in after the first week of games.</p>`;
-
-    html += this.renderTeamPlayerTable(team, 'box');
-    html += this.renderTeamPlayerTable(team, 'adv');
-
-    return html;
+    const facts = [
+      ['Coach', coach],
+      ['Style', style],
+      ['Season', this.getSeasonResultText(team)]
+    ].filter(f => f[1]).map(f => `<p><b>${f[0]}:</b> ${f[1]}</p>`).join('');
+    return `${this.teamTop(team, `${conf}${pollRank ? ` · No. ${pollRank} in the poll` : ''}`)}
+      ${this.teamTiles(team, st, rk)}
+      <div class="ref-id hero-facts">${facts}</div>
+      ${this.renderTeamPlayerTable(team, 'box')}
+      ${typeof LeadersCore !== 'undefined' ? LeadersCore.legend() : ''}
+      ${this.teamOverview(team)}`;
+  },
+  // Everything above a team's tabs, the same on each of them.
+  teamTop(team, sub) { return `${this.confStrip(team)}${this.teamHero(team, sub)}${this.teamTabs(team)}`; },
+  // The Stats tab: the team's own numbers with their national ranks, then the
+  // players' box score and advanced lines.
+  renderTeamStatsView(team) {
+    const row = this.computeAllTeamStats().find(r => r.school === team.school) || { stats: this.computeTeamStats(team), ranks: {} };
+    return `${this.teamTop(team, 'Team and player stats')}
+      ${row.stats.gp ? this.teamStatGrids(row.stats, row.ranks || {}) : '<h4 class="ref-heading">Team Statistics</h4><p class="sub-text">Team and national-rank numbers fill in after the first games.</p>'}
+      ${this.renderTeamPlayerTable(team, 'box')}
+      ${this.renderTeamPlayerTable(team, 'adv')}`;
   },
 
   // A past season's team, laid out like a current team page: the season's
@@ -10946,8 +11171,7 @@ window.SimEngine = {
       });
 
     return `
-      <button class="outline-btn mb-1" onclick="SimEngine.setTeamPageView('team')">&larr; Back to ${team.school}</button>
-      ${this.teamHeadHtml({ school: team.school, season: '', subtitle: 'Game Log' })}
+      ${this.teamTop(team, 'Game log')}
       <div class="table-scroll"><table class="data-table">
         <thead><tr><th>Date</th><th></th><th>Opponent</th><th>Type</th><th>W/L</th><th>Score</th></tr></thead>
         <tbody>${rows || `<tr><td colspan="6" class="empty-table-msg">No games scheduled yet.</td></tr>`}</tbody>
@@ -10956,7 +11180,7 @@ window.SimEngine = {
 
   renderTeamHistoryView(team) {
     const history = team.history || [];
-    const back = `<button class="outline-btn mb-1" onclick="SimEngine.setTeamPageView('team')">&larr; Back to ${team.school}</button>`;
+    const back = this.teamTop(team, 'Team history');
     if (history.length === 0) {
       return back + `<p class="empty-table-msg">${team.school} has no completed seasons on record yet — finish a season and advance the offseason to start building history.</p>`;
     }
@@ -10975,7 +11199,6 @@ window.SimEngine = {
       </tr>`;
     });
     return back + `
-      ${this.teamHeadHtml({ school: team.school, season: '', subtitle: 'Team History' })}
       <p class="sub-text-sm mb-1">Pick a season for that team's roster and stats.</p>
       <div class="table-scroll"><table class="data-table">
         <thead><tr><th>Season</th><th>Record</th><th>Conf</th><th>AP Rank</th><th>Result</th></tr></thead>
@@ -12431,13 +12654,15 @@ window.SimEngine = {
     if (k === 'off') return s.phase && /Offseason/.test(s.phase) ? s.phase.replace('Offseason — ', 'Offseason · ') : 'Offseason';
     if (k === 'ncaa') {
       const played = s.ncaaTournament ? s.ncaaTournament.rounds.length : 0;
+      if (s.ncaaTournament && (s.ncaaTournament.today || !played)) return `NCAA Tournament · ${this.phaseLabelShort()}`;
       return played === 0 ? 'Selection Sunday' : `NCAA Tournament · ${this.NCAA_ROUND_NAMES[played - 1] || ''} done`;
     }
     if (k === 'confT') return 'Conference tournaments';
     if (k === 'pre') return 'Preseason';
     const total = s.confEnd || 15;
     const dates = this.weekDates(s.week);
-    return `Week ${s.week} of ${total}${dates ? ' · ' + dates : ''} · ${k === 'conf' ? 'Conference play' : 'Non-conference'}`;
+    // In the middle of a week the sim button carries the date.
+    return `Week ${s.week} of ${total}${dates && !s.weekOpen ? ' · ' + dates : ''} · ${k === 'conf' ? 'Conference play' : 'Non-conference'}`;
   },
 
   seasonProgress() {
@@ -12445,8 +12670,15 @@ window.SimEngine = {
     const total = (s.confEnd || 15) + 1 + 6;   // weeks, conference tournaments, six NCAA rounds
     if (s.ncaaDone) return 1;
     let done = s.week || 0;
-    if (s.regularSeasonDone) done = s.confEnd || done;
-    if (s.confChampsDone) done += 1 + (s.ncaaTournament ? s.ncaaTournament.rounds.length : 0);
+    // Part of a week: the days of it that are over.
+    if (s.weekOpen && !s.regularSeasonDone && typeof CalendarCore !== 'undefined') {
+      const next = this.nextSimDay();
+      const days = next == null ? 7 : (next - CalendarCore.weekStart(s.year, s.week, this.seasonWeeks())) / CalendarCore.DAY;
+      done = s.week - 1 + Math.max(0, Math.min(7, days)) / 7;
+    }
+    if (s.regularSeasonDone) done = (s.confEnd || done) + (s.confChampsDone ? 0 : (s.confTourneyStep || 0) / 5 + (s.confOpen ? 0.1 : 0));
+    const t = s.ncaaTournament;
+    if (s.confChampsDone) done += 1 + (t ? t.rounds.length + (t.today ? 0.5 : t.rounds.length ? 0 : 0.2) : 0);
     return Math.max(0, Math.min(1, done / total));
   },
 
@@ -12487,23 +12719,6 @@ window.SimEngine = {
 
   // ---------- Dashboard ----------
 
-  // Three numbers at the top of Home while the regular season is on.
-  renderDashTiles() {
-    const el = document.getElementById('dashTiles');
-    if (!el) return;
-    const s = this.state, k = this.seasonStepKey();
-    if (!(k === 'nonconf' || k === 'conf') || !s.teams.length) { el.innerHTML = ''; return; }
-    const rec = t => t.simData || { wins: 0, losses: 0 };
-    const better = (a, b) => (rec(a).wins - rec(a).losses) - (rec(b).wins - rec(b).losses) || rec(a).wins - rec(b).wins;
-    const best = this.getCurrentTop25().reduce((a, t) => (!a || better(t, a) > 0 ? t : a), null) || s.teams[0];
-    const sum = s.lastWeekSummary && s.lastWeekSummary.week === s.week ? s.lastWeekSummary : null;
-    const left = Math.max(0, (s.confEnd || 15) - s.week);
-    const tile = (big, small, hot, go) => `<button type="button" class="dash-tile${hot ? ' hot' : ''}" ${go ? `onclick="${go}"` : 'disabled'}><b>${big}</b><span>${small}</span></button>`;
-    el.innerHTML = tile(`${rec(best).wins}-${rec(best).losses}`, `${this.esc(best.school)}, best record`, false, `SimEngine.goToTeamPage('${best.school.replace(/'/g, "\\'")}')`)
-      + tile(sum ? sum.upsets : 0, 'ranked teams lost', true, "UIController.activateTab('scheduleTab')")
-      + tile(left, `week${left === 1 ? '' : 's'} left`, false, '');
-  },
-
   updateDashboard() {
     const s = this.state;
     const banner = document.getElementById('dashOffseasonBanner');
@@ -12513,10 +12728,10 @@ window.SimEngine = {
       const lbl = document.getElementById('dashOffseasonStage');
       if (lbl) lbl.textContent = st ? `Next up: ${st.label}` : '';
     }
-    this.renderDashTiles();
+    this.renderDashWeek();
     const dashTopTeams = document.getElementById('dashTopTeams');
     if (dashTopTeams) {
-      dashTopTeams.innerHTML = this.renderApPoster({ bare: true }) || `<p class="sub-text">Start a save to generate rankings.</p>`;
+      dashTopTeams.innerHTML = this.renderPollList() || `<p class="sub-text">Start a save to generate rankings.</p>`;
     }
     const labelEl = document.getElementById('dashPollLabel');
     const pw = this.pollWeek();
@@ -12534,7 +12749,7 @@ window.SimEngine = {
     } else {
       ['dashPts', 'dashReb', 'dashAst', 'dashStl', 'dashBlk'].forEach(id => {
         const el = document.getElementById(id);
-        if (el) el.innerHTML = '<p class="sub-text-sm">After week 1.</p>';
+        if (el) el.innerHTML = '<p class="sub-text-sm">The first poll movement comes at the end of week 1.</p>';
       });
     }
     const perfSub = document.getElementById('dashPerfSub');
@@ -12554,6 +12769,9 @@ window.SimEngine = {
     if (!el) return;
     const s = this.state;
     const title = document.getElementById('dashWatchTitle');
+    // The week's list above already has the games; this is for the rest of the year.
+    const card = el.closest('.dash-watch');
+    if (card) card.hidden = !(s.ncaaDone || (s.regularSeasonDone && !s.confChampsDone));
     const sub = document.getElementById('dashWatchSub');
     const team = (school) => `<span class="watch-team" onclick="event.stopPropagation();SimEngine.goToTeamPage('${this.jsArg(school)}')">
       <img src="${this.getTeamLogo(school)}" alt="" class="xs-logo">${this.rankTag(school)}${this.esc(school)}</span>`;
@@ -12571,7 +12789,7 @@ window.SimEngine = {
       const wp = s.weekOpen ? this.weekProgress(next) : null;
       if (sub) sub.textContent = wp ? `${this.weekTitle(next)} · ${wp.played} of ${wp.total} games final` : this.weekTitle(next);
       el.innerHTML = games.length ? `<ul class="watch-list">${games.map(({ g }) => `<li>${team(g.away)}<span class="watch-at">at</span>${team(g.home)}${g.isConf ? '<span class="watch-tag">Conf</span>' : ''}<span class="watch-tip">${this.tipLabel({ home: g.home, away: g.away, week: g.week, phase: g.isConf ? 'conf' : 'nonconf' })}</span>${this.watchListBtn(g.home, g.away, g.week, g.isConf ? 'conf' : 'nonconf')}<button type="button" class="watch-btn sm" onclick="${this.watchGameJs(g.home, g.away, g.week, g.isConf ? 'conf' : 'nonconf')}" aria-label="Watch ${this.esc(g.away)} at ${this.esc(g.home)} live">&#9654; Watch</button></li>`).join('')}</ul>`
-        : `<p class="sub-text-sm">${s.weekOpen ? 'No more ranked teams play this week. Finish the week to move on.' : 'No ranked teams play next week.'}</p>`;
+        : `<p class="sub-text-sm">${s.weekOpen ? 'No more ranked teams play this week.' : 'No ranked teams play next week.'}</p>`;
       return;
     }
     // Tournament time: the next round's games, any of them watchable.
@@ -12631,7 +12849,7 @@ window.SimEngine = {
   injuryReport() {
     if (!this.state.teams.length) return [];
     const board = {};
-    try { this.computeDraftBigBoard(60).forEach((e, i) => { board[e.player.id] = i + 1; }); } catch (e) { /* no board yet */ }
+    this.draftBoardCache().players.slice(0, 60).forEach((p, i) => { board[p.id] = i + 1; });
     const fame = p => (board[p.id] ? 200 - board[p.id] : 0) + (parseFloat(p.rating) || 0) + (parseFloat(p.rsci) > 0 ? Math.max(0, 60 - parseFloat(p.rsci)) * 0.5 : 0)
       + ((this.findTeam(p.school) || {}).apRank ? 8 : 0);
     return (this.state.activePlayers || []).filter(p => this.isInjuredOut(p))
@@ -12909,7 +13127,7 @@ window.SimEngine = {
       `<div class="cs-list">${stars.map((p, i) => `<div class="cs-row cs-item" style="--d:${i * 150}ms">${logo(p.school)}<span class="cs-name">${this.esc(p.name)}</span><span class="cs-meta">${p.pos} · ${p.class} · ${this.esc(p.school)}</span></div>`).join('')}</div>` });
     if (fresh.length) scenes.push({ ms: 3800, html: C.heading('Freshmen to watch') +
       `<div class="cs-list">${fresh.map((p, i) => `<div class="cs-row cs-item" style="--d:${i * 150}ms">${logo(p.school)}<span class="cs-name">${this.esc(p.name)}</span><span class="cs-meta">${p.pos} · ${this.esc(p.school)}${p.rsci ? ' · No. ' + p.rsci + ' recruit' : ''}</span></div>`).join('')}</div>` });
-    scenes.push({ ms: 0, html: C.titleCard('', '<span class="small">Tip-off</span>', 'Simulate a week at a time, or follow every team from the dashboard.') });
+    scenes.push({ ms: 0, html: C.titleCard('', '<span class="small">Tip-off</span>', 'Play the season a day at a time, and watch any game live.') });
     C.play({ id: 'seasonIntro', label: `${label} season`, bg: this.logoWall(), scenes, actions: [{ label: "Let's play", primary: true }] });
   },
 
@@ -13166,7 +13384,7 @@ window.SimEngine = {
 
     const history = this.state.seasonHistory || [];
     if (history.length === 0) {
-      container.innerHTML = `<p class="empty-table-msg">Complete a season to begin building history.</p>`;
+      container.innerHTML = this.renderSeasonSoFar() || `<p class="empty-table-msg">Complete a season to begin building history.</p>`;
       return;
     }
 
@@ -13180,7 +13398,7 @@ window.SimEngine = {
       </select>
     </div>`;
 
-    container.innerHTML = picker + this.renderSeasonSummary(selected);
+    container.innerHTML = (this.state.ncaaDone ? '' : this.renderSeasonSoFar()) + picker + this.renderSeasonSummary(selected);
   },
 
   // A full season page in the style of a reference site: the headline

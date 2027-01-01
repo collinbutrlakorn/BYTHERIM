@@ -9,7 +9,7 @@ const fs = require('fs');
 const path = require('path');
 
 const JS_DIR = path.join(__dirname, '..', 'js');
-const FILES = ['engine.js', 'ui.js', 'draft-rp.js', 'draft-core.js', 'coach-core.js', 'roster-gen.js', 'game-core.js'];
+const FILES = ['engine.js', 'season-views.js', 'ui.js', 'draft-rp.js', 'draft-core.js', 'coach-core.js', 'roster-gen.js', 'game-core.js'];
 
 // Top-level members of an object literal sit at exactly two spaces.
 // Control-flow keywords are excluded: files built from plain functions

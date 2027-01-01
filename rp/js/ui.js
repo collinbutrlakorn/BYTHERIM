@@ -80,6 +80,8 @@ window.UIController = {
             // (or the week of a tournament picked on the dashboard).
             SimEngine.state.scheduleViewWeek = SimEngine._scheduleJump || SimEngine.scheduleDefaultWeek();
             SimEngine._scheduleJump = null;
+            SimEngine.state.scheduleViewDay = SimEngine._scheduleDayJump || null;
+            SimEngine._scheduleDayJump = null;
             SimEngine.updateScheduleTab();
           }
         }

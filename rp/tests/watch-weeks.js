@@ -33,7 +33,8 @@ const memoryDb = () => {
   await Sim.simulateWeek();
   ok(Sim.state.week === 1 && !Sim.state.weekOpen, 'a simulated week is closed');
   ok(Sim.state.scheduleViewWeek === 2 && Sim.scheduleDefaultWeek() === 2, 'the Schedule tab moves on to the week up next');
-  ok(/Sim Week 2/.test(d.getElementById('simWeekBtn').innerText), 'the button says Sim Week 2');
+  const btn = () => d.getElementById('simWeekBtn').innerText, C = w.CalendarCore;
+  ok(btn() === `Sim ${C.long(Sim.nextSimDay())}` && Sim.nextSimDay() >= C.weekStart(Sim.state.year, 2, Sim.seasonWeeks()), `the button offers week 2's first day (${btn()})`);
 
   // ---- watch one game in the middle of week 2 ----
   const slate = Sim.upcomingSlate();
@@ -54,8 +55,8 @@ const memoryDb = () => {
   ok((w.GameCenter.opts.ticker || []).every(t => done(t.ref)), 'the ticker only shows games that have been played');
   w.GameCenter.seek(w.GameCenter.game.events.length);
   w.GameCenter.close();
-  ok(toasts() === 1 && /games final/.test(d.querySelector('.rp-toast').textContent), 'closing it says how much of the week is final');
-  ok(/Finish Week 2/.test(d.getElementById('simWeekBtn').innerText), 'the main button now finishes the week');
+  ok(toasts() === 1 && /still to come|every game is final/.test(d.querySelector('.rp-toast').textContent), 'closing it says how much of the day is left');
+  ok(btn() === `Sim ${C.long(Sim.gameTime(slate[m + 1]))}`, 'the main button carries on from the next game\'s day');
   ok(Sim.upcomingSlate().length === slate.length - m - 1 && Sim.upcomingSlate().every(r => !done(r)), 'the slate left is the games that haven\'t tipped');
   Sim.updateDashboard();
   ok(/of \d+ games final/.test(d.getElementById('dashWatchSub').textContent) && !d.getElementById('dashWatch').innerHTML.includes(`watchGame({home:'${slate[0].home.replace(/'/g, "\\\\'")}'`), 'Games to Watch counts what\'s final and lists only games still to come');
@@ -93,6 +94,7 @@ const memoryDb = () => {
   ok(Sim.state.scheduleViewWeek === 2, 'opening the Schedule tab goes to the week in progress, not week 1');
   const sched = d.getElementById('scheduleContainer');
   ok(/games final/.test(sched.textContent) && /In progress/.test(d.getElementById('scheduleWeekSelect').textContent), 'it shows the week\'s progress');
+  Sim.setScheduleDay(Sim.nextSimDay());
   const cards = [...sched.querySelectorAll('.sb-card')];
   ok(cards.some(c => c.classList.contains('final') && /Box score/.test(c.textContent)) && cards.some(c => !c.classList.contains('final') && /Watch live/.test(c.textContent)),
     'played games link to their box score, the rest can still be watched');
@@ -100,7 +102,7 @@ const memoryDb = () => {
     cards.slice(0, cards.filter(c => c.classList.contains('final')).length).every(c => c.classList.contains('final')), 'finished games come first, in tip order');
   Sim.setScheduleWeek(1);
   Sim.updateScheduleTab();
-  ok(!/games final\./.test(d.getElementById('scheduleContainer').textContent), 'other weeks don\'t carry the banner');
+  ok(!/final this week/.test(d.getElementById('scheduleContainer').textContent), 'other weeks don\'t carry the week\'s progress');
 
   // ---- it survives a save ----
   const db = memoryDb();
@@ -115,7 +117,7 @@ const memoryDb = () => {
   ok(Sim.state.schedule.filter(g => g.week === 2).every(g => g.played), 'every game of the week was played');
   ok(Sim.state.lastWeekSummary && Sim.state.lastWeekSummary.week === 2 && Sim.state.lastWeekSummary.games === Sim.state.schedule.filter(g => g.week === 2).length, 'the summary covers the whole week');
   ok(Sim.pollWeek() === 2 && Sim.state.teams.some(t => (t.apRank || 0) !== rank0[t.school]), 'the poll moves now');
-  ok(Sim.state.scheduleViewWeek === 3 && /Sim Week 3/.test(d.getElementById('simWeekBtn').innerText), 'the Schedule tab and the button move on to week 3');
+  ok(Sim.state.scheduleViewWeek === 3 && Sim.nextSimDay() >= C.weekStart(Sim.state.year, 3, Sim.seasonWeeks()), 'the Schedule tab and the button move on to week 3');
   const logWeeks = Sim.state.activePlayers.flatMap(p => (p.gameLog || []).filter(l => l.week === 2));
   ok(logWeeks.length > 1000, 'the game logs carry the week');
   const gp = Sim.state.teams.every(t => t.simData.wins + t.simData.losses === Sim.state.schedule.filter(g => g.week <= 2 && (g.home === t.school || g.away === t.school)).length);
@@ -127,17 +129,18 @@ const memoryDb = () => {
   const eventTeams = new Set(ev.field);
   const wk = Sim.upcomingSlate();
   ok(wk.some(r => eventTeams.has(r.home) && eventTeams.has(r.away)), `week ${ev.week} has ${ev.name}'s opening round`);
-  const lastGame = wk[wk.length - 1];
-  await Sim.watchGame(lastGame);
-  ok(Sim.state.weekOpen, 'with a tournament in the week, playing the whole opening slate leaves its next round to come');
+  // A round a day: the last game of the first day sets up the second day's.
+  const day1 = Sim.gameTime(wk[0]), first = wk.filter(r => Sim.gameTime(r) === day1);
+  ok(first.every(r => entry(r).mteRound === 1), 'the week starts with the tournaments\' first round');
+  await Sim.watchGame(first[first.length - 1]);
+  ok(Sim.state.weekOpen, 'the week stays open');
   w.GameCenter.close();
-  const later = Sim.upcomingSlate();
-  ok(later.length > 0 && later.every(r => entry(r).mteRound === 2) && later.some(r => eventTeams.has(r.home) && eventTeams.has(r.away)),
-    `the next rounds' games (${later.length}) are what's left, and can be watched`);
+  const later = Sim.upcomingSlate().filter(r => Sim.gameTime(r) === Sim.nextSimDay());
+  ok(Sim.nextSimDay() === day1 + C.DAY && later.some(r => entry(r).mteRound === 2 && eventTeams.has(r.home) && eventTeams.has(r.away)),
+    `the next round (${later.length} games) is the day after, and can be watched`);
   await Sim.watchGame(later[later.length - 1]);
   w.GameCenter.close();
-  const third = Sim.upcomingSlate();
-  ok(third.length > 0 && Sim.state.weekOpen, 'and the round after that appears once they\'re final');
+  ok(Sim.upcomingSlate().some(r => entry(r).mteRound === 3) && Sim.state.weekOpen, 'and the round after that appears once they\'re final');
   await Sim.simulateWeek();
   ok(!Sim.state.weekOpen && ev.done && ev.champion, `finishing the week crowns the ${ev.name} champion (${ev.champion})`);
 
@@ -167,7 +170,7 @@ const memoryDb = () => {
   await Sim2.continueGame();
   ok(Sim2.state.weekOpen && Sim2.state.week === Sim.state.week && Sim2.weekProgress(Sim2.state.week).played === open.played && Sim2.upcomingSlate().length === open.total - open.played,
     'reloading keeps the games already played and the ones still to come');
-  ok(/Finish Week/.test(second.window.document.getElementById('simWeekBtn').innerText), 'and the button still says to finish the week');
+  ok(second.window.document.getElementById('simWeekBtn').innerText === btn(), 'and the button offers the same day');
   await Sim2.simulateWeek();
   ok(!Sim2.state.weekOpen && Sim2.state.schedule.filter(g => g.week === Sim2.state.week).every(g => g.played), 'and the week can be finished after a reload');
   w.db = undefined;

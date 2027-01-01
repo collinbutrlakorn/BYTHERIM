@@ -118,7 +118,7 @@ function bootRecruiting(universe) {
     ok(d.getElementById('draftSource').innerHTML.trim() === '', 'draft rp: no source switch without a local save');
 
     w.DraftRP.setView('mock');
-    const picks = [...d.querySelectorAll('#draftBody tr.prospect-row')].map(r => r.textContent.replace(/\s+/g, ' '));
+    const picks = [...d.querySelectorAll('#draftBody .pick-row')].map(r => r.textContent.replace(/\s+/g, ' '));
     ok(picks.length === Math.min(60, w.DraftRP.state.prospects.length), `draft rp: every prospect in the (trimmed) pool is picked (${picks.length})`);
     ok(/Cameron Grant/.test(picks[0]) && /Erving Montgomery/.test(picks[1]) && /Patrick Greene/.test(picks[2]),
       'draft rp: picks scripted in the roster sheet hold their slot in the mock');
@@ -127,12 +127,17 @@ function bootRecruiting(universe) {
     ok(w.DraftRP.state.mock.picks[0].team.id === firstTeam, 'draft rp: the mock is the same on every load of the same publish');
     ok(d.querySelector('.lottery-strip') && d.querySelectorAll('.lottery-winner').length === 4, 'draft rp: lottery strip shows the top four');
 
+    w.DraftRP.setView('lottery');
+    const odds = [...d.querySelectorAll('.lot-table tbody tr')], sum = w.DraftRP.lotteryField().reduce((n, f) => n + (f.odds || 0), 0);
+    ok(odds.length >= 14 && sum > 90 && sum < 101, `draft rp: the Lottery tab lists every team in the draw with its odds (${odds.length} teams)`);
+    w.DraftRP.setView('mock');
+
     const years = [...d.querySelectorAll('#draftBody select[aria-label="Draft year"] option')].map(o => o.value);
     ok(years.join() === '2030,2029', 'draft rp: past drafts are selectable');
     w.DraftRP.setHistoryYear(2029);
-    const past = [...d.querySelectorAll('#draftBody tr.prospect-row')];
+    const past = [...d.querySelectorAll('#draftBody .pick-row')];
     ok(past.length === 60 && /Alberto Rodriguez/.test(past[0].textContent), 'draft rp: the 2029 draft shows its actual picks');
-    ok(past[0].querySelector('img.nba-logo-sm') && /Miami Heat/.test(past[0].textContent), 'draft rp: each pick shows its NBA team and logo');
+    ok(past[0].querySelector('img.pk-team') && /Miami Heat/.test(past[0].textContent), 'draft rp: each pick shows its NBA team and logo');
     ok(/2029 NBA Draft/.test(d.querySelector('.draft-section-title').textContent), 'draft rp: results heading names the draft');
     w.DraftRP.setView('master');
     const pastBoard = [...d.querySelectorAll('#draftBody tbody tr')];
@@ -173,7 +178,7 @@ function bootRecruiting(universe) {
     D.toggleDetail(e0.player.id);
     const det = d.querySelector('#draftBody .prospect-detail').textContent;
     ok(/Shot Profile/.test(det) && /At the rim/.test(det) && /120-190/.test(det) && /Dunks/.test(det) && /40-43/.test(det) && /Non-rim twos/.test(det) && /55-150/.test(det), 'draft rp: a prospect\'s profile shows where his shots came from');
-    ok(/Born: Mar 14, 2010 · 20\.2 on draft night/.test(det), 'draft rp: and his birthday, with his age on draft night');
+    ok(/Born:?\s*Mar 14, 2010 · 20\.2 on draft night/.test(det), 'draft rp: and his birthday, with his age on draft night');
     D.toggleDetail(e0.player.id);
     ok(errors.length === 0, 'draft rp: no script errors' + (errors.length ? ': ' + errors.join(' | ') : ''));
     w.close();
@@ -192,7 +197,7 @@ function bootRecruiting(universe) {
     ok(/2029 Final Big Board/.test(d.getElementById('draftBody').textContent), 'draft rp: the board after draft night is the final board');
     ok(d.querySelector('.draft-view-btn[data-view="mock"]').textContent === 'Draft Results', 'draft rp: the tab becomes Draft Results');
     w.DraftRP.setView('mock');
-    ok(d.querySelectorAll('#draftBody tr.prospect-row').length === 60, 'draft rp: results list every pick');
+    ok(d.querySelectorAll('#draftBody .pick-row').length === 60, 'draft rp: results list every pick');
     w.close();
   }
 

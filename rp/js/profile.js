@@ -224,9 +224,24 @@ const RPProfile = (() => {
           ${typeof LeadersCore !== 'undefined' ? LeadersCore.legend() : ''}`)
       : card('Season stats', '<p class="pf-empty">No games played yet this season.</p>');
     const recent = (d.games || []).slice(-5).reverse();
-    return `${summaryTable(d)}
+    const bio = (d.facts || []).filter(f => f && has(f[1])).map(f => `<div><dt>${f[0]}</dt><dd>${esc(f[1])}</dd></div>`).join('');
+    const now = (d.seasons[d.seasons.length - 1] || {}).stats || {};
+    const tiles = num(now.gp) > 0 ? card('Advanced', `<div class="stat-tiles">${[['bpm', 'BPM'], ['tsPct', 'True shooting'], ['usg', 'Usage'], ['ortg', 'Off. rating'], ['drtg', 'Def. rating'], ['trbPct', 'Rebound %'], ['astPct', 'Assist %'], ['tovPct', 'Turnover %']].filter(x => has(now[x[0]])).map(([k, l]) => `<div><span>${l}</span><b>${now[k]}</b></div>`).join('')}</div>`) : '';
+    return `<div class="pf-cols"><div>${bio ? card('Bio', `<dl class="pf-bio">${bio}</dl>`) : ''}</div>
+      <div>${summaryTable(d) ? card('This season', summaryTable(d)) : ''}${zoneBars(now)}</div></div>
+      ${tiles}
       ${stats}
       ${recent.length ? card('Recent games', gameTable(recent, true), '<button type="button" class="pf-link" onclick="RPProfile.tab(this, \'log\')">All games &rarr;</button>') : ''}`;
+  }
+
+  // How well he shoots from each area, as bars.
+  function zoneBars(st) {
+    if (!num(st.gp) || st.rimFg === undefined) return '';
+    const ft = num(st.fta) ? [['Free throw', st.ftPct, st.fta]] : [];
+    const rows = [['At the rim', st.rimPct, st.rimA], ['Mid-range', st.midPct, st.midA], ['Three', st.threePPct, st.threePa], ...ft, ['Dunks', st.dunkPct, st.dunkA]]
+      .filter(r => num(r[2]) > 0 && has(r[1]));
+    if (!rows.length) return '';
+    return card('Shooting by area', `<ul class="pf-zones">${rows.map(([l, p, a]) => { const v = Math.round(parseFloat(p) * 1000) / 10; return `<li><span>${l}</span><i><u style="width:${Math.max(0, Math.min(100, v))}%"></u></i><b>${v.toFixed(1)}%</b><small>${a} a game</small></li>`; }).join('')}</ul>`);
   }
 
   function gameTable(games, brief) {
@@ -370,27 +385,25 @@ const RPProfile = (() => {
     const tab = view.tab;
     const data = { ...d, seg: view.seg, seasons: d.seasons || [] };
     const panels = { overview, log, draft, hs: highSchool };
-    // Everything about who he is, as lines under his name, the way a
-    // reference book heads a player's page.
-    const line = (label, value) => `<p><b>${label}:</b> ${value}</p>`;
-    const pick = d.pill ? line('Draft', `${esc(d.pill.text)}${d.pill.move ? ` <span class="pf-move ${d.pill.move > 0 ? 'up' : 'down'}">${d.pill.move > 0 ? '&#9650;' : '&#9660;'}${Math.abs(d.pill.move)}</span>` : ''}`) : '';
+    const pick = d.pill ? `<p class="pf-pick">${esc(d.pill.text)}${d.pill.move ? ` <span class="pf-move ${d.pill.move > 0 ? 'up' : 'down'}">${d.pill.move > 0 ? '&#9650;' : '&#9660;'}${Math.abs(d.pill.move)}</span>` : ''}</p>` : '';
     const school = d.schoolHtml || d.school
-      ? line(d.conference === 'Pro' ? 'Club' : 'School', `${d.schoolLogo ? `<img src="${esc(d.schoolLogo)}" alt="" onerror="this.remove()"> ` : ''}${d.schoolHtml || esc(d.school || '')}${d.conference && d.conference !== 'Pro' ? ` <span class="pf-conf">(${esc(d.conference)})</span>` : ''}`) : '';
-    const bio = (d.facts || []).filter(f => f && has(f[1])).map(f => line(f[0], esc(f[1]))).join('');
+      ? `<p class="pf-school">${d.schoolLogo ? `<img src="${esc(d.schoolLogo)}" alt="" onerror="this.remove()"> ` : ''}${d.schoolHtml || esc(d.school || '')}${d.conference && d.conference !== 'Pro' ? ` <span class="pf-conf">(${esc(d.conference)})</span>` : ''}</p>` : '';
+    // His season at a glance, beside his name.
+    const now = (data.seasons[data.seasons.length - 1] || {}).stats || {};
+    const big = num(now.gp) > 0 ? `<div class="hero-stats">${[['ppg', 'Pts'], ['rpg', 'Reb'], ['apg', 'Ast'], ['bpm', 'BPM']].map(([k, l]) => `<div><b>${has(now[k]) ? now[k] : '—'}</b><span>${l}</span></div>`).join('')}</div>` : '';
     return `<div class="pf">
       ${d.top ? `<div class="pf-top">${d.top}</div>` : ''}
-      <div class="pf-head">
+      <div class="pf-hero">
         <div class="pf-photo"><img src="${esc(d.photo || d.placeholder)}" alt="" onerror="this.onerror=null;this.src='${esc(d.placeholder)}';"></div>
         <div class="pf-id">
           <h1 class="pf-name player-page-name">${d.jersey ? `<span>#${esc(d.jersey)}</span> ` : ''}${esc(d.name)}</h1>
-          <div class="pf-lines">
-            <p class="pf-line">${esc(d.line || '')}</p>
-            ${d.subline ? `<p class="pf-line muted">${esc(d.subline)}</p>` : ''}
-            ${school}${bio}${pick}
-          </div>
+          <p class="pf-line">${esc(d.line || '')}</p>
+          ${d.subline ? `<p class="pf-line muted">${esc(d.subline)}</p>` : ''}
+          ${school}${pick}
         </div>
-        ${awards(d.awards)}
+        ${big}
       </div>
+      ${awards(d.awards)}
       ${d.actions ? `<div class="pf-actions">${d.actions}</div>` : ''}
       ${d.notices || ''}
       <div class="pf-tabs" role="tablist">${TABS.map(([k, l]) => `<button type="button" role="tab" aria-selected="${k === tab}" class="${k === tab ? 'active' : ''}" data-pf-tab="${k}" onclick="RPProfile.tab(this)">${l}</button>`).join('')}</div>

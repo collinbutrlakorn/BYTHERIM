@@ -66,6 +66,13 @@
   const LIMIT = { 1: 100, 2: 100, 3: 50, 4: 25 };
   // Twelve or so to a team, never more than thirteen recruits' worth.
   const ROSTER = [11, 13], CAP = 13, BIGS = 3;
+  const NIGHTS = ['a', 'b', 'c'], WEEK_KEY = /^w\d+[abc]?$/;
+  // A step's games: a whole week ("w3", seasons planned before the nights
+  // were split) or one night of it ("w3b").
+  const weekGames = (sched, key) => {
+    const games = sched[parseInt(key.slice(1), 10)] || [], night = NIGHTS.indexOf(key.slice(-1));
+    return night < 0 ? games : games.filter(g => g[3] === night);
+  };
   const VERSION = 5;
   const POS = ['PG', 'SG', 'SF', 'PF', 'C', 'SG', 'SF', 'PF', 'PG', 'C'];
   const isBig = pos => /C|PF/.test(String(pos || '').toUpperCase()) && !/G/.test(String(pos || '').toUpperCase());
@@ -214,7 +221,9 @@
     injuries(P, people, rng);
 
     const steps = [];
-    for (let w = 0; w < WEEKS; w++) steps.push({ key: `w${w}`, at: r3(0.03 + w * 0.048), label: `Week ${w + 1}` });
+    // A week is played over three nights, so the season moves with the NCAA
+    // RP's days. (Seasons planned before this have one step a week.)
+    for (let w = 0; w < WEEKS; w++) NIGHTS.forEach((n, i) => steps.push({ key: `w${w}${n}`, at: r3(0.03 + w * 0.048 + i * 0.015), label: `Week ${w + 1}` }));
     EVENTS.forEach(e => steps.push({ key: e.key, at: e.at, label: e.name }));
     steps.push({ key: 'LT1', at: 0.68, label: 'League tournaments' }, { key: 'LT2', at: 0.72, label: 'League finals' },
       { key: 'SEL', at: 0.76, label: 'Chipotle Nationals field' }, { key: 'CN1', at: 0.8, label: 'Nationals opening round' },
@@ -270,6 +279,16 @@
       const pool = idx.map(i => ({ i, s: P.teams[i].s + gauss(rng) * 2.2 })).sort((a, b) => b.s - a.s).map(x => x.i);
       pairUp(pool, w, 'NL', (a, b) => P.teams[a].lg !== P.teams[b].lg || (P.teams[a].lg === 'IND' && P.teams[a].dv !== P.teams[b].dv));
     }
+    // Each game's night: nobody plays twice in one while there's another free.
+    weeks.forEach(games => {
+      const busy = NIGHTS.map(() => new Map()), n = (i, t) => busy[i].get(t) || 0;
+      games.forEach(g => {
+        const first = Math.floor(rngFor(`night|${P.year}|${g[0]}|${g[1]}`)() * NIGHTS.length);
+        const order = NIGHTS.map((_, i) => (first + i) % NIGHTS.length).sort((x, y) => (n(x, g[0]) + n(x, g[1])) - (n(y, g[0]) + n(y, g[1])));
+        g[3] = order[0];
+        busy[order[0]].set(g[0], n(order[0], g[0]) + 1); busy[order[0]].set(g[1], n(order[0], g[1]) + 1);
+      });
+    });
     P.sched = weeks;
   }
 
@@ -538,9 +557,9 @@
     const mvpOf = (E, ev) => { E.mvp = eventMvp(P, ev, E.champ); };
     const e = EVENTS.find(x => x.key === st.key);
 
-    if (/^w\d+$/.test(st.key)) {
-      last.forEach(i => delete P.b[i]);
-      P.sched[Number(st.key.slice(1))].forEach(([h, a, ev]) => game(ev, '', h, a, false));
+    if (WEEK_KEY.test(st.key)) {
+      if (!/[bc]$/.test(st.key)) last.forEach(i => delete P.b[i]);
+      weekGames(P.sched, st.key).forEach(([h, a, ev]) => game(ev, '', h, a, false));
     } else if (e && e.size) {
       const E = P.ev[e.key]; openBracket(E);
       while (E.champ == null) bracket(E, e.key);
@@ -870,7 +889,7 @@
     const { sched, ...rest } = P;
     // Once the season's over, the lines of those who weren't on these teams.
     const fill = P.done ? fillers(people, P.year, new Set(Object.keys(P.led))) : [];
-    return { ...rest, fill, who, next: P.done ? null : P.steps[P.step].label, up: P.done ? null : /^w\d+$/.test(P.steps[P.step].key) ? sched[Number(P.steps[P.step].key.slice(1))] : null };
+    return { ...rest, fill, who, next: P.done ? null : P.steps[P.step].label, up: P.done ? null : WEEK_KEY.test(P.steps[P.step].key) ? weekGames(sched, P.steps[P.step].key) : null };
   }
   const nameOf = (P, id) => (isDepth(id) ? depthPlayer(P, id).name : (P.who && P.who[id] || [''])[0]);
   const posOf = (P, id) => (isDepth(id) ? depthPlayer(P, id).pos : (P.who && P.who[id] || [])[2] || '');

@@ -6,7 +6,7 @@
   const PAGE_NAMES = { home: 'Home', big_board: 'Big Board', podcast: 'Podcast', nba: 'NBA', about: 'About', rp_hub: 'RP Hub', rp_guide: 'How the RP works',
     ncaa_rp: 'NCAA RP', draft_rp: 'Draft RP', recruiting: 'Recruiting', privacy: 'Privacy', terms: 'Terms', admin: 'Admin' };
   const EVENT_NAMES = {
-    rp_new_save: 'New NCAA RP saves started', rp_sim_week: 'Weeks simulated', rp_season_done: 'Seasons finished', rp_game_watched: 'Games watched live',
+    rp_new_save: 'New NCAA RP saves started', rp_sim_day: 'Days simulated', rp_sim_week: 'Weeks simulated', rp_season_done: 'Seasons finished', rp_game_watched: 'Games watched live',
     rp_summer_step: 'Summer steps played', rp_summer_rest: 'Summers played to the end', rp_cloud_save: 'Saves to an account', draft_rp_step: 'Draft RP steps run',
     draft_rp_board_add: 'Players added to Draft RP boards', recruit_profile: 'Recruit profiles opened', board_prospect: 'Big Board prospects opened',
     sign_in: 'Sign-ins', tutorial_done: 'Tutorials finished', tutorial_skipped: 'Tutorials skipped', guide_open: 'Detailed guide opened'

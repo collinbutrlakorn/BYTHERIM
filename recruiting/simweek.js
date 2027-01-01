@@ -1,18 +1,17 @@
 // ============================================================
-// Sim Week.
+// The sim button.
 //
-// The same button as the NCAA RP's, on the Recruiting page. The week is
-// played by the NCAA RP itself, loaded out of sight in a frame, so college
-// and high school always move together and there's one set of rules.
-// The one exception is the summer circuit, which is played on this page.
+// The same button as the NCAA RP's, on the Recruiting page and the Draft RP.
+// The day is played by the NCAA RP itself, loaded out of sight in a frame,
+// so college and high school always move together and there's one set of
+// rules. The one exception is the summer circuit, which is played on the
+// Recruiting page.
 // ============================================================
 const SimWeek = {
   busy: false,
   frame: null,      // { el, E }: the NCAA RP, once it has been needed
   seen: null,       // the save's stamp as this page last read it
   note: '',
-  CONF: ['Opening Rounds', 'Quarterfinals', 'Semifinals', 'Championship Games'],
-  ROUNDS: ['First Round', 'Second Round', 'Sweet 16', 'Elite Eight', 'Final Four', 'Title Game'],
 
   async read() {
     if (typeof db === 'undefined' || !db.leagueState) return null;
@@ -27,17 +26,20 @@ const SimWeek = {
     const year = s.currentYear;
     const season = y => `${y}-${String(y + 1).slice(2)}`;
     const when = season(year);
+    // The NCAA RP writes what its own button says into the save.
+    if (!s.ncaaDone && s.nextSim && s.nextSim.label) return { where: `${when} · ${s.nextSim.where}`, label: s.nextSim.label };
+    // A save from before the season went day by day.
     if (!s.ncaaDone) {
       if (s.confChampsDone) {
         const n = (s.ncaaTournament && s.ncaaTournament.rounds || []).length;
-        return { where: `${when} · NCAA Tournament`, label: `Sim ${this.ROUNDS[n] || 'Next Round'}` };
+        return { where: `${when} · NCAA Tournament`, label: 'Sim Next Day' };
       }
-      if (s.regularSeasonDone) return { where: `${when} · Conf. tournaments`, label: `Sim ${this.CONF[s.confTourneyStep || 0] || 'Championships'}` };
+      if (s.regularSeasonDone) return { where: `${when} · Conf. tournaments`, label: 'Sim Next Day' };
       const week = s.currentWeek || 0;
       // The dates of the week the button is about to play.
       const next = s.weekOpen ? week : week + 1;
       const dates = typeof CalendarCore !== 'undefined' && next <= (s.confEnd || 19) ? ` · ${CalendarCore.weekRange(year, next, s.confEnd || 19)}` : '';
-      return { where: `${when} · ${week ? `Week ${week}` : 'Preseason'}${dates ? ` · next${dates}` : ''}`, label: s.weekOpen ? `Finish Week ${week}` : `Sim Week ${week + 1}` };
+      return { where: `${when} · ${week ? `Week ${week}` : 'Preseason'}${dates ? ` · next${dates}` : ''}`, label: 'Sim Next Day' };
     }
     const where = `${when} · Offseason`;
     const next = year + 1;
@@ -150,7 +152,7 @@ const SimWeek = {
         E._simBusy = true;
         try {
           if (E.state.ncaaDone) await E.runOffseason();
-          else await E.simulateWeek();
+          else await E.simulateDay();
         } finally { E._simBusy = false; }
         E._spotQueue = [];
         await this.refresh();
@@ -158,7 +160,7 @@ const SimWeek = {
         if (now && now.ncaaDone && this.plan(now).summer) switchTab('summer');
       }
     } catch (e) {
-      console.error('Sim Week:', e);
+      console.error('Simulating from this page:', e);
       this.drop();
       this.note = `Couldn’t sim: ${e.message || e}`;
     } finally {
@@ -172,6 +174,7 @@ const SimWeek = {
   async refresh() {
     const s = await this.read();
     this.seen = s ? s.savedAt || 0 : this.seen;
+    if (typeof Portal === 'undefined') { if (window.DraftRP) await DraftRP.reloadLocal(); return; }
     Portal.summerSource = 'local';
     Portal.local = Portal.localPrep = Portal.localLive = Portal.localClub = null;
     await loadLocalSummer();

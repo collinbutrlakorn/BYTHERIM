@@ -107,7 +107,7 @@
   <!-- /share + icons -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <!-- Shared BYTHERIM header and footer (assets/chrome.css + site.js), then the RP's own styles. -->
 <link rel="stylesheet" href="../assets/chrome.css">
 <link rel="stylesheet" href="css/ncaa-styles.css">
@@ -639,6 +639,8 @@
   .trade-when { color: var(--text-muted); font-size: 0.78rem; }
   @media (max-width: 640px) { .trade-log li { grid-template-columns: 1fr; gap: 0.1rem; } .pick-table tbody tr td:nth-child(2) .pick-via { display: inline; margin-right: 0.4rem; } }
 </style>
+<link rel="stylesheet" href="css/look.css">
+<script>document.documentElement.classList.add('rp-draft')</script>
 </head>
 <body>
 
@@ -661,6 +663,7 @@
     <div class="rp-bar">
       <p class="rp-when" id="draftStatus">Loading draft class…</p>
       <div id="draftSource"></div>
+      <div class="simweek" id="simWeekBar" hidden><span id="simWeekWhere" hidden></span><button type="button" class="rp-action simweek-btn" id="simWeekGo" onclick="SimWeek.run()">Sim Next Day</button></div>
       <div class="app-menu-wrap">
         <button type="button" class="rp-more" id="draftMenuBtn" aria-haspopup="true" aria-expanded="false" aria-label="Settings" onclick="DraftRP.toggleMenu()">
           <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>
@@ -703,7 +706,9 @@
 <script src="js/cutscene.js"></script>
 <script src="js/scout-core.js"></script>
 <script src="js/profile.js"></script>
+<script src="js/calendar-core.js"></script>
 <script src="js/draft-rp.js"></script>
+<script src="../recruiting/simweek.js"></script>
 <script>
   document.addEventListener('DOMContentLoaded', () => {
     DraftRP.init();

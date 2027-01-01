@@ -30,14 +30,14 @@ const { boot, ok } = require('./harness');
   // Four sims: opening rounds, quarterfinals, semifinals, championships.
   const btn = () => (d.getElementById('simWeekBtn') || {}).innerText || '';
   Sim.syncUI();
-  ok(/Opening Rounds/.test(btn()), `the button offers the opening rounds ("${btn()}")`);
+  ok(/^Sim \w+, Mar \d+/.test(btn()) && /round/i.test(Sim.nextUpText()), `the button offers the first day ("${btn()}")`);
   await Sim.simulateWeek();
   ok(!Sim.state.confChampsDone && Sim.state.confTourneyStep === 1 && Object.values(Sim.state.confTournaments).every(b => !b.champion || b.totalRounds <= 0), 'after the opening rounds no conference has a champion yet');
-  ok(/Quarterfinals/.test(btn()), `then the quarterfinals ("${btn()}")`);
+  ok(/Quarterfinals/.test(Sim.nextUpText()), `then the quarterfinals ("${Sim.nextUpText()}")`);
   await Sim.simulateWeek();
   await Sim.simulateWeek();
   ok(!Sim.state.confChampsDone && Object.values(Sim.state.confTournaments).every(b => b.field && b.field.length <= 2), 'after the semifinals only the finals are left');
-  ok(/Championship Games/.test(btn()), `then the championship games ("${btn()}")`);
+  ok(/Championship games/.test(Sim.nextUpText()), `then the championship games ("${Sim.nextUpText()}")`);
   await Sim.simulateWeek();
   ok(Sim.state.confChampsDone, 'conference tournaments played over four sims');
   const confs = Object.values(Sim.state.confTournaments);

@@ -1,6 +1,6 @@
 // ---------- The high-school season (see rp/js/prep-core.js) ----------
 //
-// Played by the NCAA RP week by week, alongside the college season, and
+// Played by the NCAA RP day by day, alongside the college season, and
 // shown here: each league's season, the holiday tournaments, Chipotle
 // Nationals and the awards. A player's season so far becomes his High
 // School line on his profile, and his honors join his accolades.
@@ -260,7 +260,7 @@ function prepHome(D, B) {
     ${B.card('National', P.g.length ? 'Top 25' : 'Preseason top 25', top)}
     ${B.card('National', 'Leaders', P.g.length ? `<ul class="prep-list">${PREP_STATS.map(([k, n]) => { const o = prepLeaders(D, k)[0]; return o ? `<li><small>${n}</small> ${B.who(o.x.id)}<small><b>${o.v}</b></small></li>` : ''; }).join('')}</ul><button type="button" class="prep-more" onclick="setPrepTab('leaders')">All leaders</button>` : '<p class="summer-note">The season tips off with the first week of the NCAA season.</p>')}
     ${best.length ? B.card(P.steps[last].label, 'Top games', `<ul class="summer-games">${best.map(B.game).join('')}</ul>`, true) : ''}
-    ${up.length ? B.card('Next week', 'Games to watch', `<ul class="prep-next">${up.map(([h, a]) => `<li>${B.team(a)} at ${B.team(h)}</li>`).join('')}</ul>`, true) : ''}
+    ${up.length ? B.card('Next up', 'Games to watch', `<ul class="prep-next">${up.map(([h, a]) => `<li>${B.team(a)} at ${B.team(h)}</li>`).join('')}</ul>`, true) : ''}
   </div>`;
 }
 
@@ -369,7 +369,7 @@ function renderPrep() {
   if (!el) return;
   const D = prepData();
   if (!D) {
-    el.innerHTML = `<p class="portal-empty">${Portal.ready && !Portal.ready.universe ? 'Loading the high school season…' : 'No high school season yet. It plays week by week alongside the NCAA RP: open your save there and sim a week to start it.'}</p><p class="prep-rp-row"><a class="query-btn prep-rp-btn" href="../rp/ncaa.html">NCAA RP &rarr;</a></p>`;
+    el.innerHTML = `<p class="portal-empty">${Portal.ready && !Portal.ready.universe ? 'Loading the high school season…' : 'No high school season yet. It plays day by day alongside the NCAA RP: open your save there and sim a day to start it.'}</p><p class="prep-rp-row"><a class="query-btn prep-rp-btn" href="../rp/ncaa.html">NCAA RP &rarr;</a></p>`;
     return;
   }
   const { P } = D, B = prepBits(D);

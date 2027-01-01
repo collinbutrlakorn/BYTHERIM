@@ -108,7 +108,7 @@
   <!-- Fonts -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 
   <!-- External Libraries -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.3.2/papaparse.min.js"></script>
@@ -127,6 +127,8 @@
   <script src="../assets/pro-logos.js"></script>
   <script src="../assets/tour.js"></script>
   <script src="../assets/rp-tours.js"></script>
+  <link rel="stylesheet" href="../rp/css/look.css">
+  <script>document.documentElement.classList.add('rp-recruit')</script>
 </head>
 <body>
 
@@ -135,7 +137,7 @@
 <script src="../rp/js/cloud.js"></script>
 
   <!-- The header the three RP sites share: wordmark, section tabs, and the
-       Sim Week bar. -->
+       sim bar. -->
   <div class="rp-band is-recruiting recruiting-header" role="region" aria-label="Recruiting sections">
     <div class="rp-band-inner">
       <div class="rp-wordmark recruiting-brand" onclick="switchTab('rankings')" title="Recruiting home" role="button" tabindex="0" aria-label="Recruiting home"
@@ -155,14 +157,14 @@
       </nav>
       <div class="rp-bar simweek" id="simWeekBar" hidden>
         <span class="rp-when simweek-where" id="simWeekWhere" aria-live="polite"></span>
-        <button type="button" class="rp-action simweek-btn" id="simWeekGo" onclick="SimWeek.run()">Sim Week</button>
+        <button type="button" class="rp-action simweek-btn" id="simWeekGo" onclick="SimWeek.run()">Sim Next Day</button>
       </div>
       <button type="button" class="commit-toggle" id="commitScenesToggle" onclick="RecruitMoments.setCommits(!RecruitMoments.commitsOn())" aria-pressed="true">Commitment cutscenes: On</button>
     </div>
   </div>
   <!-- END OF UPDATED HEADER -->
 
-  <main id="main" class="container">
+  <main id="main" class="container recruit-main">
     <!-- GLOBAL BACK BUTTON -->
     <button id="globalBackBtn" class="back-btn" onclick="goBack()" style="display: none; margin-bottom: 1.25rem;">← Go Back</button>
 

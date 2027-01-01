@@ -107,7 +107,7 @@
   <!-- /share + icons -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <!-- Shared BYTHERIM header and footer (assets/chrome.css + site.js), then the sim's own styles. -->
   <link rel="stylesheet" href="../assets/chrome.css">
   <link rel="stylesheet" href="css/ncaa-styles.css">
@@ -116,6 +116,7 @@
   <link rel="stylesheet" href="css/band.css">
   <link rel="stylesheet" href="css/profile.css">
   <link rel="stylesheet" href="css/gamecenter.css">
+  <link rel="stylesheet" href="css/look.css">
   <script src="../assets/site.js"></script>
   <script src="../assets/flags.js"></script>
   <script src="../assets/circuits.js"></script>
@@ -215,7 +216,7 @@
             </div>
           </div>
         </div>
-        <button class="sim-btn sim-main" id="simWeekBtn">Sim Week 1</button>
+        <button class="sim-btn sim-main" id="simWeekBtn">Sim Next Day</button>
       </div>
     </div>
   </header>
@@ -243,38 +244,56 @@
           <div id="dashBracket"></div>
         </section>
 
-        <div class="dash-tiles" id="dashTiles"></div>
-
-        <section class="dash-hs" id="dashHsSection" hidden>
-          <div class="section-head">
-            <div><h2 class="section-title">High School</h2><p class="section-sub">All-star games and the recruiting wire.</p></div>
-            <a class="outline-btn" href="../recruiting/">Recruiting &rarr;</a>
-          </div>
-          <div id="hsEvents"></div>
-        </section>
-
         <div class="dash-grid">
           <div class="dash-main">
-            <section class="card dash-poll">
-              <div class="section-head">
-                <div><h2 class="section-title" id="dashPollLabel">AP Top 25</h2><p class="section-sub" id="dashPollSub"></p></div>
-                <button class="outline-btn" data-tab="standingsTab">Standings &rarr;</button>
-              </div>
-              <div id="dashTopTeams"><p class="sub-text">Start a save to generate rankings.</p></div>
-            </section>
+            <section class="dash-week" id="dashWeek"></section>
 
             <section class="card dash-events" hidden>
               <div class="section-head"><div><h2 class="section-title">Tournaments</h2><p class="section-sub" id="dashEventsSub">Early-season events</p></div>
                 <button class="outline-btn" data-tab="scheduleTab">Schedule &rarr;</button></div>
               <div id="dashEvents"></div>
             </section>
-          </div>
 
-          <div class="dash-side">
             <section class="card dash-watch">
               <div class="section-head"><div><h2 class="section-title" id="dashWatchTitle">Games to Watch</h2><p class="section-sub" id="dashWatchSub"></p></div>
                 <button class="outline-btn" data-tab="scheduleTab">Schedule &rarr;</button></div>
               <div id="dashWatch"></div>
+            </section>
+
+            <section class="card dash-perf">
+              <div class="section-head"><div><h2 class="section-title">Top Performances</h2><p class="section-sub" id="dashPerfSub">By game score</p></div></div>
+              <div id="dashTopPerformances" class="perf-list">
+                <p class="sub-text">Play a day to see standout performances.</p>
+              </div>
+            </section>
+
+            <section class="card dash-hs" id="dashHsSection" hidden>
+              <div class="section-head">
+                <div><h2 class="section-title">High School</h2><p class="section-sub">All-star games and the recruiting wire.</p></div>
+                <a class="outline-btn" href="../recruiting/">Recruiting &rarr;</a>
+              </div>
+              <div id="hsEvents"></div>
+            </section>
+          </div>
+
+          <div class="dash-side">
+            <section class="card dash-poll">
+              <div class="section-head">
+                <div><h2 class="section-title" id="dashPollLabel">AP Top 25</h2><p class="section-sub" id="dashPollSub"></p></div>
+                <button class="outline-btn" data-tab="standingsTab">Full list &rarr;</button>
+              </div>
+              <div id="dashTopTeams"><p class="sub-text">Start a save to generate rankings.</p></div>
+            </section>
+            <section class="card dash-leaders">
+              <div class="section-head"><div><h2 class="section-title">Stat Leaders</h2><p class="section-sub">Per game, qualified players</p></div>
+                <button class="outline-btn" data-tab="statsTab">All stats &rarr;</button></div>
+              <div class="dashboard-grid">
+                <div class="dash-box"><h4>Points</h4><div id="dashPts"></div></div>
+                <div class="dash-box"><h4>Rebounds</h4><div id="dashReb"></div></div>
+                <div class="dash-box"><h4>Assists</h4><div id="dashAst"></div></div>
+                <div class="dash-box"><h4>Steals</h4><div id="dashStl"></div></div>
+                <div class="dash-box"><h4>Blocks</h4><div id="dashBlk"></div></div>
+              </div>
             </section>
             <section class="card dash-draft">
               <div class="section-head"><div><h2 class="section-title">Draft Watch</h2><p class="section-sub" id="dashDraftSub">Top of the big board</p></div>
@@ -286,30 +305,11 @@
               <div id="dashInjuries"><p class="sub-text-sm">A clean bill of health across the country.</p></div>
             </section>
           </div>
-
-          <section class="card dash-leaders">
-            <div class="section-head"><div><h2 class="section-title">Stat Leaders</h2><p class="section-sub">Per game, qualified players</p></div>
-              <button class="outline-btn" data-tab="statsTab">All stats &rarr;</button></div>
-            <div class="dashboard-grid">
-              <div class="dash-box"><h4>Points</h4><div id="dashPts"></div></div>
-              <div class="dash-box"><h4>Rebounds</h4><div id="dashReb"></div></div>
-              <div class="dash-box"><h4>Assists</h4><div id="dashAst"></div></div>
-              <div class="dash-box"><h4>Steals</h4><div id="dashStl"></div></div>
-              <div class="dash-box"><h4>Blocks</h4><div id="dashBlk"></div></div>
-            </div>
-          </section>
-
-          <section class="card dash-perf">
-            <div class="section-head"><div><h2 class="section-title">Top Performances</h2><p class="section-sub" id="dashPerfSub">This week, by game score</p></div></div>
-            <div id="dashTopPerformances" class="perf-list">
-              <p class="sub-text">Simulate a week to see standout performances.</p>
-            </div>
-          </section>
         </div>
       </div>
 
       <div id="scheduleTab" class="tab-content">
-        <div class="section-head page-head"><div><h2 class="section-title">Schedule &amp; Results</h2><p class="section-sub">Every game, week by week. Click a team for its page.</p></div></div>
+        <div class="section-head page-head"><div><h2 class="section-title">Scores</h2><p class="section-sub">Every game, day by day, with box scores.</p></div></div>
         <div id="scheduleContainer">
           <p class="empty-table-msg">Simulate the season to generate a schedule.</p>
         </div>
@@ -356,11 +356,11 @@
 
       <div id="statsTab" class="tab-content">
         <div class="section-head page-head">
-          <div><h2 class="section-title">Stats</h2><div class="seg page-seg" role="tablist" aria-label="Stats"><button type="button" class="on" role="tab" aria-selected="true">Players</button><button type="button" role="tab" aria-selected="false" data-tab="teamStatsTab" data-label="Team Stats">Teams</button></div><p class="section-sub">League leaders. Filter by conference or position; click a player for his page.</p></div>
-          <div class="filters-container">
-            <input type="search" id="statsSearch" class="filter-select search-input" placeholder="Search players or schools" aria-label="Search players or schools" oninput="SimEngine.setStatsSearch(this.value)">
-            <select id="confFilter" onchange="SimEngine.setConfFilter(this.value)" class="filter-select"><option value="ALL">All NCAA</option></select>
-            <select id="statsPosFilter" onchange="SimEngine.setStatsPosFilter(this.value)" class="filter-select">
+          <div><h2 class="section-title">Stats</h2><div class="seg page-seg" role="tablist" aria-label="Stats"><button type="button" class="on" role="tab" aria-selected="true">Players</button><button type="button" role="tab" aria-selected="false" data-tab="teamStatsTab" data-label="Team Stats">Teams</button></div><p class="section-sub">Search, filter and sort every player.</p></div>
+        </div>
+        <div class="finder">
+          <input type="search" id="statsSearch" class="finder-search" placeholder="Search players or schools" aria-label="Search players or schools" oninput="SimEngine.setStatsSearch(this.value)">
+          <div class="finder-fields"><label class="fld"><span>Conference</span><select aria-label="Conference" id="confFilter" onchange="SimEngine.setConfFilter(this.value)" class="filter-select"><option value="ALL">All NCAA</option></select></label><label class="fld"><span>Position</span><select aria-label="Position" id="statsPosFilter" onchange="SimEngine.setStatsPosFilter(this.value)" class="filter-select">
               <option value="ALL">All Positions</option>
               <option value="G">Guards</option>
               <option value="F">Forwards</option>
@@ -369,22 +369,20 @@
               <option value="SF">SF</option>
               <option value="PF">PF</option>
               <option value="C">C</option>
-            </select>
-            <select id="scopeFilter" onchange="SimEngine.setStatScope(this.value)" class="filter-select">
+            </select></label><label class="fld"><span>Class</span><select id="statsClassFilter" aria-label="Class" onchange="SimEngine.setFinder('cls', this.value)" class="filter-select"><option value="ALL">All</option><option value="FR">Freshmen</option><option value="SO">Sophomores</option><option value="JR">Juniors</option><option value="SR">Seniors</option><option value="GR">Graduates</option></select></label><label class="fld"><span>Split</span><select aria-label="Split" id="scopeFilter" onchange="SimEngine.setStatScope(this.value)" class="filter-select">
               <option value="full">Full Season</option>
               <option value="conf">Conference Games</option>
-            </select>
-            <select id="statTypeToggle" onchange="SimEngine.toggleStatView(this.value)" class="filter-select">
+            </select></label><label class="fld"><span>Stats</span><select aria-label="Stats" id="statTypeToggle" onchange="SimEngine.toggleStatView(this.value)" class="filter-select">
               <option value="box">Per Game</option>
               <option value="total">Season Totals</option>
               <option value="adv">Advanced</option>
-            </select>
-            <select id="statsQualified" onchange="SimEngine.setStatsQualified(this.value)" class="filter-select">
+            </select></label><label class="fld"><span>Players</span><select aria-label="Players" id="statsQualified" onchange="SimEngine.setStatsQualified(this.value)" class="filter-select">
               <option value="1">Qualified Players</option>
               <option value="0">All Players</option>
-            </select>
-          </div>
+            </select></label><label class="fld"><span>Minimum</span><select id="statsGpFilter" aria-label="Minimum games" onchange="SimEngine.setFinder('gp', this.value)" class="filter-select"><option value="0">Any games</option><option value="5">5 games</option><option value="10">10 games</option><option value="15">15 games</option><option value="20">20 games</option></select></label></div>
+          <div id="statsFinder"></div>
         </div>
+        <p class="sub-text-sm" id="statsCount"></p>
         <div class="table-card">
           <div class="table-scroll">
             <table class="data-table">
@@ -399,7 +397,7 @@
       </div>
 
       <div id="standingsTab" class="tab-content">
-        <div class="section-head page-head"><div><h2 class="section-title">Standings</h2><p class="section-sub">The AP Top 25 and every conference race, updated after each week.</p></div></div>
+        <div class="section-head page-head"><div><h2 class="section-title">Standings</h2><p class="section-sub">The AP Top 25 and every conference race. The poll comes out after each week.</p></div></div>
         <div id="standingsContainer">
           <p class="empty-table-msg">Simulate games to view standings.</p>
         </div>
@@ -420,6 +418,7 @@
 
         <div id="awardsNationalView">
         <div id="postseasonHonors"></div>
+        <div id="awardRace"></div>
 
         <h3 class="award-section-title">Preseason Projections</h3>
         <div class="awards-grid" id="preseasonAwardsGrid">
@@ -603,6 +602,7 @@
   <script src="js/scout-core.js"></script>
   <script src="js/profile.js"></script>
   <script src="js/engine.js"></script>
+  <script src="js/season-views.js"></script>
   <script src="js/ui.js"></script>
   <script>
     document.addEventListener('DOMContentLoaded', () => {

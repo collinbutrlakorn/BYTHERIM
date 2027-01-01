@@ -267,6 +267,7 @@ const DraftRP = {
     }
     return {
       source: 'local',
+      when: saved.weekOpen && saved.lastDay && typeof CalendarCore !== 'undefined' ? CalendarCore.long(saved.lastDay) : '',
       seasonYear: year,
       seasonLabel: this.seasonLabelFor(year),
       phase: saved.currentPhase || '',
@@ -282,6 +283,14 @@ const DraftRP = {
       // Kept for running the cycle from here.
       saved, players, byId, declared, proIds: new Set(pros.map(p => p.id))
     };
+  },
+
+  // The save moved on (a day was played from here): read it again.
+  async reloadLocal() {
+    const fresh = await this.loadLocal();
+    if (!fresh) return;
+    this.state.sources.local = fresh;
+    if (this.state.source === 'local') this.useSource('local', false);
   },
 
   seasonLabelFor(year) { return `${year}-${String(year + 1).slice(2)}`; },
@@ -477,7 +486,7 @@ const DraftRP = {
       const when = s.source === 'official' && c.updated ? ` · updated ${this.shortDate(c.updated)}` : '';
       const n = c.pool.length;
       const what = {
-        live: `${s.seasonLabel} season${c.week ? ' · Week ' + c.week : ''} · projected ${s.draftYear} class`,
+        live: `${s.seasonLabel} season${c.when ? ' · ' + c.when : c.week ? ' · Week ' + c.week : ''} · projected ${s.draftYear} class`,
         declared: `${n} declared · ${s.draftYear} NBA Draft`,
         combine: `${s.draftYear} Draft Combine complete · ${n} declared`,
         lottery: `${s.draftYear} lottery drawn · ${n} declared`,
@@ -527,6 +536,8 @@ const DraftRP = {
         + '<a class="tab-link" href="../recruiting/">Recruiting <span aria-hidden="true">&nearr;</span></a>';
     }
     this.renderCycleBar();
+    const sim = document.getElementById('simWeekBar');
+    if (sim) sim.classList.toggle('off', s.source !== 'local' || s.stage !== 'live');
   },
 
   views() {
@@ -535,6 +546,7 @@ const DraftRP = {
     if (this.hasCombine()) v.push({ key: 'combine', label: 'Combine' });
     if (this.hasWorkouts()) v.push({ key: 'workouts', label: 'Workouts' });
     v.push({ key: 'mock', label: s.stage === 'complete' ? 'Draft Results' : 'Mock Draft' });
+    if (this.lotteryField().length) v.push({ key: 'lottery', label: 'Lottery' });
     return v;
   },
   viewAvailable(key) { return this.views().some(v => v.key === key); },
@@ -680,11 +692,53 @@ const DraftRP = {
     return `<section class="trade-log"><h3>Trades</h3><ul>${rows.join('')}</ul><p class="logo-credit">Las Vegas Spades logo concept by @colonel_designs.</p></section>`;
   },
 
-  lotteryStrip(winners) {
+  // One pick: the team on the left, who it takes, his school's logo.
+  pickRow(x, extra = '') {
+    const t = x.team;
+    return `<div class="prospect-row pick-row" onclick="DraftRP.toggleDetail('${this.esc(x.id)}')">
+      <b class="pk-no">${x.pick}</b>${t ? `<img src="${this.nbaLogo(t)}" class="pk-team" alt="" onerror="this.remove()">` : ''}
+      <div class="pk-who"><small>${t ? t.name : ''}${x.from ? ` <span class="pick-via">via ${this.nick(x.from.id)}</span>` : x.record ? ` · ${x.record}` : ''}${x.needs && x.needs.length ? ` · needs ${x.needs.join(' / ')}` : ''}</small>
+        <b class="player-name">${x.name}${x.liked ? ' <span class="liked-tag" title="Impressed this team in a workout">Worked out</span>' : ''}</b>
+        <small>${x.meta.filter(Boolean).join(' · ')}${x.reach >= 5 ? ` <span class="reach-tag steal">+${x.reach}</span>` : x.reach <= -5 ? ` <span class="reach-tag reach">${x.reach}</span>` : ''}</small></div>
+      ${x.logo ? `<img src="${x.logo}" class="pk-school" alt="" onerror="this.remove()">` : ''}${extra}</div>`;
+  },
+  pickSections(rows, firstRound, lottery = 14) {
+    if (!rows.length) return '<p class="empty-table-msg">No picks to show.</p>';
+    const part = (name, list) => (list.length ? `<section class="pick-part"><h3 class="section-title">${name}</h3><div class="pick-grid pick-table">${list.map(r => r.html).join('')}</div></section>` : '');
+    return part('Lottery', rows.filter(r => r.pick <= lottery)) + part('Rest of the first round', rows.filter(r => r.pick > lottery && r.pick <= firstRound)) + part('Second round', rows.filter(r => r.pick > firstRound));
+  },
+  schoolLogo(name) {
+    const hit = this.state.prospects.find(e => !e.player.isPro && e.player.school === name);
+    return hit ? this.logoFor(hit.player) : '';
+  },
+
+  // ---------- The lottery ----------
+  // Every team in the draw with its odds: drawn ones with where they landed.
+  lotteryField() {
+    const s = this.state, lc = s.cycle && s.cycle.lottery;
+    if (s.stage === 'complete' && !(lc && lc.field)) return [];
+    return (lc && lc.field) || (s.mock && s.mock.lottery && s.mock.lottery.field) || [];
+  },
+  renderLotteryView() {
+    const s = this.state, lc = s.cycle && s.cycle.lottery, drawn = !!lc;
+    const field = this.lotteryField().slice().sort((a, b) => (a.expansion ? 99 : a.seed || 98) - (b.expansion ? 99 : b.seed || 98));
+    const max = Math.max(1, ...field.map(f => f.odds || 0));
+    const at = n => field.find(f => f.pick === n);
+    const spot = n => { const f = drawn && at(n), t = f && (f.owner || f); return `<div><b>${['1st', '2nd', '3rd', '4th'][n - 1]}</b>${t ? `<img src="${this.nbaLogo(t)}" alt=""><span>${t.name}</span>` : '<span>To be drawn</span>'}</div>`; };
+    return `<div class="draft-section-head"><div><h2 class="draft-section-title">Draft Lottery</h2><p class="sub-text">${drawn ? `The ${s.draftYear} draw, and the odds each team took into it.` : `Odds if the season ended today. The ${s.draftYear} lottery is drawn here after the combine.`}</p></div></div>
+      <section class="pick-part"><h3 class="section-title">The top four</h3><div class="lot-top">${[1, 2, 3, 4].map(spot).join('')}</div></section>
+      <section class="pick-part"><h3 class="section-title">Odds for the No. 1 pick</h3>
+        <div class="table-wrapper"><table class="draft-table data-table lot-table"><thead><tr><th>Seed</th><th>Team</th><th>Record</th><th>No. 1 odds</th><th>Balls</th>${drawn ? '<th>Pick</th>' : ''}</tr></thead>
+        <tbody>${field.map(f => `<tr><td>${f.expansion ? '—' : f.seed || '—'}</td><td><div class="player-cell nba-team-cell"><img src="${this.nbaLogo(f)}" class="nba-logo-sm" alt="" onerror="this.remove()"><span class="player-name">${f.name}${f.owner ? ` <span class="player-archetype">pick owned by ${this.nick(f.owner.id)}</span>` : ''}</span></div></td>
+          <td>${f.expansion ? 'Expansion' : `${f.wins}-${f.losses}`}</td><td>${f.odds ? `<span class="lot-odds"><i><u style="width:${Math.round(f.odds / max * 100)}%"></u></i><b>${f.odds}%</b></span>` : 'Fixed'}</td><td>${f.balls || '—'}</td>${drawn ? `<td><b>${f.pick}</b></td>` : ''}</tr>`).join('')}</tbody></table></div>
+        <p class="sub-text">The 3-2-1 lottery: three balls for most teams that miss the playoffs and play-in, two for the three worst and the 9 and 10 seeds, one for the losers of the 7-8 games.${(() => { const has = new Set(field.map(f => f.seed)), top = Math.max(...field.map(f => f.seed || 0)); let gone = 0; for (let i = 1; i <= top; i++) if (!has.has(i)) gone++; return gone ? ` ${gone === 1 ? 'A seed missing from the list has' : 'Seeds missing from the list have'} forfeited this year’s first-round pick.` : ''; })()}</p></section>`;
+  },
+
+  lotteryStrip(winners, label = 'Lottery Results') {
     if (!winners || !winners.length) return '';
     return `
       <div class="lottery-strip rp-stagger">
-        <div class="lottery-label">Lottery Results</div>
+        <div class="lottery-label">${label}</div>
         ${winners.slice(0, 4).map((t, i) => `
           <div class="lottery-winner">
             <span class="lottery-pick">${i + 1}</span>
@@ -732,41 +786,12 @@ const DraftRP = {
 
     const rows = shown.map(p => {
       const onBoard = s.customOrder.includes(p.player.id);
-      const reach = p.boardRank - p.pick;
-      const reachTag = reach >= 5 ? `<span class="reach-tag steal">+${reach}</span>`
-        : reach <= -5 ? `<span class="reach-tag reach">${reach}</span>` : '';
       const liked = s.cycle && s.cycle.interest && (s.cycle.interest[p.team.id] || {})[p.player.id] > 0;
-      return `<tr class="prospect-row" onclick="DraftRP.toggleDetail('${this.esc(p.player.id)}')">
-        <td class="rank-cell">${p.pick}</td>
-        <td>
-          <div class="player-cell nba-team-cell">
-            <img src="${this.nbaLogo(p.team)}" class="nba-logo-sm" alt="" onerror="this.remove()">
-            <div>
-              <span class="player-name">${p.team.name}</span>
-              ${p.from ? `<span class="player-archetype pick-via">via ${this.nick(p.from.id)}</span>` : ''}
-              <span class="player-archetype">needs ${p.needs.join(' / ')}</span>
-            </div>
-          </div>
-        </td>
-        <td>
-          <div class="player-cell">
-            <span class="player-name">${p.player.name}${liked ? ' <span class="liked-tag" title="Impressed this team in a workout">Worked out</span>' : ''}</span>
-            <span class="player-archetype">${p.player.school || ''}</span>
-            <span class="player-archetype pick-meta">${[p.player.pos, p.player.class, PlayerCore.fmtHt(p.player.ht), `${this.ppg(p.player)} ppg`, `board #${p.boardRank}`].filter(Boolean).join(' · ')}</span>
-          </div>
-        </td>
-        <td><span class="pos-badge">${p.player.pos || '—'}</span></td>
-        <td class="sub-text">${p.player.class || '—'}</td>
-        <td class="sub-text">${PlayerCore.fmtHt(p.player.ht) || '—'}</td>
-        <td class="sub-text">${this.ppg(p.player)}</td>
-        <td class="sub-text-sm">#${p.boardRank} ${reachTag}</td>
-        <td class="board-controls">
-          <button class="mini-btn ${onBoard ? 'on-board' : 'add'}" ${onBoard ? 'disabled' : ''}
-            onclick="event.stopPropagation();DraftRP.addToBoard('${this.esc(p.player.id)}')">${onBoard ? '✓' : '+'}</button>
-        </td>
-      </tr>
-`;
-    }).join('');
+      return { pick: p.pick, html: this.pickRow({ id: p.player.id, pick: p.pick, team: p.team, from: p.from, record: p.from || p.team.wins == null ? '' : p.team.wins + p.team.losses ? `${p.team.wins}-${p.team.losses}` : 'Expansion', needs: p.needs,
+        name: p.player.name, logo: this.logoFor(p.player), liked, reach: p.boardRank - p.pick,
+        meta: [p.player.pos, p.player.isPro ? p.player.club : p.player.school, p.player.class, PlayerCore.fmtHt(p.player.ht), this.ppg(p.player) === '—' ? '' : `${this.ppg(p.player)} ppg`, `board #${p.boardRank}`] },
+        `<button class="mini-btn ${onBoard ? 'on-board' : 'add'}" ${onBoard ? 'disabled' : ''} aria-label="Add ${this.esc(p.player.name)} to my board" onclick="event.stopPropagation();DraftRP.addToBoard('${this.esc(p.player.id)}')">${onBoard ? '✓' : '+'}</button>`) };
+    });
 
     const c = s.sources[s.source] || {};
     const blurb = s.stage === 'live' && !c.week
@@ -789,16 +814,8 @@ const DraftRP = {
           ${drawn ? '' : `<button class="sim-btn sim-btn-secondary btn-sm" onclick="DraftRP.redrawLottery()">Re-run Lottery</button>`}
         </div>
       </div>
-      ${this.lotteryStrip(lottery.lotteryWinners)}
-      <div class="table-wrapper">
-        <table class="draft-table data-table pick-table">
-          <thead><tr>
-            <th style="width:60px;">Pick</th><th>Team</th><th>Prospect</th>
-            <th>Pos</th><th>Class</th><th>HT</th><th>PPG</th><th>Board</th><th></th>
-          </tr></thead>
-          <tbody class="rp-stagger">${rows || '<tr><td colspan="9" class="empty-table-msg">No picks for this team.</td></tr>'}</tbody>
-        </table>
-      </div>${this.tradeLog(s.draftYear)}`;
+      ${this.lotteryStrip(lottery.lotteryWinners, drawn ? 'Lottery Results' : 'Projected lottery')}
+      ${this.pickSections(rows, s.mock.lottery.firstRound || 30, this.lotteryField().length || 14)}${this.tradeLog(s.draftYear)}`;
   },
 
   renderResultsView() {
@@ -816,21 +833,8 @@ const DraftRP = {
     teams.sort((a, b) => a.name.localeCompare(b.name));
     const shown = filter === 'ALL' ? picks : picks.filter(p => p.team && p.team.id === filter);
 
-    const rows = shown.map(d => {
-      return `<tr class="prospect-row" onclick="DraftRP.toggleDetail('${this.esc(d.id)}')">
-        <td class="rank-cell">${d.pick}</td>
-        <td>${d.team ? `<div class="player-cell nba-team-cell">
-            <img src="${this.nbaLogo(d.team)}" class="nba-logo-sm" alt="" onerror="this.remove()">
-            <div><span class="player-name">${d.team.name}</span>${d.from ? `<span class="player-archetype pick-via">via ${this.nick(d.from.id)}</span>` : ''}</div></div>` : '<span class="sub-text">—</span>'}</td>
-        <td><div class="player-cell"><span class="player-name">${d.name}${d.workedOut ? ' <span class="liked-tag" title="Impressed this team in a workout">Worked out</span>' : ''}</span><span class="player-archetype">${d.school || ''}</span><span class="player-archetype pick-meta">${[d.pos, d.class, PlayerCore.fmtHt(d.ht), d.ppg != null ? `${d.ppg} ppg` : '', d.boardRank ? `board #${d.boardRank}` : ''].filter(Boolean).join(' · ')}</span></div></td>
-        <td><span class="pos-badge">${d.pos || '—'}</span></td>
-        <td class="sub-text">${d.class || '—'}</td>
-        <td class="sub-text">${PlayerCore.fmtHt(d.ht) || '—'}</td>
-        <td class="sub-text">${d.ppg != null ? d.ppg : '—'}</td>
-        <td class="sub-text-sm">${d.boardRank ? '#' + d.boardRank : '—'}</td>
-      </tr>
-`;
-    }).join('');
+    const rows = shown.map(d => ({ pick: d.pick, html: this.pickRow({ id: d.id, pick: d.pick, team: d.team, from: d.from, name: d.name, logo: d.isPro ? '' : d.logo || this.schoolLogo(d.school), liked: d.workedOut,
+      meta: [d.pos, d.school, d.class, PlayerCore.fmtHt(d.ht), d.ppg != null ? `${d.ppg} ppg` : '', d.boardRank ? `board #${d.boardRank}` : ''] }) }));
 
     return `
       <div class="draft-section-head">
@@ -844,15 +848,7 @@ const DraftRP = {
         </div>
       </div>
       ${this.lotteryStrip(lottery && lottery.winners)}
-      <div class="table-wrapper">
-        <table class="draft-table data-table pick-table">
-          <thead><tr>
-            <th style="width:60px;">Pick</th><th>Team</th><th>Player</th>
-            <th>Pos</th><th>Class</th><th>HT</th><th>PPG</th><th>Board</th>
-          </tr></thead>
-          <tbody class="rp-stagger">${rows || '<tr><td colspan="8" class="empty-table-msg">No picks to show.</td></tr>'}</tbody>
-        </table>
-      </div>${this.tradeLog(year)}`;
+      ${this.pickSections(rows, (lottery && lottery.firstRound) || 30)}${this.tradeLog(year)}`;
   },
 
   // ---------- Custom board persistence ----------
@@ -1135,6 +1131,7 @@ const DraftRP = {
       : v === 'mock' ? this.renderMockView()
       : v === 'combine' ? this.renderCombineView()
       : v === 'workouts' ? this.renderWorkoutsView()
+      : v === 'lottery' ? this.renderLotteryView()
       : this.renderMasterView();
   },
 
@@ -1475,19 +1472,25 @@ const DraftRP = {
     return [role, tag ? tag.charAt(0).toLowerCase() + tag.slice(1) : ''].filter(Boolean).join(', ');
   },
 
-  boardTiles() {
-    const s = this.state;
-    const ranked = s.prospects.slice(0, 60);
-    const freshmen = ranked.slice(0, 14).filter(e => (e.player.draftClass || e.player.class) === 'FR').length;
-    const risers = ranked.slice(0, 30).map((e, i) => ({ e, m: this.movement(e.player, i + 1) })).filter(x => x.m > 0).sort((a, b) => b.m - a.m);
-    const pros = ranked.slice(0, 30).filter(e => e.player.isPro).length;
-    const tiles = [
-      [freshmen, 'freshmen in the lottery'],
-      risers.length ? [`▲${risers[0].m}`, `${risers[0].e.player.name}, biggest riser`]
-        : [ranked.length ? ranked[0].player.name.split(' ').slice(-1)[0] : '—', 'holds the No. 1 spot'],
-      [pros, 'international in the top 30']
-    ];
-    return `<div class="board-tiles">${tiles.map(t => `<div><b${String(t[0]).length > 6 ? ' class="long"' : ''}>${t[0]}</b><span>${t[1]}</span></div>`).join('')}</div>`;
+  // The top of the board as a band across the page.
+  boardHero() {
+    const e = this.state.prospects[0];
+    if (!e) return '';
+    const p = e.player, st = p.stats || {}, logo = this.logoFor(p), on = parseFloat(st.gp) > 0;
+    return `<button type="button" class="hero-band board-hero" onclick="DraftRP.toggleDetail('${this.esc(p.id)}')">${logo ? `<span class="hero-logo"><img src="${logo}" alt=""></span>` : ''}
+      <span class="hero-id"><b class="ref-title">${p.name}</b><p>${[p.isPro ? p.club || 'International' : p.school, p.pos, this.sizeOf(p).ht, p.class].filter(Boolean).join(' · ')}</p><p class="hero-note">No. 1 on the board</p></span>
+      ${on ? `<span class="hero-stats">${[['PTS', st.ppg], ['REB', st.rpg], ['AST', st.apg], ['BPM', st.bpm]].map(x => `<span><b>${x[1] != null ? x[1] : '—'}</b><span>${x[0]}</span></span>`).join('')}</span>` : ''}</button>`;
+  },
+  // Beside the tiers: who's moving, and what kind of class it is.
+  boardSide() {
+    const s = this.state, top = s.prospects.slice(0, 60);
+    const moves = top.map((e, i) => ({ e, m: this.movement(e.player, i + 1) })).filter(x => x.m);
+    const list = (name, rows) => (rows.length ? `<section><h3 class="section-title">${name}</h3><ul class="line-list">${rows.map(({ e, m }) => `<li class="game-row" onclick="DraftRP.toggleDetail('${this.esc(e.player.id)}')">${this.logoFor(e.player) ? `<img src="${this.logoFor(e.player)}" alt="">` : ''}<span>${e.player.name}</span><b class="${m > 0 ? 'up' : 'down'}">${m > 0 ? '▲' : '▼'} ${Math.abs(m)}</b></li>`).join('')}</ul></section>` : '');
+    const first = s.prospects.slice(0, 30).map(e => e.player), is = re => first.filter(p => re.test(String(p.pos || ''))).length;
+    const facts = [['Freshmen in the lottery', s.prospects.slice(0, 14).filter(e => (e.player.draftClass || e.player.class) === 'FR').length],
+      ['Guards in the top 30', is(/G$/)], ['Bigs in the top 30', is(/^(C|PF|F\/C)$/)], ['International in the top 30', first.filter(p => p.isPro).length]];
+    return `<aside class="board-side">${list('Risers', moves.filter(x => x.m > 0).sort((a, b) => b.m - a.m).slice(0, 5))}${list('Fallers', moves.filter(x => x.m < 0).sort((a, b) => a.m - b.m).slice(0, 5))}
+      <section><h3 class="section-title">This class</h3><ul class="line-list">${facts.map(f => `<li><span>${f[0]}</span><b>${f[1]}</b></li>`).join('')}</ul></section></aside>`;
   },
 
   boardRow(entry, rank) {
@@ -1521,9 +1524,9 @@ const DraftRP = {
       g.rows.push(x);
     });
     const tiers = groups.map(g => `<section class="tier-card"><h3><span>${g.label ? g.label + ' · ' : ''}${g.name}</span></h3>${g.rows.map(x => this.boardRow(x.e, x.rank)).join('')}</section>`).join('');
-    return `${this.boardTiles()}
+    return `${this.boardHero()}
       <div class="board-chips" role="group" aria-label="Show">${this.BOARD_FILTERS.map(([key, label]) => `<button type="button" class="${s.boardFilter === key ? 'active' : ''}" onclick="DraftRP.setBoardFilter('${key}')">${label}</button>`).join('')}</div>
-      ${tiers || '<p class="empty-table-msg">No prospects match.</p>'}`;
+      <div class="board-cols"><div>${tiers || '<p class="empty-table-msg">No prospects match.</p>'}</div>${this.boardSide()}</div>`;
   },
 
   layoutToggle() {

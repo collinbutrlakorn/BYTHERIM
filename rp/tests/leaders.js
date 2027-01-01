@@ -132,14 +132,14 @@ const clone = o => JSON.parse(JSON.stringify(o));
   // A conference leader who doesn't lead the NCAA: bold only.
   const confOnly = [...marks.entries()].find(([id, m]) => Object.values(m).includes('c') && !Object.values(m).includes('n') && S.activePlayers.find(p => p.id === id));
   const cp = S.activePlayers.find(p => p.id === confOnly[0]);
-  Sim.goToTeamPage(cp.school);
+  Sim.goToTeamPage(cp.school); Sim.setTeamPageView('stats');
   page = d.getElementById('teamPageContainer').innerHTML;
   ok(/<b class="lead-c" title="Leads the conference">/.test(page), `${cp.name} (${Object.keys(confOnly[1]).join(', ')}) is bold on ${cp.school}'s page`);
   // The advanced table marks its own columns.
   const advLead = [...marks.entries()].find(([, m]) => m.bpm === 'n');
   ok(!!advLead, 'someone leads the NCAA in BPM');
   const bpmStar = S.activePlayers.find(p => p.id === advLead[0]);
-  Sim.goToTeamPage(bpmStar.school);
+  Sim.goToTeamPage(bpmStar.school); Sim.setTeamPageView('stats');
   ok(d.getElementById('teamPageContainer').innerHTML.includes('<b class="lead-n"><i title="Leads the NCAA">' + bpmStar.stats.bpm + '</i></b>'), 'advanced stats are marked too');
   // Sorting keeps the marks.
   Sim.sortTeamRoster('box', 'ppg');
