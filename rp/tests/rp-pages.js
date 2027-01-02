@@ -68,7 +68,7 @@ function bootRecruitingWithSave(universe, save) {
   ['teams-master.js', 'roster-gen.js', 'recruit-gen.js', 'game-core.js', 'torvik-bpm.js', 'summer-core.js', 'transfer-core.js', 'portal-board.js'].forEach(f => vm.runInContext(fs.readFileSync(path.join(ROOT, 'rp/js', f), 'utf8'), ctx, { filename: f }));
   w.db = { leagueState: { get: async id => clone(store[id]), update: async (id, patch) => { writes.push(Object.keys(patch)); Object.assign(store[id], clone(patch)); return 1; } } };
   vm.runInContext(fs.readFileSync(path.join(ROOT, 'rp/js/player-core.js'), 'utf8'), ctx, { filename: 'player-core.js' });
-  ['live-core.js', 'gamecenter.js'].forEach(f => vm.runInContext(fs.readFileSync(path.join(ROOT, 'rp/js', f), 'utf8'), ctx, { filename: f }));
+  ['live-core.js', 'court.js', 'gamecenter.js'].forEach(f => vm.runInContext(fs.readFileSync(path.join(ROOT, 'rp/js', f), 'utf8'), ctx, { filename: f }));
   ['app.js', 'portal.js'].forEach(f => vm.runInContext(fs.readFileSync(path.join(ROOT, 'recruiting', f), 'utf8'), ctx, { filename: f }));
   w.onload();
   vm.runInContext('loadPortalData()', ctx);
@@ -87,7 +87,7 @@ function bootRecruiting(universe) {
     : Promise.resolve({ ok: false, status: 404 });
   ['transfer-core.js', 'portal-board.js'].forEach(f => vm.runInContext(fs.readFileSync(path.join(ROOT, 'rp/js', f), 'utf8'), ctx, { filename: f }));
   vm.runInContext(fs.readFileSync(path.join(ROOT, 'rp/js/player-core.js'), 'utf8'), ctx, { filename: 'player-core.js' });
-  ['live-core.js', 'gamecenter.js'].forEach(f => vm.runInContext(fs.readFileSync(path.join(ROOT, 'rp/js', f), 'utf8'), ctx, { filename: f }));
+  ['live-core.js', 'court.js', 'gamecenter.js'].forEach(f => vm.runInContext(fs.readFileSync(path.join(ROOT, 'rp/js', f), 'utf8'), ctx, { filename: f }));
   ['app.js', 'portal.js'].forEach(f => vm.runInContext(fs.readFileSync(path.join(ROOT, 'recruiting', f), 'utf8'), ctx, { filename: f }));
   w.onload();
   vm.runInContext('loadPortalData()', ctx);

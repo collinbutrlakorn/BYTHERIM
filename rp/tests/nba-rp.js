@@ -77,7 +77,7 @@ function league() {
   const dom = new JSDOM(raw.replace(/<script[\s\S]*?<\/script>/g, ''), { url: 'http://localhost/rp/nba.html', runScripts: 'outside-only', pretendToBeVisual: true }), w = dom.window, ctx = dom.getInternalVMContext();
   w.__NBA_NO_AUTOSTART = true; w.scrollTo = () => {}; w.confirm = () => true;
   let tell = null; w.BTR = { whenAdmin: fn => { tell = fn; } };
-  ['calendar-core', 'nba-picks', 'nba-game', 'nba-season', 'nba-stats', 'cutscene', 'nba-moments', 'nba-rp'].forEach(f => vm.runInContext(fs.readFileSync(path.join(RP, 'js', f + '.js'), 'utf8'), ctx, { filename: f }));
+  ['calendar-core', 'nba-picks', 'nba-game', 'nba-season', 'nba-stats', 'court', 'cutscene', 'nba-moments', 'nba-rp'].forEach(f => vm.runInContext(fs.readFileSync(path.join(RP, 'js', f + '.js'), 'utf8'), ctx, { filename: f }));
   const U = w.NBARP, main = () => w.document.getElementById('main');
   await U.start(); tell(false);
   ok(/Coming soon/.test(main().textContent) && w.document.getElementById('nbaBand').hidden, 'visitors see Coming soon and no header');
@@ -106,6 +106,23 @@ function league() {
   }
   ok(!bad.length, 'every page draws' + (bad.length ? ` (${bad.join(' | ')})` : ''));
   ok(!/\brating\b(?!s?\s*with)/i.test(main().textContent.replace(/Net rating/gi, '')), 'player ratings stay hidden');
+  // Streaks and knocks say so on the page.
+  { const p = U.L.players['sas-1'], was = U.L.phase, keep = [p.l5, p.nag, p.inj]; U.L.phase = 'season'; p.inj = null; p.l5 = Array.from({ length: 5 }, () => [45, 16, 22]); p.nag = { what: 'Sore left ankle', until: U.L.date + DAY };
+    const n = U.formNote(p); ok(/Hot: 45\.0 points on 73%/.test(n) && /Playing through a sore left ankle/.test(n) && /Heating up/.test(U.formBox()), 'a hot streak and a nagging knock are noted');
+    [p.l5, p.nag, p.inj] = keep; U.L.phase = was; }
+  // The court: every stored event turns into a play, and the big calls are rare and right.
+  const tally = { games: 0, shots: 0, dunk: 0, rim: 0, winner: 0, buzzer: 0, run: 0 };
+  let right = true;
+  for (const g of U.L.sched.slice(0, 120)) {
+    w.location.hash = `#/game/${g.id}/watch`; await U.render(); await U.startWatch(g.id);
+    const W = U.watch; if (!W || !W.court) continue; clearTimeout(W.timer); tally.games++;
+    let won = 0;
+    W.E.forEach((e, k) => { const p = U.toPlay(k); if (!p) return; if (p.kind === 'shot') tally.shots++; if (p.dunk && p.made) tally.dunk++; if (e.code === 'R') tally.rim++; if (p.run) tally.run++; if (p.buzzer) tally.buzzer++; if (p.winner) { won++; tally.winner++; if ((p.side === 'home') !== (W.row.r.home.score > W.row.r.away.score)) right = false; } });
+    if (won > 1) right = false;
+    if (tally.games === 1) { U.watchSkip('q'); U.animate(0); U.watchSkip('end'); right = right && !!main().querySelector('#wCourt svg') && /Final/.test(main().querySelector('#wCourt').textContent); }
+  }
+  ok(tally.games === 120 && tally.shots > 10000 && right, 'the watch view plays on the court, and a game has at most one winner, by the winners');
+  ok(tally.dunk > tally.rim * 0.08 && tally.dunk < tally.rim * 0.45 && tally.winner > 0 && tally.winner < 30 && tally.buzzer < tally.games * 0.6 && tally.run / tally.games < 5, `dunks, winners and runs stay special (${(tally.dunk / tally.games).toFixed(1)} dunks, ${tally.winner} winners, ${tally.buzzer} buzzer beaters, ${(tally.run / tally.games).toFixed(1)} runs a game)`);
   w.location.hash = ''; clearTimeout((U.watch || {}).timer); U.watch = null; w.close();
   process.exit(process.exitCode || 0);
 })().catch(e => { console.error(e); process.exit(1); });

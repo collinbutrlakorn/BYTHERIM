@@ -1,0 +1,51 @@
+/* The animated court in the game viewers (court.js). It keeps its own dark
+   floor in both themes so team colors and the ball read the same. */
+.ct { position: relative; margin: 0 0 14px; background: #10141d; border-radius: 10px; overflow: hidden; }
+.ct-svg { display: block; width: 100%; height: auto; }
+.ct-floor { fill: #171d2a; }
+.ct-lines { fill: none; stroke: #3a4458; stroke-width: 2.5; }
+.ct-paint { fill: #1f2739; }
+.ct-board { stroke: #9aa4b8; stroke-width: 4; }
+.ct-rim { stroke: #ff7a33; stroke-width: 3; }
+.ct-logo { opacity: .2; }
+.ct-made { opacity: .85; stroke: #fff; stroke-width: 1.5; animation: ct-pop .35s ease-out; transform-box: fill-box; transform-origin: center; }
+.ct-miss { stroke-width: 3; fill: none; opacity: .6; }
+.ct-ball { fill: #f0832e; stroke: #5b2a06; stroke-width: 2; transform-box: fill-box; }
+.ct-drop { animation: ct-drop .26s ease-in forwards; transform-origin: center; }
+.ct-trail { fill: none; stroke-width: 3; stroke-dasharray: 6 8; opacity: .7; }
+.ct-ring { fill: none; stroke-width: 5; animation: ct-ring .8s ease-out forwards; transform-box: fill-box; transform-origin: center; }
+.ct-ring.dunk { stroke-width: 10; }
+.ct-float { font: 800 40px 'Barlow Semi Condensed', sans-serif; text-anchor: middle; stroke: #10141d; stroke-width: 6; paint-order: stroke; animation: ct-float .9s ease-out forwards; }
+.ct-over { position: absolute; inset: 0; pointer-events: none; display: grid; place-items: center; overflow: hidden; }
+.ct-banner { grid-area: 1 / 1; display: flex; align-items: center; gap: 10px; max-width: 94%; padding: 8px 18px; background: var(--tc); color: #fff; box-shadow: 0 10px 34px rgba(0, 0, 0, .55); transform: skewX(-6deg); animation: ct-slam .38s cubic-bezier(.2, 1.5, .4, 1) both; }
+.ct-banner > * { transform: skewX(6deg); }
+.ct-banner img { width: 38px; height: 38px; object-fit: contain; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .6)); }
+.ct-banner b { font: italic 800 30px/1 'Barlow Semi Condensed', sans-serif; text-transform: uppercase; letter-spacing: .02em; white-space: nowrap; text-shadow: 0 1px 3px rgba(0, 0, 0, .45); }
+.ct-banner span { font-weight: 700; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-shadow: 0 1px 3px rgba(0, 0, 0, .45); }
+.ct-banner.sm { align-self: start; margin-top: 8px; padding: 4px 12px; }
+.ct-banner.sm img { width: 24px; height: 24px; }
+.ct-banner.sm b { font-size: 20px; }
+.ct-banner.xl { flex-direction: column; gap: 4px; padding: 16px 38px; }
+.ct-banner.xl img { width: 64px; height: 64px; }
+.ct-banner.xl b { font-size: 44px; }
+.ct-banner.bad { background: #7d1f27; }
+.ct-line { margin: 0; min-height: 1.45em; padding: 7px 12px 8px; color: #e8ebf3; font-weight: 600; font-size: 14px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-top: 1px solid #2a3244; }
+.ct-shake { animation: ct-shake .45s ease-in-out; }
+.ct-confetti { position: absolute; inset: 0; }
+.ct-confetti i { position: absolute; top: -12px; width: 7px; height: 11px; animation: ct-fall 1.9s ease-in forwards; }
+@keyframes ct-pop { from { transform: scale(2.4); } }
+@keyframes ct-drop { to { transform: scale(.3); opacity: 0; } }
+@keyframes ct-ring { from { transform: scale(.6); opacity: 1; } to { transform: scale(5); opacity: 0; } }
+@keyframes ct-float { from { opacity: 0; translate: 0 14px; } 25% { opacity: 1; } to { opacity: 0; translate: 0 -46px; } }
+@keyframes ct-slam { from { opacity: 0; scale: 1.7; } to { opacity: 1; scale: 1; } }
+@keyframes ct-shake { 20% { translate: -6px 3px; } 40% { translate: 6px -3px; } 60% { translate: -4px 2px; } 80% { translate: 3px -1px; } }
+@keyframes ct-fall { to { top: 110%; rotate: 540deg; } }
+@media (max-width: 620px) {
+  .ct-banner b { font-size: 22px; }
+  .ct-banner img { width: 28px; height: 28px; }
+  .ct-banner.sm b { font-size: 16px; }
+  .ct-banner.xl b { font-size: 30px; }
+  .ct-banner.xl img { width: 44px; height: 44px; }
+  .ct-line { font-size: 13px; }
+}
+@media (prefers-reduced-motion: reduce) { .ct * { animation-duration: .01s !important; } .ct-confetti { display: none; } }

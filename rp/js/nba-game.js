@@ -100,7 +100,7 @@
       const fr = Math.max(0.03, f[PF.ftr] * 0.95 - 0.03);
       p.g = fr / (2 + fr);
       p.t = f[PF.tov] / 100;
-      p._u = Math.pow(Math.min(f[PF.u], 34), 1.5) * Math.exp(0.022 * clamp(p.v, -4, 6));
+      p._u = Math.pow(Math.min(f[PF.u], 34), 1.58) * Math.exp(0.022 * clamp(p.v, -4, 6)) * (p.um || 1);
       p.raw = (1 - p.t) * (p.g * 2 * f[PF.ft] + (1 - p.g) * (f[PF.a3] * 3 * f[PF.p3] + (1 - f[PF.a3]) * 2 * f[PF.p2]));
       p.missP = (1 - p.t) * (1 - p.g) * (f[PF.a3] * (1 - f[PF.p3]) + (1 - f[PF.a3]) * (1 - f[PF.p2]));
       p.left = (R.want[p.id] || 0) * 60;

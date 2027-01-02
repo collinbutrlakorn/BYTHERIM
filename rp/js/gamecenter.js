@@ -41,6 +41,8 @@
       this.tab = final ? 'box' : 'watch';
       this.speed = this.speed || 2;
       this.revealed = new Set();
+      this.wait = null;
+      this.court = null;
       this.parts = this.split(game);
       this.colors = { home: '#1b2231', away: '#1b2231' };
       const el = document.createElement('div');
@@ -77,6 +79,8 @@
       clearTimeout(this.timer);
       this.playing = false;
       if (this._key) { document.removeEventListener('keydown', this._key); this._key = null; }
+      if (this.court) this.court.clear();
+      this.court = null;
       const el = document.getElementById('gameCenter');
       if (el) el.remove();
       document.body.classList.remove('gc-open');
@@ -113,7 +117,7 @@
         if (!b || !this.game) return;
         const d = b.dataset;
         if (d.act === 'close') this.close();
-        else if (d.act === 'end') this.seek(this.game.events.length);
+        else if (d.act === 'end') { this.seek(this.game.events.length); this.showFinal(); }
         else if (d.act === 'next') this.nextPeriod();
         else if (d.act === 'restart') this.restart();
         else if (d.speed != null) { if (+d.speed) { this.speed = +d.speed; this.play(); } else this.pause(); }
@@ -145,6 +149,10 @@
       if (this.tab === 'box' && this.k === 0) this.tab = 'watch';
       this.playing = true;
       this.renderControls();
+      if (this.k === 0 && this.court) {
+        const m = this.game.meta;
+        this.wait = this.court.show({ i: 0, kind: 'tip', title: 'Tip-off', sub: `${m.away.school} at ${m.home.school}` }, this.speed === 8 ? 'fast' : 'normal');
+      }
       this.step();
     },
     pause() { this.playing = false; clearTimeout(this.timer); this.renderControls(); },
@@ -152,24 +160,84 @@
     step() {
       clearTimeout(this.timer);
       if (!this.playing || !this.game) return;
+      const wait = this.wait || TICK;
+      this.wait = null;
       this.timer = setTimeout(() => {
         if (!this.playing || !this.game) return;
-        this.t += this.speed * STEP;
-        const was = this.k, E = this.game.events;
-        while (this.k < E.length && E[this.k].t <= this.t) this.k++;
-        if (this.t >= this.game.total) this.k = E.length;
-        if (this.done) { this.playing = false; this.renderAll(); return; }
+        const was = this.k, E = this.game.events, watching = this.tab === 'watch' && this.court;
+        if (this.speed === 1 && watching) {           // slow: one play at a time
+          let j = this.k;
+          while (j < E.length && !this.toPlay(j)) j++;
+          this.k = Math.min(E.length, j + 1);
+          if (this.k) this.t = E[this.k - 1].t;
+        } else {
+          this.t += this.speed * STEP;
+          while (this.k < E.length && E[this.k].t <= this.t) this.k++;
+          if (this.t >= this.game.total) this.k = E.length;
+        }
+        if (this.done) { this.playing = false; this.t = this.game.total; this.renderAll(); this.showFinal(); return; }
         this.renderScore();
-        if (this.k !== was) { if (this.tab === 'watch') this.renderWatch(); else if (this.tab !== 'pbp' || this.k % 3 === 0) this.renderBody(); }
+        if (this.k !== was) {
+          if (this.tab === 'watch') { this.renderWatch(); this.animate(was); } else if (this.tab !== 'pbp' || this.k % 3 === 0) this.renderBody();
+        }
         this.step();
-      }, TICK);
+      }, wait);
     },
+
+    // ---------- the court ----------
+    // One event in the court's words (nothing for timeouts and the like).
+    toPlay(i) {
+      const g = this.game, e = g.events[i];
+      if (!e || e.silent) return null;
+      const kind = { make: 'shot', miss: 'shot', ft: 'ft', tov: 'tov', reb: 'reb', foul: 'foul', injury: 'injury', end: 'period', final: 'final', start: 'tip' }[e.type];
+      if (!kind) return null;
+      const names = this.names || {}, nm = id => (id && names[id]) || '', made = e.type === 'make' || (e.type === 'ft' && !!e.made), three = !!e.three;
+      const zone = three ? (/corner/.test(e.text) ? 'corner' : 'three') : /dunk|lay|rim|inside|hook|tips|putback|contact|finish/.test(e.text) ? 'rim' : 'mid';
+      const tags = e.tags || [];
+      const p = { i, side: e.side, kind, zone, made, pts: e.pts, name: nm(e.player), helper: nm(e.assist), block: nm(e.block), steal: nm(e.steal), off: !!e.off, dunk: tags.includes('dunk'), buzzer: made && tags.includes('buzzer'), winner: made && tags.includes('winner') };
+      if (tags.includes('run') && e.side) { p.run = +((String(e.text).match(/(\d+)-0/) || [])[1] || 10); p.runTeam = g.meta[e.side].school; }
+      if (kind === 'period') { p.side = null; p.title = /Halftime/.test(e.text) ? 'Halftime' : 'End of regulation'; p.sub = `${e.a}–${e.h}`; }
+      if (kind === 'tip') { p.title = g.periods[e.period] ? g.periods[e.period].label : 'Second half'; p.sub = `${e.a}–${e.h}`; }
+      if (kind === 'final') { p.side = e.h > e.a ? 'home' : 'away'; p.sub = `${g.meta[p.side].school} ${Math.max(e.a, e.h)}–${Math.min(e.a, e.h)}`; }
+      return p;
+    },
+    // The plays since `was`: the one worth seeing goes up on the floor.
+    animate(was) {
+      if (!this.court) return;
+      const list = [];
+      for (let i = was; i < this.k; i++) { const p = this.toPlay(i); if (p) list.push(p); }
+      if (!list.length) return;
+      if (this.speed === 8) { list.forEach(p => this.court.show(p, 'fast')); return; }
+      const rank = p => (p.winner || p.buzzer ? 9 : p.kind === 'injury' || p.kind === 'period' || p.kind === 'tip' ? 8 : p.run ? 7 : p.dunk && p.made ? 6 : p.block ? 5 : p.kind === 'shot' ? (p.made ? 4 : 3) : p.steal ? 3.5 : p.kind === 'ft' ? 2 : 1);
+      let top = list[list.length - 1];
+      list.forEach(p => { if (rank(p) > rank(top)) top = p; });
+      list.forEach(p => { if (p !== top && p.kind === 'shot') this.court.show(p, 'fast'); });
+      const hold = this.court.show(top, this.speed === 1 ? 'slow' : 'normal');
+      if (hold) this.wait = hold;
+    },
+    showFinal() {
+      const p = this.tab === 'watch' && this.court && this.toPlay(this.game.events.length - 1);
+      if (p) this.court.show(p, 'normal');
+    },
+    mountCourt() {
+      const el = this.el.querySelector('#gcCourt');
+      if (!el || !window.Court) { this.court = null; return; }
+      const m = this.game.meta, logo = s => ((this.mark(m[s].school).match(/src="([^"]+)"/) || [])[1] || '');
+      this.names = {};
+      ['home', 'away'].forEach(s => this.game.lines[s].forEach(p => { this.names[p.id] = p.name; }));
+      this.court = window.Court.create(el, { home: { color: this.colors.home, logo: logo('home') }, away: { color: this.colors.away, logo: logo('away') } });
+      const plays = [];
+      for (let i = 0; i < this.k; i++) { const p = this.toPlay(i); if (p) plays.push(p); }
+      this.court.set(plays);
+    },
+
     // To an event number (the end of the list is the final).
     seek(k) {
       const E = this.game.events;
       this.k = Math.max(0, Math.min(E.length, k));
       this.t = this.done ? this.game.total : this.k ? E[this.k - 1].t : 0;
       if (this.done) { this.playing = false; clearTimeout(this.timer); }
+      this.wait = null;
       this.renderAll();
     },
     jump(t) {
@@ -212,7 +280,8 @@
 
     renderBody() {
       const body = this.el.querySelector('#gcBody');
-      if (this.tab === 'watch') { body.innerHTML = '<div class="gc-cols"><div><div id="gcFinal"></div><ol class="gc-feed" id="gcFeed"></ol></div><div class="gc-side" id="gcSide"></div></div>'; this.renderWatch(); }
+      this.court = null;
+      if (this.tab === 'watch') { body.innerHTML = '<div class="gc-cols"><div><div id="gcCourt"></div><div id="gcFinal"></div><ol class="gc-feed" id="gcFeed"></ol></div><div class="gc-side" id="gcSide"></div></div>'; this.mountCourt(); this.renderWatch(); }
       else if (this.tab === 'box') body.innerHTML = this.boxHtml();
       else if (this.tab === 'team') body.innerHTML = this.teamStatsHtml();
       else body.innerHTML = this.playsHtml();
@@ -342,6 +411,7 @@
           if (!c || this.el !== el || !el) return;
           this.colors[s] = c;
           el.style.setProperty(`--gc-${s}`, c);
+          if (this.tab === 'watch' && el.querySelector('#gcCourt')) this.mountCourt();
           const [r, g, b] = this.hexRgb(c) || [0, 0, 0];
           el.style.setProperty(`--gc-${s}-ink`, 0.299 * r + 0.587 * g + 0.114 * b > 165 ? '#10131a' : '#fff');
           this.fixContrast();

@@ -232,25 +232,96 @@
 
   // ---------- injuries ----------
   // [what, weight, fewest days, most days]
-  const HURT = [['Right ankle sprain', 15, 3, 14], ['Left ankle sprain', 15, 3, 14], ['Knee soreness', 11, 2, 9], ['Back tightness', 8, 2, 8], ['Hamstring strain', 9, 9, 26], ['Calf strain', 8, 8, 24], ['Groin strain', 6, 6, 20], ['Hip soreness', 5, 2, 9],
-    ['Shoulder sprain', 5, 5, 21], ['Wrist sprain', 4, 3, 16], ['Illness', 10, 1, 3], ['Concussion protocol', 3, 5, 11], ['Quad contusion', 5, 2, 7], ['Fractured finger', 3, 18, 42], ['MCL sprain', 3, 18, 45], ['High ankle sprain', 4, 14, 35],
-    ['Foot stress reaction', 1.6, 35, 75], ['Meniscus tear', 1.4, 35, 80], ['Torn ACL', 0.35, 400, 400], ['Torn Achilles', 0.25, 400, 400]];
+  const HURT = [['Right ankle sprain', 14, 3, 16], ['Left ankle sprain', 14, 3, 16], ['Knee soreness', 8, 2, 10], ['Back tightness', 6, 2, 9], ['Hamstring strain', 10, 9, 30], ['Calf strain', 9, 8, 28], ['Groin strain', 7, 6, 22], ['Hip soreness', 4, 2, 9],
+    ['Shoulder sprain', 5, 5, 24], ['Wrist sprain', 4, 3, 18], ['Concussion protocol', 3, 5, 12], ['Quad contusion', 4, 2, 7], ['Oblique strain', 3, 10, 28], ['Fractured finger', 3, 18, 42], ['MCL sprain', 3.6, 18, 49], ['High ankle sprain', 5, 14, 40],
+    ['Broken hand', 2, 30, 60], ['Foot stress reaction', 2.4, 35, 80], ['Meniscus tear', 2.2, 35, 90], ['Fractured foot', 0.9, 60, 130], ['Torn shoulder labrum', 0.7, 400, 400], ['Back surgery', 0.4, 400, 400], ['Torn ACL', 0.95, 400, 400], ['Torn Achilles', 0.65, 400, 400]];
   const HSUM = HURT.reduce((n, h) => n + h[1], 0);
+  // The wear and tear of a long season: [what, days it lingers]
+  const KNOCKS = [['Knee soreness', 10], ['Back tightness', 8], ['Sore right ankle', 9], ['Sore left ankle', 9], ['Tight hamstring', 8], ['Foot soreness', 10], ['Sore shooting wrist', 12], ['Hip pointer', 7], ['Shoulder soreness', 9], ['Jammed finger', 11], ['Illness', 3]];
   // Chance a game costs him time. Brittle players are hurt more often, and for longer.
-  function risk(p) { const miss = clamp(1 - p.h, 0.03, 0.72), games = 6.5 + 9 * miss; return miss / (1 - miss) / games * 0.92; }
+  function risk(p) { const miss = clamp(1 - p.h, 0.03, 0.72), games = 6.5 + 9 * miss; return miss / (1 - miss) / games * 0.93; }
+  // Chance of a knock: heavier for big minutes, older legs and second nights.
+  const knock = (p, tired) => 0.024 * (0.7 + 1.6 * clamp(1 - p.h, 0, 0.6)) * (p.age >= 33 ? 1.45 : p.age <= 23 ? 0.85 : 1) * (p.mpg > 31 ? 1.35 : p.mpg < 18 ? 0.7 : 1) * (tired ? 1.5 : 1);
   function hurt(p, rng) {
     let x = rng() * HSUM, h = HURT[0];
     for (const k of HURT) { x -= k[1]; if (x <= 0) { h = k; break; } }
     const long = 0.85 + 1.5 * clamp(1 - p.h, 0, 0.7);
     return { what: h[0], days: h[2] >= 400 ? 400 : Math.max(1, Math.round((h[2] + rng() * (h[3] - h[2])) * long)) };
   }
-  const small = t => t.toLowerCase().replace(/\b(mcl|acl)\b/g, x => x.toUpperCase());
+  function bump(p, rng) {
+    const k = KNOCKS[Math.floor(rng() * KNOCKS.length)], sit = rng() < (k[0] === 'Illness' ? 0.85 : 0.4);
+    return { what: k[0], sit, days: sit ? 1 + Math.floor(rng() * rng() * 6) : 3 + Math.floor(rng() * k[1]) };
+  }
+  const small = t => t.toLowerCase().replace(/\b(mcl|acl)\b/g, x => x.toUpperCase()).replace('achilles', 'Achilles');
   const outlook = (L, p) => {
     if (!p.inj) return '';
-    if (p.inj.until - p.inj.from > 300 * DAY) return 'Out for the season';
+    if (p.inj.until > dates(L.season).end + 20 * DAY) return 'Out for the season';
     const d = Math.round((p.inj.until - (L.date || p.inj.from)) / DAY);
     return d <= 3 ? 'Day to day' : d <= 7 ? 'Out about a week' : d <= 12 ? 'Out 1–2 weeks' : d <= 24 ? 'Out 2–3 weeks' : d <= 40 ? 'Out 4–6 weeks' : 'Out 2+ months';
   };
+
+  // ---------- form ----------
+  // Nobody plays the same game every night. Each night has its own luck, some
+  // players catch fire or go cold for a stretch, rookies find (or lose) their
+  // way as the year goes, and a long layoff leaves rust behind.
+  const ARCS = ['steady', 'fast', 'slow', 'empty', 'glue', 'late'];
+  function arcOf(L, p) {
+    const q = rngOf(`${L.seed}|arc|${p.id}`)();
+    if (p.exp === 0) return ARCS[q < 0.22 ? 0 : q < 0.4 ? 1 : q < 0.62 ? 2 : q < 0.76 ? 3 : q < 0.9 ? 4 : 5];
+    if (p.exp === 1) return q < 0.16 ? 'slump' : q < 0.34 ? 'late' : 'steady';
+    return 'steady';
+  }
+  // What the arc does on a given date: s shooting, u share of the offense,
+  // o and d what he's worth at each end.
+  function arc(L, p) {
+    const k = arcOf(L, p), D = dates(L.season), f = clamp(((L.date || D.open) - D.open) / (D.end - D.open), 0, 1);
+    const size = 0.75 + 0.5 * rngOf(`${L.seed}|size|${p.id}`)();
+    const x = { s: 0, u: 0, o: 0, d: 0 };
+    if (k === 'fast') { const v = 1.5 - 3 * clamp((f - 0.12) / 0.55, 0, 1); x.s = v * 0.8; x.u = v * 0.08; x.o = v * 0.8; }
+    else if (k === 'slow') { const v = -2.1 + 3.2 * clamp((f - 0.15) / 0.6, 0, 1); x.s = v * 0.85; x.u = v * 0.07; x.o = v * 0.7; x.d = v * 0.25; }
+    else if (k === 'empty') { x.u = 0.16; x.s = -0.15; x.o = -1.4; x.d = -1.5; }
+    else if (k === 'glue') { x.s = -1.25; x.u = -0.14; x.o = 0.5; x.d = 1.9; }
+    else if (k === 'late') { const v = f < 0.55 ? -0.5 : 1.3; x.s = v * 0.7; x.u = v * 0.09; x.o = v * 0.8; }
+    else if (k === 'slump') { x.s = -0.8; x.o = -0.7; }
+    for (const key in x) x[key] *= size;
+    return x;
+  }
+  // How streaky he is.
+  const swing = (L, p) => (0.65 + 0.9 * rngOf(`${L.seed}|swing|${p.id}`)()) * (p.age <= 22 ? 1.2 : p.age >= 27 && p.r >= 88 ? 0.85 : 1);
+  function form(L, p, c, rng) {
+    const vol = swing(L, p), a = arc(L, p);
+    if (p.run && p.run.left <= 0) p.run = null;
+    if (!p.run && rng() < 0.03 * vol) p.run = { v: (rng() < 0.5 ? -1 : 1) * (0.7 + rng() * 0.9), left: 3 + Math.floor(rng() * 9) };
+    let night = gauss(rng) * 0.9 * vol;
+    const q = rng();
+    if (q < 0.022 * vol) night += 2.3; else if (q > 1 - 0.022 * vol) night -= 2;
+    const run = p.run ? p.run.v : 0, heat = night * 0.75 + run + a.s;
+    let rust = 0;
+    if (p.rust && p.rust.left > 0) { rust = p.rust.s * p.rust.left / p.rust.n; if (p.rust.n - p.rust.left < Math.ceil(p.rust.s * 3)) c.cap = Math.min(c.cap || 99, 24); }
+    const hurting = p.nag && p.nag.until >= L.date ? 1 : 0;
+    const pf = p.pf.slice();
+    pf[PF.p2] = clamp(pf[PF.p2] + 0.027 * heat - 0.022 * rust - 0.018 * hurting, 0.3, 0.75);
+    pf[PF.p3] = clamp(pf[PF.p3] + 0.033 * heat - 0.025 * rust - 0.022 * hurting, 0.15, 0.55);
+    pf[PF.ft] = clamp(pf[PF.ft] + 0.012 * heat - 0.012 * hurting, 0.35, 0.96);
+    [[PF.ast, 0.17], [PF.orb, 0.22], [PF.drb, 0.14], [PF.stl, 0.25], [PF.blk, 0.25], [PF.a3, 0.08], [PF.ftr, 0.18]].forEach(([i, s]) => { pf[i] *= Math.exp(gauss(rng) * s * vol); });
+    pf[PF.a3] = Math.min(0.92, pf[PF.a3]);
+    if (arcOf(L, p) === 'glue') pf[PF.ast] *= 1.15;
+    c.pf = pf;
+    c.um = Math.exp(0.105 * night + 0.085 * run + a.u - 0.07 * rust - 0.05 * hurting);
+    c.v += 0.55 * night + 1.1 * run + (a.o + a.d) * 0.35 - rust;
+    c.o += 0.45 * (night + run) + a.o - 0.8 * rust - 0.4 * hurting;
+    c.d += a.d - 0.4 * rust + gauss(rng) * 0.5;
+    return c;
+  }
+  // Running hot or cold: his last five games against his season.
+  function heat(p) {
+    const l = p.l5 || [], g = p.st.gp;
+    if (l.length < 5 || g < 12) return null;
+    const sum = i => l.reduce((n, x) => n + x[i], 0), pts = sum(0) / 5, avg = p.st.b[B.pts] / g, fga = sum(2), fg = fga ? sum(1) / fga : 0, was = p.st.b[B.fga] ? p.st.b[B.fgm] / p.st.b[B.fga] : 0;
+    const d = pts - avg, e = fg - was;
+    const k = d >= 4 + avg * 0.08 && e > 0.015 ? 'hot' : d <= -(3 + avg * 0.12) && e < -0.03 && avg >= 9 ? 'cold' : null;
+    return k ? { k, pts: +pts.toFixed(1), fg: +(fg * 100).toFixed(0), d: +d.toFixed(1) } : null;
+  }
 
   // ---------- standings ----------
   const pct = r => (r.w + r.l ? r.w / (r.w + r.l) : 0.5);
@@ -296,7 +367,12 @@
     const rng = rngOf(`${L.seed}|${d}`), out = [];
     // Who's back.
     Object.values(L.players).forEach(p => {
-      if (p.inj && p.inj.until <= d) { const big = p.inj.until - p.inj.from >= 14 * DAY && p.r >= 80; if (big) say(L, 'Return', p.t, `${p.n} is back from his ${small(p.inj.what).replace(/^(right|left) /, '')}.`, p.id); p.inj = null; }
+      if (p.inj && p.inj.until <= d) {
+        const out = Math.round((p.inj.until - p.inj.from) / DAY), big = out >= 14 && p.r >= 80;
+        if (big) say(L, 'Return', p.t, `${p.n} is back from his ${small(p.inj.what).replace(/^(right|left) /, '')}.`, p.id);
+        if (out >= 12) { const n = Math.min(40, Math.round(3 + out / 7)); p.rust = { n, left: n, s: +Math.min(2.2, 0.45 + out / 90).toFixed(2) }; }
+        p.inj = null;
+      }
     });
     if (L.phase === 'season' && prev != null) weekly(L, prev, d);
     if (L.phase === 'season' && prev != null) { const a = new Date(prev).getUTCMonth(), b = new Date(d).getUTCMonth(); if (a !== b && a !== 9 && b !== 3) monthly(L, d, MONTHS[a === 10 ? 11 : a === 11 ? 0 : a + 1]); }
@@ -320,10 +396,14 @@
     const rest = [];
     if (!po && yesterday) P = P.filter(p => { if ((p.age >= 35 || p.h < 0.62) && p.r >= 78 && P.length - rest.length > 9 && rng() < 0.55) { rest.push(p.id); return false; } return true; });
     if (P.length < 8) P = roster(L, t).filter(p => !p.inj || p.inj.until - g.d < 4 * DAY);
+    if (P.length < 8) P = roster(L, t).sort((a, b) => (a.inj ? a.inj.until : 0) - (b.inj ? b.inj.until : 0)).slice(0, 9);
     const list = P.map(p => {
-      const c = card(L, p);
+      const c = form(L, p, card(L, p), rng);
+      p.mpg = p.st.gp ? p.st.b[B.sec] / 60 / p.st.gp : 20;
       // Anyone can be hurt on a given night; he leaves partway through.
       if (rng() < risk(p) * (po ? 0.75 : 1)) { c.hurt = hurt(p, rng); c.hurtAt = c.hurt.what === 'Illness' || rng() < 0.45 ? null : 0.1 + rng() * 0.8; }
+      else if (rng() < knock(p, yesterday)) c.knock = bump(p, rng);
+      delete p.mpg;
       return c;
     });
     return { list, rest, tired: yesterday };
@@ -346,6 +426,8 @@
         const p = L.players[x.id], S = p[key], l = x.l;
         S.gp++; S.gs += x.st; l.forEach((v, i) => { S.b[i] += v; S.tm[i] += me[i]; S.op[i] += op[i]; }); x.on.forEach((v, i) => { S.on[i] += v; });
         S.ts += sides[1 - k].poss;
+        if (p.run) p.run.left--; if (p.rust && p.rust.left > 0) p.rust.left--;
+        if (l[B.sec] >= 600) { p.l5 = (p.l5 || []).concat([[l[B.pts], l[B.fgm], l[B.fga]]]).slice(-5); streaks(L, p, s.id); }
         const tens = [l[B.pts], l[B.orb] + l[B.drb], l[B.ast], l[B.stl], l[B.blk]].filter(v => v >= 10).length;
         if (tens >= 2) S.dd++; if (tens >= 3) S.td++;
         if (!po) highs(L, g, p, l);
@@ -355,11 +437,16 @@
     });
     // Injuries.
     [[H, g.h], [A, g.a]].forEach(([X, t]) => X.list.forEach(c => {
+      if (c.knock) {
+        const p = L.players[c.id], k = c.knock;
+        if (!k.sit) p.nag = { what: k.what, until: g.d + k.days * DAY };
+        else { p.inj = { what: k.what, from: g.d, until: g.d + (k.days + 1) * DAY }; L.inj.push([p.id, g.d, k.what, k.days]); }
+      }
       if (!c.hurt) return;
       const p = L.players[c.id];
       p.inj = { what: c.hurt.what, from: g.d, until: g.d + (c.hurt.days + 1) * DAY };
       L.inj.push([p.id, g.d, c.hurt.what, c.hurt.days]);
-      if (c.hurt.days >= 400 || (c.hurt.days >= 10 && p.r >= 80) || p.r >= 88) say(L, 'Injury', t, `${p.n}: ${small(c.hurt.what)}. ${outlook(L, p)}.`, p.id, p.r >= 86 && c.hurt.days >= 14);
+      if (c.hurt.days >= 400 || (c.hurt.days >= 10 && p.r >= 80) || (c.hurt.days >= 3 && p.r >= 88)) say(L, 'Injury', t, `${p.n}: ${small(c.hurt.what)}. ${outlook(L, p)}.`, p.id, p.r >= 86 && c.hurt.days >= 14);
     }));
     // The result.
     const best = s => s.lines.slice().sort((x, y) => gmsc(y.l) - gmsc(x.l)).slice(0, 2).map(x => [x.id, x.l[B.pts], x.l[B.orb] + x.l[B.drb], x.l[B.ast], x.l[B.stl], x.l[B.blk]]);
@@ -395,6 +482,17 @@
     else if (l[B.blk] >= 8) say(L, 'Big night', t, `${p.n} blocks ${l[B.blk]} shots in ${won} ${foe}.`, p.id);
     else if (reb >= 23) say(L, 'Big night', t, `${p.n} grabs ${reb} rebounds in ${won} ${foe}.`, p.id);
     else if (p.dr && p.dr[0] === L.season && pts >= 30) say(L, 'Rookie', t, `${p.n} scores ${pts} in ${won} ${foe}.`, p.id);
+  }
+
+  // Runs worth talking about.
+  function streaks(L, p, t) {
+    const l = p.l5;
+    if (l.length < 5 || p.st.gp < 10) return;
+    const h = heat(p), mark = h ? h.k : null;
+    if (l.every(x => x[0] >= 30) && p.said !== '30') { p.said = '30'; say(L, 'Hot', t, `${p.n} has scored 30 or more in five straight.`, p.id, true); }
+    else if (mark === 'hot' && h.d >= 7 && p.r >= 78 && p.said !== 'hot' && p.said !== '30') { p.said = 'hot'; say(L, 'Hot', t, `${p.n} is on a tear: ${h.pts} points on ${h.fg}% over his last five.`, p.id); }
+    else if (mark === 'cold' && p.r >= 84 && p.said !== 'cold') { p.said = 'cold'; say(L, 'Cold', t, `${p.n} is in a slump: ${h.pts} points on ${h.fg}% over his last five.`, p.id); }
+    else if (!mark) p.said = null;
   }
 
   // ---------- player of the week ----------
@@ -667,7 +765,7 @@
     L.seasons = L.seasons.filter(x => x.y !== L.label).concat({ y: L.label, champ: s.win, runner: lose, score: `4-${Math.min(...s.w)}`, mvp: L.players[a.mvp[0].id].n, fmvp: s.mvp ? L.players[s.mvp.id].n : '', dpoy: L.players[a.dpoy[0].id].n, roy: L.players[a.roy[0].id].n, pts: a.lead.pts ? [L.players[a.lead.pts[0]].n, a.lead.pts[1]] : null });
   }
 
-  const api = { TEAMS, info, ids, dates, DAY, makeSchedule, create, nextDate, playDay, gamesOn, standings, clinched, gb, pct, races, per, gmsc, outlook, small, strength, moment, roster, talent, ROUNDS, stat, zero };
+  const api = { TEAMS, info, ids, dates, DAY, makeSchedule, create, nextDate, playDay, gamesOn, standings, clinched, gb, pct, races, per, gmsc, outlook, small, strength, moment, roster, talent, heat, arcOf, ROUNDS, stat, zero };
   root.NBASeason = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

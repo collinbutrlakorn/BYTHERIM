@@ -355,7 +355,7 @@
         body += `<ol class="day-line">${Object.keys(by).sort((a, b) => a - b).map(m => { const l = by[m], star = games.length > 1 && l.includes(top) ? top : games.length === 1 ? l[0] : null, rest = l.filter(g => g !== star); return `<li class="${star ? 'now' : ''}"><div class="dl-day"><b>${clock(+m)}</b><small>${+m >= 720 ? 'PM' : 'AM'} ET</small></div><div class="dl-body">${star ? this.big(star) : ''}${rest.length ? `<div class="dl-games">${rest.map(g => this.card(g)).join('')}</div>` : ''}</div></li>`; }).join('')}</ol>`;
       }
       const what = v === D.open ? 'Opening night' : v === D.xmas ? 'Christmas Day' : v === D.end ? 'Last day of the regular season' : '';
-      return `${this.strip(v)}<div class="nba-grid"><div>${this.h1(longDay(v), [what, games.length ? `${games.length} game${games.length > 1 ? 's' : ''}` : ''].filter(Boolean).join(' · '))}${body}</div><aside>${done && games.length ? this.topNight(games) : this.toWatch(games)}${this.leadBox()}${this.injBox()}${this.wire(done ? v : null)}</aside></div>`;
+      return `${this.strip(v)}<div class="nba-grid"><div>${this.h1(longDay(v), [what, games.length ? `${games.length} game${games.length > 1 ? 's' : ''}` : ''].filter(Boolean).join(' · '))}${body}</div><aside>${done && games.length ? this.topNight(games) : this.toWatch(games)}${this.leadBox()}${this.formBox()}${this.injBox()}${this.wire(done ? v : null)}</aside></div>`;
     },
     topNight(games) {
       const all = games.flatMap(g => { const r = this.L.res[g.id]; return r ? r.top[0].concat(r.top[1]) : []; }).sort((a, b) => b[1] + b[2] * 0.8 + b[3] - a[1] - a[2] * 0.8 - a[3]).slice(0, 5);
@@ -365,6 +365,22 @@
       const L = this.L, ts = new Set(games.flatMap(g => [g.h, g.a])), X = this.lines();
       const list = this.P().filter(p => ts.has(p.t) && !p.inj).sort((a, b) => b.r - a.r).slice(0, 5);
       return list.length ? `<section>${this.h2('Players to watch')}<ul class="nl-list">${list.map(p => { const x = X[p.id] || this.last(p); return `<li>${this.logo(p.t, 30)}<span>${this.pl(p.id)}<small>${x ? `${f1(x.pts)} pts · ${f1(x.reb)} reb · ${f1(x.ast)} ast` : p.dr && p.dr[0] === L.season ? `Rookie · No. ${p.dr[1]} pick` : p.pos}</small></span></li>`; }).join('')}</ul></section>` : '';
+    },
+    // How he is going right now, in a line (nothing when there is nothing to say).
+    formNote(p) {
+      const L = this.L;
+      if (p.inj || L.phase !== 'season') return '';
+      const h = S.heat(p), out = [];
+      if (h) out.push(`${h.k === 'hot' ? 'Hot' : 'Cold'}: ${f1(h.pts)} points on ${h.fg}% over his last five`);
+      if (p.nag && p.nag.until >= L.date) out.push(`Playing through ${/^(Sore|Tight|Hip|Jammed)/.test(p.nag.what) ? 'a ' : /^Ill/.test(p.nag.what) ? 'an ' : ''}${S.small(p.nag.what)}`);
+      return out.join(' · ');
+    },
+    formBox() {
+      if (this.L.phase !== 'season') return '';
+      const all = this.P().filter(p => p.t !== 'FA' && !p.inj).map(p => [p, S.heat(p)]).filter(x => x[1]);
+      const pick = (k, min) => all.filter(x => x[1].k === k && x[0].r >= min).sort((a, b) => Math.abs(b[1].d) - Math.abs(a[1].d)).slice(0, 3);
+      const list = (title, l) => (l.length ? `<section>${this.h2(title)}<ul class="nl-list">${l.map(([p, h]) => `<li>${this.logo(p.t, 30)}<span>${this.pl(p.id)}<small>${f1(h.pts)} pts on ${h.fg}% over his last five</small></span><em class="${h.k === 'hot' ? 'up' : 'down'}">${h.d > 0 ? '+' : ''}${f1(h.d)}</em></li>`).join('')}</ul></section>` : '');
+      return list('Heating up', pick('hot', 78)) + list('Cooling off', pick('cold', 82));
     },
     leadBox() {
       return `<section>${this.h2(this.started() ? 'League leaders' : 'Last season’s leaders', '<a class="nba-more" href="#/stats/leaders">All</a>')}<ul class="nl-list lead">${[['pts', 'Points'], ['reb', 'Rebounds'], ['ast', 'Assists'], ['stl', 'Steals'], ['blk', 'Blocks']].map(([k, n]) => { const x = this.leaders(k, 1)[0]; return x ? `<li style="--tc:${(S.info(this.L.players[x[0]].t) || {}).color || '#555'}">${this.logo(this.L.players[x[0]].t, 30)}<span>${this.pl(x[0])}<small>${n}</small></span><b>${f1(x[1])}</b></li>` : ''; }).join('')}</ul></section>`;
@@ -424,7 +440,7 @@
     say(e, row) {
       const L = this.L, mine = e.team ? row.r.home : row.r.away, other = e.team ? row.r.away : row.r.home, nm = (s, i) => { const p = i != null && L.players[s.ids[i]]; return p ? p.n.split(' ').slice(1).join(' ') || p.n : ''; };
       const a = nm(mine, e.a), by = nm(mine, e.b), x = nm(other, e.b);
-      return { T: `${a} hits a three${by ? ` (${by} assist)` : ''}`, C: `${a} hits a corner three${by ? ` (${by} assist)` : ''}`, R: `${a} scores at the rim${by ? ` (${by} assist)` : ''}`, M: `${a} makes a jumper${by ? ` (${by} assist)` : ''}`, t: `${a} misses a three`, c: `${a} misses a corner three`, r: x ? `${x} blocks ${a} at the rim` : `${a} misses at the rim`, m: x ? `${x} blocks ${a}’s jumper` : `${a} misses a jumper`, F: `${a} makes a free throw`, f: `${a} misses a free throw`, O: x ? `${x} steals it from ${a}` : `${a} turns it over`, o: `${a} offensive rebound`, d: `${a} rebound`, p: `Foul on ${a}`, H: `${a} leaves with an injury` }[e.code] || '';
+      return { T: `${a} hits a three${by ? ` (${by} assist)` : ''}`, C: `${a} hits a corner three${by ? ` (${by} assist)` : ''}`, R: `${a} ${e.dunk ? 'throws down a dunk' : 'scores at the rim'}${by ? ` (${by} assist)` : ''}`, M: `${a} makes a jumper${by ? ` (${by} assist)` : ''}`, t: `${a} misses a three`, c: `${a} misses a corner three`, r: x ? `${x} blocks ${a} at the rim` : `${a} misses at the rim`, m: x ? `${x} blocks ${a}’s jumper` : `${a} misses a jumper`, F: `${a} makes a free throw`, f: `${a} misses a free throw`, O: x ? `${x} steals it from ${a}` : `${a} turns it over`, o: `${a} offensive rebound`, d: `${a} rebound`, p: `Foul on ${a}`, H: `${a} leaves with an injury` }[e.code] || '';
     },
     period(t) { const q = t < 2880 ? Math.min(3, Math.floor(t / 720)) : 4 + Math.floor((t - 2880) / 300), end = q < 4 ? (q + 1) * 720 : 2880 + (q - 3) * 300, left = Math.max(0, Math.round(end - t)); return { q, label: q < 4 ? `Q${q + 1}` : q === 4 ? 'OT' : `${q - 3}OT`, left: `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` }; },
     evRow(e, row) { const p = this.period(Math.max(0, e.t - 0.01)), t = e.team ? row.h : row.a; return `<li class="${e.pts ? 'score' : ''}"><time>${p.left}</time>${this.logo(t, 20)}<span>${esc(this.say(e, row))}</span>${e.pts ? `<b>${e.as}–${e.hs}</b>` : ''}</li>`; },
@@ -437,19 +453,93 @@
     async startWatch(id) {
       const row = await this.box(id);
       if (!row || !$('watchBody')) return;
-      this.watch = { row, E: G.events(row.r.pbp), i: 0, t: 0, speed: 1, done: false };
-      $('watchBody').innerHTML = `<div class="w-bar"><b id="wClock">Q1 12:00</b><div class="w-speed">${[[0, 'Pause'], [1, 'Slow'], [2, 'Normal'], [8, 'Fast']].map(([v, n]) => `<button type="button" data-act="speed" data-v="${v}">${n}</button>`).join('')}<button type="button" data-act="skipq" data-v="q">Next quarter</button><button type="button" data-act="skipq" data-v="end">Final</button></div></div><div class="w-cols"><ol class="feed" id="wFeed"></ol><div id="wBox"></div></div>`;
-      this.watch.speed = 2; this.drawWatch(); this.stepWatch();
+      this.watch = { row, E: G.events(row.r.pbp), i: 0, t: 0, speed: 2, done: false, wait: null };
+      $('watchBody').innerHTML = `<div class="w-bar"><b id="wClock">Q1 12:00</b><div class="w-speed">${[[0, 'Pause'], [1, 'Slow'], [2, 'Normal'], [8, 'Fast']].map(([v, n]) => `<button type="button" data-act="speed" data-v="${v}">${n}</button>`).join('')}<button type="button" data-act="skipq" data-v="q">Next quarter</button><button type="button" data-act="skipq" data-v="end">Final</button></div></div><div class="w-cols"><div><div id="wCourt"></div><ol class="feed" id="wFeed"></ol></div><div id="wBox"></div></div>`;
+      this.watch.E.forEach((e, k) => { e.dunk = this.dunk(k); });
+      this.mountCourt();
+      this.drawWatch();
+      const w = this.watch, A = this.side(row.a), H = this.side(row.h);
+      if (w.court) w.wait = w.court.show({ i: 0, kind: 'tip', title: 'Tip-off', sub: `${A.name} at ${H.name}` }, 'normal');
+      // On a phone the masthead pushes the floor off the screen: bring the score and court up.
+      const bar = document.querySelector('.gm-band');
+      if (root.innerWidth < 700 && bar && bar.scrollIntoView) bar.scrollIntoView();
+      this.stepWatch();
+    },
+    mountCourt() {
+      const w = this.watch;
+      if (!root.Court || !$('wCourt')) return;
+      const t = id => ({ color: this.side(id).color, logo: S.info(id) ? `../nbalogos/${encodeURIComponent(S.info(id).logo)}.png` : '' });
+      w.court = root.Court.create($('wCourt'), { away: t(w.row.a), home: t(w.row.h) });
+    },
+    // One stored event in the court's words.
+    toPlay(k) {
+      const w = this.watch, e = w.E[k], L = this.L;
+      if (!e) return null;
+      const side = e.team ? 'home' : 'away', mine = e.team ? w.row.r.home : w.row.r.away, other = e.team ? w.row.r.away : w.row.r.home;
+      const who = (s, i) => (i != null && L.players[s.ids[i]]) || null, nm = p => (p ? p.n.split(' ').slice(1).join(' ') || p.n : '');
+      if (e.code === 'E') {
+        if (k === w.E.length - 1) { const h = e.hs > e.as; return { i: k, kind: 'final', side: h ? 'home' : 'away', sub: `${this.side(h ? w.row.h : w.row.a).name} ${Math.max(e.as, e.hs)}–${Math.min(e.as, e.hs)}` }; }
+        const n = w.E.slice(0, k + 1).filter(x => x.code === 'E').length;
+        return { i: k, kind: 'period', title: n === 2 ? 'Halftime' : n === 4 ? 'Overtime' : n > 4 ? `${ord(n - 3)} overtime` : `End of Q${n}`, sub: `${e.as}–${e.hs}` };
+      }
+      const shot = 'TCRMtcrm'.includes(e.code), kind = shot ? 'shot' : e.code === 'F' || e.code === 'f' ? 'ft' : { O: 'tov', o: 'reb', d: 'reb', p: 'foul', H: 'injury' }[e.code];
+      if (!kind) return null;
+      const made = e.pts > 0, zone = { T: 'three', t: 'three', C: 'corner', c: 'corner', R: 'rim', r: 'rim', M: 'mid', m: 'mid' }[e.code];
+      const p = who(mine, e.a), q = { i: k, side, kind, zone, made, pts: e.pts, name: nm(p), off: e.code === 'o', dunk: this.dunk(k) };
+      if (made && shot) q.helper = nm(who(mine, e.b));
+      if (e.code === 'r' || e.code === 'm') q.block = nm(who(other, e.b));
+      if (e.code === 'O') q.steal = nm(who(other, e.b));
+      if (made) {
+        const per = this.period(Math.max(0, e.t - 0.01)), left = Math.max(0, (per.q < 4 ? (per.q + 1) * 720 : 2880 + (per.q - 3) * 300) - e.t);
+        const mineNow = e.team ? e.hs - e.as : e.as - e.hs;
+        // A basket on the horn counts for something when it ties or wins late, or is a long one.
+        if (shot && left <= 1 && (per.q >= 3 ? mineNow >= 0 && mineNow - e.pts <= 0 : (e.code === 'T' || e.code === 'C') && (k * 7) % 5 < 2)) q.buzzer = true;
+        if (shot && per.q >= 3 && left <= 24 && mineNow > 0 && mineNow - e.pts <= 0 && !w.E.slice(k + 1).some(x => x.pts && (x.team ? x.hs - x.as : x.as - x.hs) >= 0 && x.team !== e.team) && (e.team ? w.row.r.home.score > w.row.r.away.score : w.row.r.away.score > w.row.r.home.score)) q.winner = true;
+        // A run: ten or more without an answer.
+        let run = 0; for (let j = k; j >= 0; j--) { const x = w.E[j]; if (!x.pts) continue; if (x.team !== e.team) break; run += x.pts; }
+        if (run >= 10 && run - e.pts < 10) { q.run = run; q.runTeam = this.side(e.team ? w.row.h : w.row.a).name; }
+      }
+      return q;
+    },
+    // Which baskets at the rim were dunks: bigs and wings far more than guards.
+    dunk(k) {
+      const w = this.watch, e = w.E[k];
+      if (!e || e.code !== 'R') return false;
+      const p = this.L.players[(e.team ? w.row.r.home : w.row.r.away).ids[e.a]];
+      const x = Math.sin((k + 1) * 91.7) * 43758.5453;
+      return x - Math.floor(x) < ({ C: 0.42, PF: 0.34, SF: 0.24, SG: 0.15, PG: 0.06 }[p && p.pos] || 0.15);
+    },
+    animate(was) {
+      const w = this.watch;
+      if (!w.court) return;
+      const list = [];
+      for (let i = was; i < w.i; i++) { const p = this.toPlay(i); if (p) list.push(p); }
+      if (!list.length) return;
+      if (w.speed === 8) { list.forEach(p => w.court.show(p, 'fast')); return; }
+      const rank = p => (p.kind === 'final' ? 10 : p.winner || p.buzzer ? 9 : p.kind === 'injury' || p.kind === 'period' ? 8 : p.run ? 7 : p.dunk && p.made ? 6 : p.block ? 5 : p.kind === 'shot' ? (p.made ? 4 : 3) : p.steal ? 3.5 : p.kind === 'ft' ? 2 : 1);
+      let top = list[list.length - 1];
+      list.forEach(p => { if (rank(p) > rank(top)) top = p; });
+      list.forEach(p => { if (p !== top && p.kind === 'shot') w.court.show(p, 'fast'); });
+      const hold = w.court.show(top, w.speed === 1 ? 'slow' : 'normal');
+      if (hold) w.wait = hold;
     },
     stepWatch() {
       const w = this.watch;
       if (!w || w.done) return;
+      const wait = w.wait || 200;
+      w.wait = null;
       w.timer = setTimeout(() => {
         if (this.watch !== w) return;
         if (!$('watchBody')) { this.watch = null; return; }
-        if (w.speed) { w.t += w.speed * 4; let n = 0; while (w.i < w.E.length && w.E[w.i].t <= w.t) { w.i++; n++; } if (w.i >= w.E.length) w.done = true; this.drawWatch(n); }
+        if (w.speed) {
+          const was = w.i;
+          if (w.speed === 1 && w.court) { let j = w.i; while (j < w.E.length - 1 && !this.toPlay(j)) j++; w.i = j + 1; w.t = w.E[j].t; } else { w.t += w.speed * 4; while (w.i < w.E.length && w.E[w.i].t <= w.t) w.i++; }
+          if (w.i >= w.E.length) w.done = true;
+          this.drawWatch(w.i - was);
+          if (w.i !== was) this.animate(was);
+        }
         this.stepWatch();
-      }, 200);
+      }, wait);
     },
     watchSkip(v) {
       const w = this.watch;
@@ -457,7 +547,13 @@
       const q = this.period(w.t).q, to = v === 'end' ? Infinity : q < 4 ? (q + 1) * 720 : 2880 + (q - 3) * 300;
       w.t = Math.min(to, w.E[w.E.length - 1].t); while (w.i < w.E.length && w.E[w.i].t <= w.t) w.i++;
       if (w.i >= w.E.length) w.done = true;
-      w.sig = null; this.drawWatch(1);
+      w.sig = null; w.wait = null; this.drawWatch(1);
+      if (w.court) {
+        const plays = []; for (let i = 0; i < w.i; i++) { const p = this.toPlay(i); if (p) plays.push(p); }
+        w.court.set(plays);
+        const last = plays[plays.length - 1];
+        if (last && (last.kind === 'final' || last.kind === 'period')) w.court.show(last, 'normal');
+      }
     },
     drawWatch(n) {
       const w = this.watch, seen = w.E.slice(0, w.i), l = seen[seen.length - 1], as = l ? l.as : 0, hs = l ? l.hs : 0, p = this.period(Math.max(0, Math.min(w.t, w.E[w.E.length - 1].t) - 0.01));
@@ -608,8 +704,8 @@
     async player(id, tab) {
       const L = this.L, p = L.players[id];
       if (!p) return '<p class="nba-none">No player by that name.</p>';
-      const i = S.info(p.t), x = this.lines()[id], h = this.last(p), y = x || h, R = this.started() ? this.races() : null, spot = R ? [['mvp', 'MVP race'], ['dpoy', 'Defensive Player race'], ['roy', 'Rookie race'], ['smoy', 'Sixth Man race'], ['mip', 'Most Improved race']].map(([k, n]) => { const j = R[k].slice(0, 10).findIndex(z => z.id === id); return j >= 0 ? `${n}: ${ord(j + 1)}` : ''; }).filter(Boolean) : [];
-      const head = `<div class="hero-band"><span class="hero-logo">${i ? `<img src="../nbalogos/${encodeURIComponent(i.logo)}.png" alt="">` : ''}</span><div class="hero-id"><h1 class="ref-title">${esc(p.n)}</h1><p>${i ? `<a href="#/team/${p.t}">${esc(i.name)}</a>` : 'Free agent'} · ${{ PG: 'Point guard', SG: 'Shooting guard', SF: 'Small forward', PF: 'Power forward', C: 'Center' }[p.pos]}</p>${p.inj ? `<p class="hero-note">${esc(p.inj.what)}. ${S.outlook(L, p)}.</p>` : spot.length && L.phase === 'season' ? `<p class="hero-note">${spot.join(' · ')}</p>` : ''}</div>${y ? `<div class="hero-stats">${[['pts', 'Pts'], ['reb', 'Reb'], ['ast', 'Ast'], y.blk > y.stl ? ['blk', 'Blk'] : ['stl', 'Stl']].map(([k, n]) => `<span><b>${f1(y[k])}</b>${n}</span>`).join('')}</div>` : ''}</div>`;
+      const i = S.info(p.t), x = this.lines()[id], h = this.last(p), y = x || h, R = this.started() ? this.races() : null, going = this.formNote(p), spot = R ? [['mvp', 'MVP race'], ['dpoy', 'Defensive Player race'], ['roy', 'Rookie race'], ['smoy', 'Sixth Man race'], ['mip', 'Most Improved race']].map(([k, n]) => { const j = R[k].slice(0, 10).findIndex(z => z.id === id); return j >= 0 ? `${n}: ${ord(j + 1)}` : ''; }).filter(Boolean) : [];
+      const head = `<div class="hero-band"><span class="hero-logo">${i ? `<img src="../nbalogos/${encodeURIComponent(i.logo)}.png" alt="">` : ''}</span><div class="hero-id"><h1 class="ref-title">${esc(p.n)}</h1><p>${i ? `<a href="#/team/${p.t}">${esc(i.name)}</a>` : 'Free agent'} · ${{ PG: 'Point guard', SG: 'Shooting guard', SF: 'Small forward', PF: 'Power forward', C: 'Center' }[p.pos]}</p>${p.inj ? `<p class="hero-note">${esc(p.inj.what)}. ${S.outlook(L, p)}.</p>` : going || (spot.length && L.phase === 'season') ? `<p class="hero-note">${(going ? [going] : []).concat(L.phase === 'season' ? spot : []).map(esc).join(' · ')}</p>` : ''}</div>${y ? `<div class="hero-stats">${[['pts', 'Pts'], ['reb', 'Reb'], ['ast', 'Ast'], y.blk > y.stl ? ['blk', 'Blk'] : ['stl', 'Stl']].map(([k, n]) => `<span><b>${f1(y[k])}</b>${n}</span>`).join('')}</div>` : ''}</div>`;
       const tabs = this.tabs(`#/player/${id}`, [['', 'Overview'], ['stats', 'Stats'], ['contract', 'Contract'], ['log', 'Game log']], tab || '');
       if (tab === 'stats') return head + tabs + this.pStats(p);
       if (tab === 'contract') return head + tabs + this.pDeal(p);
