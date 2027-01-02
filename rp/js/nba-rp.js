@@ -195,7 +195,9 @@
       const b = e.target.closest('[data-act]');
       if (!b || b.tagName === 'SELECT' || b.tagName === 'INPUT' || b.tagName === 'FORM') return;
       const a = b.dataset.act, v = b.dataset.v;
-      if (a === 'play') this.play();
+      if (a === 'play') { if (this.L && this.L.phase === 'over') this.summerStep(); else this.play(); }
+      else if (a === 'summer') this.summerStep();
+      else if (a === 'summer-all') this.finishSummer();
       else if (a === 'watch') { const g = this.find1(v); if (!g) return; if (this.L.res[v]) this.go(`#/game/${v}/watch`); else this.play(g.d, { then: `#/game/${v}/watch` }); }
       else if (a === 'day') { this.view = +v; this.render(); }
       else if (a === 'sort') { const F = this.F(); if (F.sort === v) F.desc = !F.desc; else { F.sort = v; F.desc = v !== 'yrs'; } this.render(); }
@@ -258,18 +260,21 @@
       const L = this.L, n = L && S.nextDate(L), b = $('simWeekBtn');
       if (!L) return;
       const [tab] = this.route(), on = ALSO[tab] || tab;
-      $('nbaNav').innerHTML = TABS.map(([k, t]) => `<a href="#/${k}"${k === on ? ' class="active" aria-current="page"' : ''}>${t}</a>`).join('') + '<a href="./ncaa.html">NCAA <span aria-hidden="true">&nearr;</span></a><a href="./draft.html">Draft <span aria-hidden="true">&nearr;</span></a>';
+      const summer = L.off || L.phase === 'over' || L.lastOff ? [['offseason', 'Offseason']] : [], step = this.summerNext && this.summerNext();
+      $('nbaNav').innerHTML = TABS.concat(summer).map(([k, t]) => `<a href="#/${k}"${k === on ? ' class="active" aria-current="page"' : ''}>${t}</a>`).join('') + '<a href="./ncaa.html">NCAA <span aria-hidden="true">&nearr;</span></a><a href="./draft.html">Draft <span aria-hidden="true">&nearr;</span></a>';
       const D = S.dates(L.season);
-      $('nbaWhen').textContent = this.note || `${L.label} · ${L.phase === 'over' ? 'Season over' : L.phase === 'playoffs' ? (S.ROUNDS[L.round] || 'Playoffs') : L.phase === 'playin' ? 'Play-in' : n >= D.star - DAY && n <= D.star ? 'All-Star weekend' : L.date == null ? 'Opening night' : 'Regular season'}`;
-      b.textContent = n == null ? 'Season over' : this.busy ? 'Simulating…' : `Play ${Cal.long(n)}`;
-      b.disabled = this.busy || n == null; b.classList.toggle('busy', this.busy); b.hidden = false; $('nbaMenuBtn').hidden = false; $('nbaMenuBtn').dataset.act = 'menu';
+      $('nbaWhen').textContent = this.note || `${L.label} · ${L.phase === 'over' ? (L.off ? 'Offseason' : 'Season over') : L.phase === 'playoffs' ? (S.ROUNDS[L.round] || 'Playoffs') : L.phase === 'playin' ? 'Play-in' : n >= D.star - DAY && n <= D.star ? 'All-Star weekend' : L.date == null ? 'Opening night' : 'Regular season'}`;
+      b.textContent = this.busy ? 'Simulating…' : step ? this.summerLabel(step) : n == null ? 'Season over' : `Play ${Cal.long(n)}`;
+      b.disabled = this.busy || (n == null && !step); b.classList.toggle('busy', this.busy); b.hidden = false; $('nbaMenuBtn').hidden = false; $('nbaMenuBtn').dataset.act = 'menu';
     },
     route() { return decodeURIComponent(location.hash.replace(/^#\/?/, '')).split('/'); },
     async render() {
       if (!this.L) return;
       if (this.watch) { clearTimeout(this.watch.timer); this.watch = null; }
+      // Which league this is: 30 teams, or 32 once it has grown.
+      S.era(this.L.season);
       this.bar();
-      const [tab, a, b] = this.route(), fn = { '': 'tonight', scores: 'scores', race: 'race', teams: 'teams', team: 'team', players: 'players', player: 'player', stats: 'stats', playoffs: 'playoffs', series: 'series', awards: 'awards', history: 'history', game: 'game' }[tab] || 'tonight';
+      const [tab, a, b] = this.route(), fn = { '': 'tonight', scores: 'scores', race: 'race', teams: 'teams', team: 'team', players: 'players', player: 'player', stats: 'stats', playoffs: 'playoffs', series: 'series', awards: 'awards', history: 'history', game: 'game', offseason: 'offseason' }[tab] || (!tab && this.L.off ? 'offseason' : 'tonight');
       const tick = (this.tick = (this.tick || 0) + 1);
       let html;
       try { html = await this[fn](a, b); } catch (e) { console.error(e); html = `<p class="nba-wait">This page couldn’t be drawn: ${esc(e.message)}</p>`; }
@@ -285,19 +290,21 @@
     team1(t, n) { const i = S.info(t); return `<a class="tl" href="#/team/${t}">${this.logo(t, n)}<span>${esc(i.short)}</span></a>`; },
     rec(t) { const r = this.L.teams[t] && this.L.teams[t].rec; return r ? `${r.w}–${r.l}` : ''; },
     pl(id, short) { const p = this.L.players[id]; if (!p) return ''; const n = p.n.split(' '); return `<a class="pl" href="#/player/${id}">${esc(short && n.length > 1 ? `${n[0][0]}. ${n.slice(1).join(' ')}` : p.n)}</a>`; },
-    P() { return Object.values(this.L.players); },
+    P() { return Object.values(this.L.players).filter(p => p.t !== 'RET'); },
     lg() { return (this.cache.lg = this.cache.lg || T.league(this.L)); },
     lines() {          // this season's columns for everyone who has played
-      if (!this.cache.lines) { const m = {}; this.P().forEach(p => { if (p.st.gp) m[p.id] = T.line(this.L, p, p.st, this.lg()); }); this.cache.lines = m; }
+      if (!this.cache.lines) { const m = {}; Object.values(this.L.players).forEach(p => { if (p.st.gp) m[p.id] = T.line(this.L, p, p.st, this.lg()); }); this.cache.lines = m; }
       return this.cache.lines;
     },
     started() { return this.L.date != null; },
     last(p) { return (p.hist || [])[p.hist.length - 1]; },
     // Scoring, rebounding and assist leaders, among players on pace for the 65-game rule.
+    // The season n back, as it's written on a player's record.
+    past(n) { const y = this.L.season - n; return `${y}-${String(y + 1).slice(2)}`; },
     leaders(k, n = 5) {
       const X = this.lines(), L = this.L;
-      if (!this.started()) return this.P().filter(p => p.t !== 'FA' && this.last(p) && this.last(p).y === '2027-28' && this.last(p).gp >= 50).sort((a, b) => this.last(b)[k] - this.last(a)[k]).slice(0, n).map(p => [p.id, this.last(p)[k]]);
-      return Object.keys(X).filter(id => { const t = L.teams[L.players[id].t]; return t && X[id].gp >= Math.min(58, (t.rec.w + t.rec.l) * 0.7); }).sort((a, b) => X[b][k] - X[a][k]).slice(0, n).map(id => [id, X[id][k]]);
+      if (!this.started()) return this.P().filter(p => p.t !== 'FA' && this.last(p) && this.last(p).y === this.past(1) && this.last(p).gp >= 50).sort((a, b) => this.last(b)[k] - this.last(a)[k]).slice(0, n).map(p => [p.id, this.last(p)[k]]);
+      return Object.keys(X).filter(id => { const p = L.players[id], t = L.teams[p.t] || L.teams[p.was]; return t && X[id].gp >= Math.min(58, (t.rec.w + t.rec.l) * 0.7); }).sort((a, b) => X[b][k] - X[a][k]).slice(0, n).map(id => [id, X[id][k]]);
     },
     find1(id) { const L = this.L; return L.sched.find(g => g.id === id) || (L.po && L.po.played.concat(L.po.next).find(g => g.id === id)) || (id === `${L.season}-star` && L.star && L.star.done ? { id, d: S.dates(L.season).star, h: 'WEST', a: 'EAST', m: 1200, star: 1 } : null); },
     async box(id) { return this.dbx ? this.dbx.games.get(id) : (this.mem || {})[id]; },
@@ -393,7 +400,7 @@
       let l = this.L.wire.slice().reverse();
       if (v != null) l = l.filter(w => w.d <= v);
       l = l.slice(0, 9);
-      return l.length ? `<section>${this.h2('The wire')}<ul class="nl-list wire">${l.map(w => `<li>${this.logo(w.t, 30)}<span><b>${w.k}</b> <small class="d">${Cal.short(w.d)}</small><br>${w.p && w.x.startsWith(this.L.players[w.p].n) ? this.pl(w.p) + esc(w.x.slice(this.L.players[w.p].n.length)) : esc(w.x)}</span></li>`).join('')}</ul></section>` : '';
+      return l.length ? `<section>${this.h2('The wire')}<ul class="nl-list wire">${l.map(w => `<li>${this.logo(w.t, 30)}<span><b>${w.k}</b> <small class="d">${Cal.short(w.d)}</small><br>${w.p && this.L.players[w.p] && w.x.startsWith(this.L.players[w.p].n) ? this.pl(w.p) + esc(w.x.slice(this.L.players[w.p].n.length)) : esc(w.x)}</span></li>`).join('')}</ul></section>` : '';
     },
 
     // ---------- Scores ----------
@@ -705,13 +712,13 @@
       const L = this.L, p = L.players[id];
       if (!p) return '<p class="nba-none">No player by that name.</p>';
       const i = S.info(p.t), x = this.lines()[id], h = this.last(p), y = x || h, R = this.started() ? this.races() : null, going = this.formNote(p), spot = R ? [['mvp', 'MVP race'], ['dpoy', 'Defensive Player race'], ['roy', 'Rookie race'], ['smoy', 'Sixth Man race'], ['mip', 'Most Improved race']].map(([k, n]) => { const j = R[k].slice(0, 10).findIndex(z => z.id === id); return j >= 0 ? `${n}: ${ord(j + 1)}` : ''; }).filter(Boolean) : [];
-      const head = `<div class="hero-band"><span class="hero-logo">${i ? `<img src="../nbalogos/${encodeURIComponent(i.logo)}.png" alt="">` : ''}</span><div class="hero-id"><h1 class="ref-title">${esc(p.n)}</h1><p>${i ? `<a href="#/team/${p.t}">${esc(i.name)}</a>` : 'Free agent'} · ${{ PG: 'Point guard', SG: 'Shooting guard', SF: 'Small forward', PF: 'Power forward', C: 'Center' }[p.pos]}</p>${p.inj ? `<p class="hero-note">${esc(p.inj.what)}. ${S.outlook(L, p)}.</p>` : going || (spot.length && L.phase === 'season') ? `<p class="hero-note">${(going ? [going] : []).concat(L.phase === 'season' ? spot : []).map(esc).join(' · ')}</p>` : ''}</div>${y ? `<div class="hero-stats">${[['pts', 'Pts'], ['reb', 'Reb'], ['ast', 'Ast'], y.blk > y.stl ? ['blk', 'Blk'] : ['stl', 'Stl']].map(([k, n]) => `<span><b>${f1(y[k])}</b>${n}</span>`).join('')}</div>` : ''}</div>`;
+      const head = `<div class="hero-band"><span class="hero-logo">${i ? `<img src="../nbalogos/${encodeURIComponent(i.logo)}.png" alt="">` : ''}</span><div class="hero-id"><h1 class="ref-title">${esc(p.n)}</h1><p>${i ? `<a href="#/team/${p.t}">${esc(i.name)}</a>` : p.t === 'RET' ? 'Retired' : 'Free agent'} · ${{ PG: 'Point guard', SG: 'Shooting guard', SF: 'Small forward', PF: 'Power forward', C: 'Center' }[p.pos]}</p>${p.inj ? `<p class="hero-note">${esc(p.inj.what)}. ${S.outlook(L, p)}.</p>` : going || (spot.length && L.phase === 'season') ? `<p class="hero-note">${(going ? [going] : []).concat(L.phase === 'season' ? spot : []).map(esc).join(' · ')}</p>` : ''}</div>${y ? `<div class="hero-stats">${[['pts', 'Pts'], ['reb', 'Reb'], ['ast', 'Ast'], y.blk > y.stl ? ['blk', 'Blk'] : ['stl', 'Stl']].map(([k, n]) => `<span><b>${f1(y[k])}</b>${n}</span>`).join('')}</div>` : ''}</div>`;
       const tabs = this.tabs(`#/player/${id}`, [['', 'Overview'], ['stats', 'Stats'], ['contract', 'Contract'], ['log', 'Game log']], tab || '');
       if (tab === 'stats') return head + tabs + this.pStats(p);
       if (tab === 'contract') return head + tabs + this.pDeal(p);
       if (tab === 'log') return head + tabs + await this.pLog(p);
       const born = p.dob ? (() => { const d = dt(Date.parse(`${p.dob}T00:00:00Z`)); return `${MON[d.getUTCMonth()]} ${d.getUTCDate()}, ${d.getUTCFullYear()}`; })() : '', H = this.honors(p);
-      const bio = [['Age', p.age], ['Born', born], ['Height', p.ht ? this.ht(p) : ''], ['Weight', p.wt ? `${Math.round(p.wt)} lbs` : ''], ['Wingspan', p.ws ? `${p.ws.replace('-', '′')}″` : ''], ['From', p.col], ['Drafted', p.dr ? `${p.dr[0]}, No. ${p.dr[1]}, ${(S.info(p.dr[2]) || {}).short || p.dr[2]}` : ''], ['NBA season', p.exp ? ord(p.exp + 1) : 'Rookie'], ['Contract', p.sal ? `${money(p.sal[0])}, through ${this.through(p)}` : 'Free agent'], ['Health', p.inj ? S.outlook(L, p) : 'Healthy']].filter(z => z[1] !== '' && z[1] != null);
+      const bio = [['Age', p.age], ['Born', born], ['Height', p.ht ? this.ht(p) : ''], ['Weight', p.wt ? `${Math.round(p.wt)} lbs` : ''], ['Wingspan', p.ws ? `${p.ws.replace('-', '′')}″` : ''], ['From', p.col], ['Drafted', p.dr ? `${p.dr[0]}, No. ${p.dr[1]}, ${(S.info(p.dr[2]) || {}).short || p.dr[2]}` : ''], ['NBA season', p.exp ? ord(p.exp + 1) : 'Rookie'], ['Contract', p.sal && p.sal.some(Boolean) ? `${money(p.sal[0])}, through ${this.through(p)}` : p.t === 'RET' ? 'Retired' : p.t === 'FA' ? 'Free agent' : 'Two-way'], ['Health', p.inj ? S.outlook(L, p) : 'Healthy']].filter(z => z[1] !== '' && z[1] != null);
       const many = { PG: 'point guards', SG: 'shooting guards', SF: 'small forwards', PF: 'power forwards', C: 'centers' }[p.pos];
       const zones = x ? `<section>${this.h2('Shooting by area', `<small class="h2-note">Percentile among ${many}</small>`)}<ul class="pf-zones pctl">${[['At the rim', 'rim', 'rima'], ['Mid-range', 'mid', 'mida'], ['Corner three', 'cor', 'cora'], ['Above the break', 'abv', 'abva']].map(([n, k, a]) => { const q = this.zonePct(p, x, k, a); return `<li><span>${n}<small>${f1(x[a])} a game</small></span><i>${q == null ? '' : `<u style="width:${Math.max(2, q)}%"></u>`}</i><b>${x[k] == null ? '–' : `${(x[k] * 100).toFixed(1)}%`}</b><em>${q == null ? '–' : ord(q)}</em></li>`; }).join('')}</ul></section>` : '';
       const games = x ? (await this.teamGames(p.t)).filter(g => [...g.r.home.lines, ...g.r.away.lines].some(l => l.id === id)).slice(-5).reverse() : [];
@@ -730,7 +737,7 @@
     honorBox(H) { return `<section>${this.h2('Honors')}<ul class="line-list hon">${H.map(([n, y, c]) => `<li><span>${c > 1 ? `${c}× ` : ''}${esc(n)}</span><b>${y}</b></li>`).join('')}</ul></section>`; },
     pRank(k, id) { const X = this.lines(), L = this.L, l = Object.keys(X).filter(i => { const t = L.teams[L.players[i].t]; return t && X[i].min >= 20 && X[i].gp >= (t.rec.w + t.rec.l) * 0.5; }).sort((a, b) => X[b][k] - X[a][k]), n = l.indexOf(id); return n < 0 ? '' : `${ord(n + 1)} among regulars`; },
     career(p) {
-      const x = this.lines()[p.id], po = p.pst.gp ? T.line(this.L, p, p.pst, T.league(this.L, 'pst'), 'pst') : null, rows = (p.hist || []).concat(x ? [{ ...x, y: this.L.label, t: p.t }] : []);
+      const x = this.lines()[p.id], po = p.pst.gp ? T.line(this.L, p, p.pst, T.league(this.L, 'pst'), 'pst') : null, rows = (p.hist || []).concat(x ? [{ ...x, y: this.L.label, t: S.info(p.t) ? p.t : p.was || p.t }] : []);
       const line = (h, y) => this.tr([y || h.y, S.info(h.t) ? `<a class="tl" href="#/team/${h.t}">${this.logo(h.t, 20)}<span>${h.t}</span></a>` : esc(h.t || '–'), h.gp, f1(h.min), f1(h.pts), f1(h.reb), f1(h.ast), f1(h.stl), f1(h.blk), f1(h.tov), pcs(h.fg), pcs(h.p3), pcs(h.ft), pcs(h.ts), f1(h.usg)]);
       return rows.length || po ? this.table(['Season', 'Team', 'GP', 'Min', 'Pts', 'Reb', 'Ast', 'Stl', 'Blk', 'TO', 'FG%', '3P%', 'FT%', 'TS%', 'USG%'], rows.map(h => line(h)).concat(po ? [line({ ...po, t: p.t }, 'Playoffs')] : [])) : '<p class="nba-none">No NBA games yet.</p>';
     },
@@ -740,7 +747,7 @@
     },
     pDeal(p) {
       const L = this.L;
-      if (!p.sal) return '<p class="nba-none">Not under contract.</p>';
+      if (!p.sal || !p.sal.some(Boolean)) return '<p class="nba-none">Not under contract.</p>';
       const cap = L.lines['Salary cap'], n = p.sal.filter(Boolean).length, opt = String(p.opt || '').split(', ').reduce((o, s) => { const m = s.match(/^(\d{4}-\d\d) (.*)$/); if (m) o[m[1]] = m[2]; return o; }, {});
       const rows = p.sal.map((v, i) => [v, `${L.season + i}-${String(L.season + i + 1).slice(2)}`]).filter(r => r[0]);
       return `<div class="stat-tiles"><div><span>This season</span><b>${money(p.sal[0])}</b><small>${(p.sal[0] / cap * 100).toFixed(0)}% of the cap</small></div><div><span>Years left</span><b>${n}</b><small>through ${this.through(p)}</small></div><div><span>Money left</span><b>${money(p.sal.reduce((a, b) => a + (b || 0), 0))}</b><small></small></div><div><span>Type</span><b>${{ S: 'Standard', R: 'Rookie', T: 'Two-way' }[p.ct]}</b><small></small></div></div>${this.table(['Season', 'Salary', 'Option'], rows.map(([v, y]) => this.tr([y, money(v), esc((opt[y] || '–').replace(/^./, c => c.toUpperCase()))])))}`;
@@ -784,14 +791,14 @@
       if (tab === 'teams') return this.h1('Stats') + tabs + this.teamStats();
       if (tab === 'leaders') return this.h1('Stats') + tabs + this.leaderPage();
       const F = this.F();
-      if (!this.started() && F.season === 'now') F.season = '2027-28';
+      if (!this.started() && F.season === 'now') F.season = this.past(1);
       const old = F.season !== 'now', list = await this.statRows(), set = old ? 'old' : F.set, cols = old ? ['age', 'gp', 'min', 'pts', 'reb', 'ast', 'stl', 'blk', 'tov', 'fg', 'p3', 'ft', 'ts', 'usg'] : T.SETS[set][1];
       if (!cols.includes(F.sort) && !F.rules.some(r => r.k === F.sort)) F.sort = old ? 'pts' : T.FIRST[set];
       const sel = (n, lab, opts) => `<label class="fld"><span>${lab}</span><select name="${n}" data-act="ff">${opts.map(([v, t]) => `<option value="${v}"${String(F[n]) === String(v) ? ' selected' : ''}>${t}</option>`).join('')}</select></label>`;
       const keys = [...new Set([...T.SETS.game[1], ...T.SETS.adv[1], 'tpa', 'fga', 'fta', 'dd', 'td', 'sal', 'exp'])];
       const val = (p, x, c) => (c === 'yrs' ? this.through(p) : T.show(c, x[c]));
       return `${this.h1('Stats')}${tabs}<div class="finder"><form data-act="search"><input type="search" class="finder-search" value="${esc(F.q)}" placeholder="players 27 or younger averaging 15+ points" aria-label="Search the stats"></form>
-        <div class="finder-fields">${sel('season', 'Season', [...(this.started() ? [['now', this.L.label]] : []), ['2027-28', '2027-28'], ['2026-27', '2026-27'], ['2025-26', '2025-26']])}${sel('split', 'Split', [['all', 'All games'], ['home', 'Home'], ['road', 'Road'], ['d30', 'Last 30 days'], ['po', 'Playoffs']])}${sel('team', 'Team', [['', 'All 30'], ...S.ids().map(t => [t, S.info(t).name])])}${sel('conf', 'Conference', [['', 'Both'], ['East', 'East'], ['West', 'West']])}${sel('pos', 'Position', [['', 'All'], ['G', 'Guards'], ['F', 'Forwards'], ['PG', 'PG'], ['SG', 'SG'], ['SF', 'SF'], ['PF', 'PF'], ['C', 'C']])}${sel('exp', 'Experience', [['', 'Any'], ['rook', 'Rookies'], ['young', '1 to 3 years'], ['vet', '8+ years']])}${sel('deal', 'Contract', [['', 'Any'], ['exp', 'Expiring'], ['rookie', 'Rookie deal'], ['two', 'Two-way']])}</div>
+        <div class="finder-fields">${sel('season', 'Season', [...(this.started() ? [['now', this.L.label]] : []), ...[1, 2, 3].map(n => [this.past(n), this.past(n)])])}${sel('split', 'Split', [['all', 'All games'], ['home', 'Home'], ['road', 'Road'], ['d30', 'Last 30 days'], ['po', 'Playoffs']])}${sel('team', 'Team', [['', 'All 30'], ...S.ids().map(t => [t, S.info(t).name])])}${sel('conf', 'Conference', [['', 'Both'], ['East', 'East'], ['West', 'West']])}${sel('pos', 'Position', [['', 'All'], ['G', 'Guards'], ['F', 'Forwards'], ['PG', 'PG'], ['SG', 'SG'], ['SF', 'SF'], ['PF', 'PF'], ['C', 'C']])}${sel('exp', 'Experience', [['', 'Any'], ['rook', 'Rookies'], ['young', '1 to 3 years'], ['vet', '8+ years']])}${sel('deal', 'Contract', [['', 'Any'], ['exp', 'Expiring'], ['rookie', 'Rookie deal'], ['two', 'Two-way']])}</div>
         <div class="finder-rules">${F.rules.map((r, i) => `<button type="button" class="finder-chip" data-act="rule-del" data-v="${i}" aria-label="Remove">${esc((T.COL[r.k] || [r.k])[0])} ${r.op === '>=' ? '≥' : '≤'} ${(T.COL[r.k] || [])[2] === '%' ? `${+(r.v * 100).toFixed(1)}%` : r.v} ✕</button>`).join('')}<form data-act="rule" class="finder-form"><select name="k" aria-label="Stat">${keys.map(k => `<option value="${k}">${T.COL[k][1]}</option>`).join('')}</select><select name="op" aria-label="Is"><option value=">=">at least</option><option value="<=">at most</option></select><input name="v" inputmode="decimal" aria-label="Value" size="4"><button type="submit">Add</button></form><span class="finder-side"><button type="button" data-act="find-reset">Reset</button><button type="button" data-act="csv">Export</button></span></div>
         <div class="finder-saved">${[['rook', 'Best rookies'], ['exp', 'Expiring contracts'], ['three', '40% from three'], ['dd', 'Double-doubles'], ['cheap', 'Under $5M']].map(([k, n]) => `<button type="button" data-act="preset" data-v="${k}"${F.preset === k ? ' class="on"' : ''}>${n}</button>`).join('')}</div></div>
         ${old ? '' : `<div class="page-seg">${Object.entries(T.SETS).map(([k, [n]]) => `<button type="button" data-act="set" data-v="${k}"${k === F.set ? ' class="on"' : ''}>${n}</button>`).join('')}</div>`}
@@ -810,7 +817,7 @@
     leaderPage() {
       const K = this.started() ? [['pts', 'Points'], ['reb', 'Rebounds'], ['ast', 'Assists'], ['stl', 'Steals'], ['blk', 'Blocks'], ['tpm', 'Threes'], ['per', 'PER'], ['ts', 'True shooting'], ['min', 'Minutes']] : [['pts', 'Points'], ['reb', 'Rebounds'], ['ast', 'Assists'], ['stl', 'Steals'], ['blk', 'Blocks'], ['min', 'Minutes']];
       const low = k => (k === 'ts' || k === 'per' ? 400 : 10);
-      return `${this.started() ? '' : '<p class="nba-note">From 2027-28.</p>'}<div class="col-3 first">${K.map(([k, n]) => `<section>${this.h2(n)}<ol class="nl-list">${this.leaders(k, low(k)).filter(x => low(k) === 10 || this.lines()[x[0]].min >= 24).slice(0, 10).map(([id, v], i) => `<li><em class="n">${i + 1}</em>${this.logo(this.L.players[id].t, 24)}<span>${this.pl(id)}</span><b>${T.show(k, v)}</b></li>`).join('')}</ol></section>`).join('')}</div>`;
+      return `${this.started() ? '' : '<p class="nba-note">From ${this.past(1)}.</p>'}<div class="col-3 first">${K.map(([k, n]) => `<section>${this.h2(n)}<ol class="nl-list">${this.leaders(k, low(k)).filter(x => low(k) === 10 || this.lines()[x[0]].min >= 24).slice(0, 10).map(([id, v], i) => `<li><em class="n">${i + 1}</em>${this.logo(this.L.players[id].t, 24)}<span>${this.pl(id)}</span><b>${T.show(k, v)}</b></li>`).join('')}</ol></section>`).join('')}</div>`;
     },
 
     // ---------- Playoffs ----------

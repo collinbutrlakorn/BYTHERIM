@@ -247,7 +247,7 @@ function runLottery(league, rng = Math.random, opts = {}) {
   const firstPos = {};
   first.forEach((id, i) => { firstPos[id] = i + 1; });
   const own = (round, ids, start) => (Picks && year
-    ? Picks.resolve(year, round, ids, start, firstPos, tradeRules(year, round))
+    ? Picks.resolve(year, round, ids, start, firstPos, opts.rules ? opts.rules(round) : tradeRules(year, round))
     : Object.fromEntries(ids.map(id => [id, id])));
   const owner1 = own(1, first, 1);
   const owner2 = own(2, second, first.length + 1);

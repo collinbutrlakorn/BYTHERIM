@@ -613,6 +613,8 @@
   // ---------- the lottery and draft night ----------
 
   function runLottery(ctx) {
+    // The NBA RP draws its own once its season is played; that one stands.
+    if (ctx.preset && ctx.preset.order) return ctx.preset;
     const lot = NB.runLottery(ctx.league, ctx.rng || Math.random, { year: ctx.draftYear, history: ctx.history });
     return {
       order: lot.order.map(t => t.id),

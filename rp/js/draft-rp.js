@@ -403,6 +403,7 @@ const DraftRP = {
     return {
       draftYear, byId: c.byId, league: c.league,
       declarations: c.declared,
+      preset: ((c.saved || {}).nbaLeagues || {})[`rp${draftYear}`] || null,
       history: (c.history || []).filter(d => d.year < draftYear).sort((a, b) => a.year - b.year).map(d => d.lottery && d.lottery.top),
       cycle: c.cycle || { year: draftYear, stage: 'declared', rev: 1 },
       scriptedFor: p => (p && p.scriptedDraft) || null,

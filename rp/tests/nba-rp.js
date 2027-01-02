@@ -77,7 +77,7 @@ function league() {
   const dom = new JSDOM(raw.replace(/<script[\s\S]*?<\/script>/g, ''), { url: 'http://localhost/rp/nba.html', runScripts: 'outside-only', pretendToBeVisual: true }), w = dom.window, ctx = dom.getInternalVMContext();
   w.__NBA_NO_AUTOSTART = true; w.scrollTo = () => {}; w.confirm = () => true;
   let tell = null; w.BTR = { whenAdmin: fn => { tell = fn; } };
-  ['calendar-core', 'nba-picks', 'nba-game', 'nba-season', 'nba-stats', 'court', 'cutscene', 'nba-moments', 'nba-rp'].forEach(f => vm.runInContext(fs.readFileSync(path.join(RP, 'js', f + '.js'), 'utf8'), ctx, { filename: f }));
+  ['calendar-core', 'nba-picks', 'draft-core', 'nba-core', 'nba-game', 'nba-season', 'nba-stats', 'nba-offseason', 'court', 'cutscene', 'nba-moments', 'nba-rp', 'nba-summer'].forEach(f => vm.runInContext(fs.readFileSync(path.join(RP, 'js', f + '.js'), 'utf8'), ctx, { filename: f }));
   const U = w.NBARP, main = () => w.document.getElementById('main');
   await U.start(); tell(false);
   ok(/Coming soon/.test(main().textContent) && w.document.getElementById('nbaBand').hidden, 'visitors see Coming soon and no header');
@@ -123,6 +123,55 @@ function league() {
   }
   ok(tally.games === 120 && tally.shots > 10000 && right, 'the watch view plays on the court, and a game has at most one winner, by the winners');
   ok(tally.dunk > tally.rim * 0.08 && tally.dunk < tally.rim * 0.45 && tally.winner > 0 && tally.winner < 30 && tally.buzzer < tally.games * 0.6 && tally.run / tally.games < 5, `dunks, winners and runs stay special (${(tally.dunk / tally.games).toFixed(1)} dunks, ${tally.winner} winners, ${tally.buzzer} buzzer beaters, ${(tally.run / tally.games).toFixed(1)} runs a game)`);
-  w.location.hash = ''; clearTimeout((U.watch || {}).timer); U.watch = null; w.close();
+  w.location.hash = ''; clearTimeout((U.watch || {}).timer); U.watch = null;
+
+  // ---------- the summer, step by step, with a college save beside it ----------
+  const save = { intlSeed: 1, currentYear: 2028, ncaaDone: true, proPlayers: [], nbaLeagues: {}, draftDeclarations: Array.from({ length: 40 }, (_, i) => ({ id: `c${i}`, name: `College Man ${i}`, pos: ['PG', 'SG', 'SF', 'PF', 'C'][i % 5], school: 'State', class: 'FR', boardRank: i + 1, ppg: '18.0', rpg: '5.0', apg: '3.0' })) };
+  w.db = { teams: { count: async () => 1, toArray: async () => [] }, players: { toArray: async () => [] }, leagueState: { get: async () => save, update: async (_, patch) => { Object.assign(save, patch); } } };
+  const pages = [], seen = [];
+  const draw = async h => { w.location.hash = `#/${h}`; await U.render(); await new Promise(r => setTimeout(r, 5)); const t = main().textContent; if (/couldn’t be drawn|undefined|NaN|\[object|null/.test(t) || t.length < 40) pages.push(`${h}: ${(t.match(/.{20}(couldn’t be drawn|undefined|NaN|\[object|null).{30}/) || [t.slice(0, 60)])[0]}`); return t; };
+  ok(/Retirements/.test(w.document.getElementById('simWeekBtn').textContent) || (await draw('offseason'), /Retirements/.test(w.document.getElementById('simWeekBtn').textContent)), 'when the season ends the button turns to the summer');
+  Object.keys(scenes).forEach(k => delete scenes[k]); w.NBAMoments.on = () => true;
+  while (U.summerNext()) {
+    const key = U.summerNext()[0];
+    await U.summerStep(); await new Promise(r => setTimeout(r, 10)); seen.push(key);
+    if (key === 'retire') {
+      const gone = U.L.off.retired.filter(r => U.L.players[r.id]).find(r => r.notable) || U.L.off.retired[0], was = U.L.highs.pts[0];
+      U.L.highs.pts[0] = [99, gone.id, was[2]];
+      U.L.wire.push({ d: U.L.date, k: 'Test', t: gone.t, x: 'A note.', p: gone.id });
+      for (const h of ['history', 'awards', 'stats/leaders', 'playoffs', `player/${gone.id}`, `player/${gone.id}/contract`, `game/${U.L.sched[0].id}`, 'players']) await draw(h);
+      ok((await draw(`player/${gone.id}`)).includes('Retired') && !U.P().some(p => p.id === gone.id), 'someone who has retired still has his page, and no place on the lists');
+      const before = Object.keys(scenes).length; U.L.moments.forEach(m => w.NBAMoments.play([m]));
+      ok(Object.keys(scenes).length >= before + 10 && !/undefined|NaN/.test(Object.values(scenes).join(' ')), 'the season’s scenes can still be watched over the summer');
+    }
+    if (key !== 'camp') await draw(`offseason/${key}`);
+    if (key === 'lottery') {
+      const lot = save.nbaLeagues.rp2029, DC = require('../js/draft-cycle.js');
+      ok(lot && lot.order.join() === U.L.off.lottery.order.join() && lot.winners.every(x => x.name && x.logo) && save.nbaLeagues[2029].length === 32 && DC.runLottery({ preset: lot }) === lot, 'the lottery drawn here is the one the Draft RP uses');
+      for (const h of ['', 'race/standings', 'teams', 'history']) await draw(h);
+    }
+    if (key === 'expansion') for (const h of ['team/SEA', 'team/LVS/roster', 'players']) await draw(h);
+    if (key === 'draft') ok(U.L.off.draft.some(d => /^College Man/.test(U.L.players[d.id].n)), 'the college class is the draft class');
+  }
+  ok(seen.join() === 'retire,lottery,expansion,draft,options,freeagency,trades,summer,camp', `the summer runs in order (${seen.join()})`);
+  const shown = Object.values(scenes).join(' ');
+  ok(Object.keys(scenes).length >= 7 && !/undefined|NaN|\[object/.test(shown), `each step has its cutscene (${Object.keys(scenes).join(', ')})`);
+  const N = U.L, S2 = w.NBASeason, size = t => Object.values(N.players).filter(p => p.t === t).length;
+  ok(N.season === 2029 && N.label === '2029-30' && N.phase === 'season' && S2.ids().length === 32 && N.sched.length === 1312, 'then it is 2029-30, with 32 teams and 1,312 games');
+  ok(S2.ids().every(t => size(t) >= 13 && size(t) <= 18 && Object.values(N.players).filter(p => p.t === t && p.ct !== 'T').length <= 15 && Object.values(N.players).filter(p => p.t === t && p.ct === 'T').length <= 3), 'every roster is full and none is over');
+  ok(N.seasons[N.seasons.length - 1].y === '2028-29' && N.lastOff && !N.off, 'last season is in the book and last summer is on record');
+  const vet = Object.values(N.players).find(p => p.hist && p.hist.some(h => h.y === '2028-29'));
+  ok(vet && vet.hist.filter(h => h.y === '2028-29').length === 1, 'and on each player’s record');
+  for (const h of ['', 'offseason', 'offseason/draft', 'offseason/trades', 'offseason/summer', 'offseason/freeagency', 'team/SEA', 'team/LVS/picks', 'players', 'stats', 'history', 'awards', `player/${vet.id}`]) await draw(h);
+  ok(U.past(1) === '2028-29' && U.leaders('pts').length === 5 && U.leaders('pts')[0][1] > 20, 'before opening night the leaders are last season’s');
+  w.Cutscene.enabled = () => false;
+  await U.play(); await U.play(S2.nextDate(U.L) + 40 * DAY);
+  ok(U.L.day > 20 && Object.values(U.L.teams).some(t => t.rec.w > 10), 'the second season plays');
+  for (const h of ['', 'race/standings', 'stats/leaders', 'team/SEA/schedule']) await draw(h);
+  await U.play(Date.UTC(2030, 6, 30)); await U.finishSummer();
+  ok(U.L.season === 2030 && U.L.phase === 'season' && S2.ids().length === 32, 'a second summer can be run in one go');
+  for (const h of ['', 'offseason', 'offseason/retire', 'history']) await draw(h);
+  ok(!pages.length, 'every offseason page draws' + (pages.length ? ` (${pages.join(' | ')})` : ''));
+  w.close();
   process.exit(process.exitCode || 0);
 })().catch(e => { console.error(e); process.exit(1); });

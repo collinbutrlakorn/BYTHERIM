@@ -7470,6 +7470,7 @@ window.SimEngine = {
     return {
       draftYear, byId, rng: rng || Math.random,
       league: this.getNbaLeague(draftYear),
+      preset: (this.state.nbaLeagues || {})[`rp${draftYear}`] || null,
       declarations: this.state.draftDeclarations || [],
       history: (this.state.draftHistory || []).filter(d => d.year < draftYear).sort((a, b) => a.year - b.year).map(d => d.lottery && d.lottery.top),
       cycle: this.ensureDraftCycle(),

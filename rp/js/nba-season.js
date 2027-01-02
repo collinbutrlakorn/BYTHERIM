@@ -47,8 +47,25 @@
     UTA: ['Utah', 'Jazz', 'West', 'Northwest', 'Utah Jazz', '#3E2680', 'MT', 'Delta Center'],
     WAS: ['Washington', 'Wizards', 'East', 'Southeast', 'Washington Wizards', '#002B5C', 'ET', 'Capital One Arena']
   };
-  const info = id => { const t = TEAMS[id]; return t && { id, city: t[0], nick: t[1], conf: t[2], div: t[3], logo: t[4], color: t[5], tz: t[6], arena: t[7], name: `${id === 'LAC' ? 'LA' : t[0] === 'LA' ? 'Los Angeles' : t[0]} ${t[1]}`, short: t[0] === 'LA' ? `LA ${t[1]}` : t[0] }; };
-  const ids = () => Object.keys(TEAMS);
+  // From 2029-30: Seattle and Las Vegas join, Minnesota moves East, and eight
+  // divisions of four replace six of five.
+  const EXTRA = {
+    LVS: ['Las Vegas', 'Spades', 'West', 'Pacific', 'Las Vegas Spades', '#1c1c1e', 'PT', 'T-Mobile Arena'],
+    SEA: ['Seattle', 'SuperSonics', 'West', 'Pacific', 'Seattle SuperSonics', '#00653A', 'PT', 'Climate Pledge Arena']
+  };
+  const NEW_MAP = { BOS: 'Atlantic', BKN: 'Atlantic', NYK: 'Atlantic', PHI: 'Atlantic', CHI: 'Central', CLE: 'Central', DET: 'Central', MIL: 'Central', ATL: 'Southeast', CHA: 'Southeast', MIA: 'Southeast', ORL: 'Southeast', IND: 'North', TOR: 'North', WAS: 'North', MIN: 'North',
+    DEN: 'Northwest', UTA: 'Northwest', OKC: 'Northwest', MEM: 'Northwest', GSW: 'Pacific', SAC: 'Pacific', POR: 'Pacific', SEA: 'Pacific', LAL: 'Southern', LAC: 'Southern', PHX: 'Southern', LVS: 'Southern', DAL: 'Southwest', HOU: 'Southwest', SAS: 'Southwest', NOP: 'Southwest' };
+  const OLD_MAP = {}; Object.keys(TEAMS).forEach(t => { OLD_MAP[t] = [TEAMS[t][2], TEAMS[t][3]]; });
+  const EXPAND = 2029;
+  // Points the league at a season's shape. One league is open at a time.
+  function era(year) {
+    const big = year >= EXPAND;
+    if (big === !!TEAMS.SEA) return;
+    if (big) { Object.assign(TEAMS, EXTRA); Object.keys(TEAMS).forEach(t => { TEAMS[t][3] = NEW_MAP[t]; }); TEAMS.MIN[2] = 'East'; }
+    else { delete TEAMS.LVS; delete TEAMS.SEA; Object.keys(TEAMS).forEach(t => { [TEAMS[t][2], TEAMS[t][3]] = OLD_MAP[t]; }); }
+  }
+  const info = id => { const t = TEAMS[id] || EXTRA[id]; return t && { id, city: t[0], nick: t[1], conf: t[2], div: t[3], logo: t[4], color: t[5], tz: t[6], arena: t[7], name: `${id === 'LAC' ? 'LA' : t[0] === 'LA' ? 'Los Angeles' : t[0]} ${t[1]}`, short: t[0] === 'LA' ? `LA ${t[1]}` : t[0] }; };
+  const ids = () => Object.keys(TEAMS).sort();
 
   // ---------- the calendar ----------
   const at = (y, m, d) => Date.UTC(y, m - 1, d);
@@ -65,8 +82,47 @@
   }
 
   // ---------- the schedule ----------
-  function matchups() {
+  // 32 teams: division rivals four times (12 games), the other twelve in the
+  // conference three times except two met four times (38), the other
+  // conference twice (32).
+  function wideMatchups(year) {
     const g = [], all = ids(), divs = {};
+    all.forEach(t => { (divs[TEAMS[t][3]] = divs[TEAMS[t][3]] || []).push(t); });
+    const pair = (a, b, n, heavy) => { for (let i = 0; i < n; i++) g.push((i % 2 === 0) === heavy ? [a, b] : [b, a]); };
+    const threes = {};
+    ['East', 'West'].forEach(c => {
+      const D = Object.keys(divs).filter(d => TEAMS[divs[d][0]][2] === c).sort();
+      const mates = [[[0, 1], [2, 3]], [[0, 2], [1, 3]], [[0, 3], [1, 2]]][year % 3];
+      D.forEach((d, k) => {
+        const T = divs[d];
+        for (let i = 0; i < 4; i++) for (let j = i + 1; j < 4; j++) pair(T[i], T[j], 4, true);
+        for (let m = k + 1; m < 4; m++) {
+          const U = divs[D[m]], close = mates.some(([x, y]) => x === k && y === m);
+          for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) {
+            if (close && (j - i + 4) % 4 < 2) pair(T[i], U[j], 4, true);
+            else { (threes[T[i]] = threes[T[i]] || []).push(U[j]); (threes[U[j]] = threes[U[j]] || []).push(T[i]); }
+          }
+        }
+      });
+    });
+    // Three-game series: who gets two at home follows a walk through them all,
+    // so every team ends up with it half the time.
+    const left = {}; Object.keys(threes).forEach(t => { left[t] = threes[t].slice(); });
+    Object.keys(threes).forEach(start => {
+      let at = start;
+      while (left[at].length) {
+        const to = left[at].pop();
+        left[to].splice(left[to].indexOf(at), 1);
+        pair(at, to, 3, true);
+        at = to;
+      }
+    });
+    all.filter(t => TEAMS[t][2] === 'East').forEach(a => all.filter(t => TEAMS[t][2] === 'West').forEach(b => pair(a, b, 2, true)));
+    return g;
+  }
+  function matchups(year) {
+    if (TEAMS.SEA) return wideMatchups(year);
+    const g = [], all = Object.keys(TEAMS), divs = {};
     all.forEach(t => { (divs[TEAMS[t][3]] = divs[TEAMS[t][3]] || []).push(t); });
     const pair = (a, b, n, heavy) => { for (let i = 0; i < n; i++) g.push((i % 2 === 0) === heavy ? [a, b] : [b, a]); };
     ['East', 'West'].forEach(c => {
@@ -80,7 +136,7 @@
     all.filter(t => TEAMS[t][2] === 'East').forEach(a => all.filter(t => TEAMS[t][2] === 'West').forEach(b => pair(a, b, 2, true)));
     return g;
   }
-  // Spreads the 1,230 games over the season: nobody twice in a day or three
+  // Spreads the season's games over the season: nobody twice in a day or three
   // days running, back-to-backs kept down, busy Wednesdays and Fridays.
   // `strength` picks who gets opening night and Christmas.
   function makeSchedule(season, strength) {
@@ -88,8 +144,8 @@
     const ofDay = t => Math.round((t - D.open) / DAY);
     const closed = new Set([D.thanks, D.eve, D.vote, D.title, D.star - 2 * DAY, D.star - DAY, D.star, D.star + DAY, D.star + 2 * DAY, D.star + 3 * DAY].map(ofDay));
     const weight = [8, 8, 6.2, 10.6, 4.2, 10.8, 8.4];
-    const cap = Array.from({ length: n }, (_, i) => (closed.has(i) ? 0 : i === 0 ? 0 : i === ofDay(D.xmas) ? 0 : i === n - 1 ? 15 : weight[wd(D.open + i * DAY)]));
-    const games = matchups(), order = ids().sort((a, b) => (strength[b] || 0) - (strength[a] || 0));
+    const cap = Array.from({ length: n }, (_, i) => (closed.has(i) ? 0 : i === 0 ? 0 : i === ofDay(D.xmas) ? 0 : i === n - 1 ? ids().length / 2 : weight[wd(D.open + i * DAY)]));
+    const games = matchups(season), order = ids().sort((a, b) => (strength[b] || 0) - (strength[a] || 0));
     const fixed = new Map();                       // game index -> day
     const lock = (h, a, day) => { const i = games.findIndex((g, k) => !fixed.has(k) && g[0] === h && g[1] === a); if (i >= 0) { fixed.set(i, day); return true; } return false; };
     const east = order.filter(t => TEAMS[t][2] === 'East'), west = order.filter(t => TEAMS[t][2] === 'West');
@@ -179,31 +235,62 @@
   const teamStat = () => ({ gp: 0, b: zero(), o: zero(), ps: 0, po: 0 });
   const rec = () => ({ w: 0, l: 0, hw: 0, hl: 0, aw: 0, al: 0, cw: 0, cl: 0, dw: 0, dl: 0, pf: 0, pa: 0, run: 0, last: '' });
 
-  function create(data, opts = {}) {
-    const season = data.season, seed = opts.seed || String(Math.floor(Math.random() * 1e9));
-    const L = { v: 1, seed, season, label: `${season}-${String(season + 1).slice(2)}`, made: opts.now || 0, link: opts.link || null, date: null, day: 0, phase: 'season',
-      lines: data.lines, owed: data.owed || [], seasons: data.seasons || [], players: {}, teams: {}, sched: [], res: {}, h2h: {}, wire: [], weeks: [], highs: {}, inj: [], star: null, awards: null, po: null };
-    data.teams.forEach(t => {
-      const r = rngOf(`${seed}|team|${t.id}`);
-      L.teams[t.id] = { ...t, pace: +clamp(gauss(r) * 1.7, -3.5, 3.5).toFixed(2), lift: +clamp(gauss(r) * 0.55, -1.2, 1.2).toFixed(2), rec: rec(), st: teamStat(), pst: teamStat() };
-    });
-    (data.players || []).concat(data.fa || []).forEach(p => {
-      const r = rngOf(`${seed}|player|${p.id}`), form = gauss(r) * (p.age <= 23 ? 0.75 : p.age >= 34 ? 0.65 : 0.5);
-      const grow = p.age <= 20 ? 1 : p.age === 21 ? 0.8 : p.age === 22 ? 0.6 : p.age === 23 ? 0.4 : p.age === 24 ? 0.2 : p.age >= 35 ? -0.3 : 0;
-      const pf = p.pf.slice(); pf[PF.p3] = +(pf[PF.p3] - 0.008 + gauss(r) * 0.008).toFixed(4); pf[PF.a3] = +Math.min(0.9, pf[PF.a3] * 1.05).toFixed(4);
-      L.players[p.id] = { ...p, pf, form: +form.toFixed(2), grow, inj: null, st: stat(), pst: stat() };
-    });
+  const pace = (seed, id) => { const r = rngOf(`${seed}|team|${id}`); return { pace: +clamp(gauss(r) * 1.7, -3.5, 3.5).toFixed(2), lift: +clamp(gauss(r) * 0.55, -1.2, 1.2).toFixed(2) }; };
+  // A team new to the league.
+  const freshTeam = (L, t) => ({ ...t, ...pace(L.seed, t.id), rec: rec(), st: teamStat(), pst: teamStat() });
+  // Expected wins, who draws the big nights, and the schedule.
+  function slate(L) {
     L.base = baseline(L);
     const power = {}; ids().forEach(t => { power[t] = strength(L, t, true); });
-    const mean = ids().reduce((n, t) => n + power[t], 0) / 30;
+    const mean = ids().reduce((n, t) => n + power[t], 0) / ids().length;
     ids().forEach(t => { L.teams[t].exp = Math.round(clamp(41 + (power[t] - mean) * 2.5, 14, 67)); });
     const draw = {}; ids().forEach(t => { draw[t] = power[t] + { LAL: 2.5, GSW: 1.5, NYK: 2, BOS: 1, DAL: 0.5 }[t] || power[t]; });
     draw._champ = (L.seasons[L.seasons.length - 1] || {}).champ;
-    L.sched = makeSchedule(season, draw);
+    L.sched = makeSchedule(L.season, draw);
     const by = {}; L.sched.forEach(g => { (by[g.d] = by[g.d] || []).push(g); });
     Object.values(by).forEach(l => tips(l, draw));
     L.draw = draw;
     return L;
+  }
+  const luck = (seed, p) => gauss(rngOf(`${seed}|player|${p.id}`)) * (p.age <= 23 ? 0.75 : p.age >= 34 ? 0.65 : 0.5);
+  const growth = age => (age <= 20 ? 1 : age === 21 ? 0.8 : age === 22 ? 0.6 : age === 23 ? 0.4 : age === 24 ? 0.2 : age >= 35 ? -0.3 : 0);
+  // Turns the finished league over to the next season.
+  function newSeason(L) {
+    const year = L.season + 1;
+    era(year);
+    L.season = year; L.label = `${year}-${String(year + 1).slice(2)}`;
+    const D = dates(year);
+    Object.keys(L.lines).forEach(k => { L.lines[k] = +(L.lines[k] * 1.07).toFixed(1); });
+    const seed = `${L.seed}|${year}`;
+    ids().forEach(id => {
+      const t = L.teams[id], was = t.rec;
+      t.last = [was.w, was.l];
+      Object.assign(t, pace(seed, id), { rec: rec(), st: teamStat(), pst: teamStat() });
+      delete t.lastDay;
+    });
+    Object.values(L.players).forEach(p => {
+      // A bad enough injury runs into the new season.
+      if (p.inj && p.inj.until <= D.open) p.inj = null;
+      ['run', 'rust', 'nag', 'l5', 'said', 'mpg'].forEach(k => delete p[k]);
+      Object.assign(p, { form: +luck(seed, p).toFixed(2), grow: growth(p.age), st: stat(), pst: stat() });
+    });
+    Object.assign(L, { date: null, day: 0, phase: 'season', sched: [], res: {}, h2h: {}, wire: L.wire.slice(-60), weeks: [], highs: {}, inj: [], star: null, awards: null, po: null, votes: [], months: [], moments: [] });
+    ['at', 'final', 'snap', 'snapW', 'msnap', 'mteam', 'round', 'dealt'].forEach(k => delete L[k]);
+    return slate(L);
+  }
+
+  function create(data, opts = {}) {
+    era(data.season);
+    const season = data.season, seed = opts.seed || String(Math.floor(Math.random() * 1e9));
+    const L = { v: 1, seed, season, label: `${season}-${String(season + 1).slice(2)}`, made: opts.now || 0, link: opts.link || null, date: null, day: 0, phase: 'season',
+      lines: { ...data.lines }, owed: (data.owed || []).map(o => o.slice()), seasons: data.seasons || [], players: {}, teams: {}, sched: [], res: {}, h2h: {}, wire: [], weeks: [], highs: {}, inj: [], star: null, awards: null, po: null };
+    data.teams.forEach(t => { L.teams[t.id] = freshTeam(L, t); });
+    (data.players || []).concat(data.fa || []).forEach(p => {
+      const r = rngOf(`${seed}|player|${p.id}`), form = gauss(r) * (p.age <= 23 ? 0.75 : p.age >= 34 ? 0.65 : 0.5);
+      const pf = p.pf.slice(); pf[PF.p3] = +(pf[PF.p3] - 0.008 + gauss(r) * 0.008).toFixed(4); pf[PF.a3] = +Math.min(0.9, pf[PF.a3] * 1.05).toFixed(4);
+      L.players[p.id] = { ...p, sal: p.sal && p.sal.slice(), pf, form: +form.toFixed(2), grow: growth(p.age), inj: null, st: stat(), pst: stat() };
+    });
+    return slate(L);
   }
 
   // ---------- how good someone is today ----------
@@ -223,7 +310,7 @@
   function baseline(L) {
     let o = 0, d = 0;
     ids().forEach(t => { const R = G.rotation(roster(L, t).map(p => card(L, p, { flat: true }))); R.rot.forEach(p => { o += p.o * R.want[p.id] / 48; d += p.d * R.want[p.id] / 48; }); });
-    return { o: o / 30, d: d / 30 };
+    return { o: o / ids().length, d: d / ids().length };
   }
   function strength(L, t, flat) {
     const R = G.rotation(roster(L, t).filter(p => flat || !p.inj).map(p => card(L, p, { flat })));
@@ -342,6 +429,8 @@
   }
 
   // ---------- playing a day ----------
+  const hooks = {};                                // the offseason module adds the trade deadline
+  const deadlineDay = season => nth(season + 1, 2, 4, 1);
   const isDone = L => L.phase === 'over';
   function nextDate(L) {
     if (isDone(L)) return null;
@@ -361,6 +450,7 @@
   function playDay(L) {
     const d = nextDate(L);
     if (d == null) return null;
+    era(L.season);
     const D = dates(L.season);
     const prev = L.date;
     L.date = d;
@@ -375,6 +465,7 @@
       }
     });
     if (L.phase === 'season' && prev != null) weekly(L, prev, d);
+    if (L.phase === 'season' && hooks.deadline && !L.dealt && d >= deadlineDay(L.season)) { L.dealt = true; hooks.deadline(L); }
     if (L.phase === 'season' && prev != null) { const a = new Date(prev).getUTCMonth(), b = new Date(d).getUTCMonth(); if (a !== b && a !== 9 && b !== 3) monthly(L, d, MONTHS[a === 10 ? 11 : a === 11 ? 0 : a + 1]); }
     if (L.phase === 'season' && !L.star) [45, 38, 31].forEach((n, i) => { if (d >= D.star - n * DAY && (L.votes || []).length === i) returns(L); });
     if (L.phase === 'season' && !L.star && d >= D.star - 24 * DAY) starters(L);
@@ -765,7 +856,7 @@
     L.seasons = L.seasons.filter(x => x.y !== L.label).concat({ y: L.label, champ: s.win, runner: lose, score: `4-${Math.min(...s.w)}`, mvp: L.players[a.mvp[0].id].n, fmvp: s.mvp ? L.players[s.mvp.id].n : '', dpoy: L.players[a.dpoy[0].id].n, roy: L.players[a.roy[0].id].n, pts: a.lead.pts ? [L.players[a.lead.pts[0]].n, a.lead.pts[1]] : null });
   }
 
-  const api = { TEAMS, info, ids, dates, DAY, makeSchedule, create, nextDate, playDay, gamesOn, standings, clinched, gb, pct, races, per, gmsc, outlook, small, strength, moment, roster, talent, heat, arcOf, ROUNDS, stat, zero };
+  const api = { TEAMS, era, freshTeam, newSeason, hooks, deadlineDay, info, ids, dates, DAY, makeSchedule, create, nextDate, playDay, gamesOn, standings, clinched, gb, pct, races, per, gmsc, outlook, small, strength, moment, roster, talent, heat, arcOf, ROUNDS, stat, zero };
   root.NBASeason = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
