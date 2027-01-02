@@ -23,14 +23,15 @@
   const STAGES = [
     { key: 'declared', label: 'Declarations', verb: 'Declarations are in' },
     { key: 'combine',  label: 'Combine',      verb: 'Run the Draft Combine' },
-    { key: 'lottery',  label: 'Lottery',      verb: 'Hold the Draft Lottery' },
     { key: 'workouts', label: 'Workouts',     verb: 'Start Team Workouts' },
     { key: 'deadline', label: 'Deadline',     verb: 'Withdrawal Deadline' },
     { key: 'complete', label: 'Draft Night',  verb: 'Start Draft Night' }
   ];
   const ORDER = STAGES.map(s => s.key);
 
-  function stageIndex(key) { const i = ORDER.indexOf(key); return i < 0 ? 0 : i; }
+  // The lottery is drawn in May, before any of this. (Saves from when it was a
+  // step of its own go on from the combine.)
+  function stageIndex(key) { const i = ORDER.indexOf(key === 'lottery' ? 'combine' : key); return i < 0 ? 0 : i; }
   function nextStage(key) { return STAGES[stageIndex(key) + 1] || null; }
 
   // ---------- small helpers ----------
@@ -613,7 +614,7 @@
   // ---------- the lottery and draft night ----------
 
   function runLottery(ctx) {
-    // The NBA RP draws its own once its season is played; that one stands.
+    // The NBA RP draws the lottery during its playoffs; that one stands.
     if (ctx.preset && ctx.preset.order) return ctx.preset;
     const lot = NB.runLottery(ctx.league, ctx.rng || Math.random, { year: ctx.draftYear, history: ctx.history });
     return {
@@ -807,6 +808,9 @@
       return (out.players[id] = out.players[id] || { ...cur });
     };
 
+    // By the time anyone is measured the order is known.
+    if (!cycle.lottery) cycle.lottery = runLottery(ctx);
+
     if (nxt.key === 'combine') {
       const results = runCombine(ctx);
       results.forEach(r => {
@@ -827,8 +831,6 @@
         .filter(x => x.move && (x.r.rank <= 75))
         .sort((a, b) => Math.abs(b.move) - Math.abs(a.move)).slice(0, 40)
         .map(({ r, move }) => ({ id: r.id, name: r.name, school: r.school, direction: move > 0 ? 'rose' : 'fell', amount: Math.abs(move), why: r.headline }));
-    } else if (nxt.key === 'lottery') {
-      cycle.lottery = runLottery(ctx);
     } else if (nxt.key === 'workouts') {
       const combineById = {};
       Object.values(ctx.byId).forEach(p => {

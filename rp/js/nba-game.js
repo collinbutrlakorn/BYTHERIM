@@ -30,7 +30,11 @@
   // A player's profile (p.pf), in order.
   const PF = { u: 0, a3: 1, ftr: 2, orb: 3, drb: 4, ast: 5, stl: 6, blk: 7, tov: 8, p3: 9, p2: 10, ft: 11, pf: 12, D: 13 };
   // One line of a box score after the player and whether he started.
-  const BOX = ['sec', 'pts', 'fgm', 'fga', 'tpm', 'tpa', 'ftm', 'fta', 'orb', 'drb', 'ast', 'stl', 'blk', 'tov', 'pf', 'pm', 'rm', 'ra', 'mm', 'ma', 'cm', 'ca'];
+  const BOX = ['sec', 'pts', 'fgm', 'fga', 'tpm', 'tpa', 'ftm', 'fta', 'orb', 'drb', 'ast', 'stl', 'blk', 'tov', 'pf', 'pm', 'rm', 'ra', 'mm', 'ma', 'cm', 'ca',
+    // assisted twos and threes, and-ones, fouls drawn, points from his assists,
+    // shots he contested at the rim (and makes), points in the fourth, and
+    // points, makes and shots in the clutch (last five minutes, within five)
+    'ap2', 'ap3', 'a1', 'fd', 'apt', 'dfa', 'dfm', 'q4', 'clp', 'clm', 'cla'];
   const B = {}; BOX.forEach((k, i) => { B[k] = i; });
   // Play-by-play codes.
   const EV = { three: 'T', rim: 'R', mid: 'M', miss3: 't', missRim: 'r', missMid: 'm', ft: 'F', missFt: 'f', tov: 'O', orb: 'o', drb: 'd', foul: 'p', end: 'E', hurt: 'H', corner: 'C', missCorner: 'c' };
@@ -89,7 +93,7 @@
     const R = rotation(team.players, opts);
     const all = R.rot.concat(R.bench);
     all.forEach((p, i) => {
-      const f = p.pf;
+      const f = p.pf, n0 = p.base || p.pf;
       p.i = i;
       p.line = BOX.map(() => 0);
       p.stint = 0;
@@ -97,25 +101,30 @@
       const gap = 0.25;
       p.pr = clamp(f[PF.p2] + (1 - p.rs) * gap, 0.45, 0.84);
       p.pm = clamp(f[PF.p2] - p.rs * gap * (p.pr < 0.84 ? 1 : 0.8), 0.28, 0.56);
-      const fr = Math.max(0.03, f[PF.ftr] * 0.95 - 0.03);
+      // Bigs and the men who carry an offense live at the line.
+      const fr = Math.max(0.03, f[PF.ftr] * 0.95 - 0.03) * clamp(0.86 + (n0[PF.u] - 16) * 0.021, 0.84, 1.3) * (p.slot === 5 ? 1.12 : 1);
       p.g = fr / (2 + fr);
       p.t = f[PF.tov] / 100;
-      p._u = Math.pow(Math.min(f[PF.u], 34), 1.58) * Math.exp(0.022 * clamp(p.v, -4, 6)) * (p.um || 1);
-      p.raw = (1 - p.t) * (p.g * 2 * f[PF.ft] + (1 - p.g) * (f[PF.a3] * 3 * f[PF.p3] + (1 - f[PF.a3]) * 2 * f[PF.p2]));
-      p.missP = (1 - p.t) * (1 - p.g) * (f[PF.a3] * (1 - f[PF.p3]) + (1 - f[PF.a3]) * (1 - f[PF.p2]));
-      p.left = (R.want[p.id] || 0) * 60;
+      p._u = Math.pow(Math.min(f[PF.u], 32.5), 1.5) * Math.exp(0.022 * clamp(p.v, -4, 6)) * (p.um || 1);
+      // What he's worth comes from how he usually shoots, so a hot or cold
+      // night shows up on the scoreboard.
+      p.raw = (1 - p.t) * (p.g * 2 * n0[PF.ft] + (1 - p.g) * (f[PF.a3] * 3 * n0[PF.p3] + (1 - f[PF.a3]) * 2 * n0[PF.p2]));
+      p.missP = (1 - p.t) * (1 - p.g) * (f[PF.a3] * (1 - n0[PF.p3]) + (1 - f[PF.a3]) * (1 - n0[PF.p2]));
+      p.left = (R.want[p.id] || 0) * (opts.quarter ? opts.quarter / 12 : 60);
       p.want = p.left;
       p.out = false;
-      p.hurtSeg = p.hurtAt != null ? Math.floor(p.hurtAt * 20) + 1 : 99;
+      p.hurtSeg = p.hurtAt != null ? Math.floor(p.hurtAt * (opts.quarter ? opts.quarter / 36 : 20)) + 1 : 99;
     });
     return { id: team.id, all, starters: R.five, adj: team.adj || 0, pace: team.pace || 0, score: 0, q: [], floor: [], poss: 0, closers: bestFive(all.slice().sort((a, b) => b.v - a.v).slice(0, 8)) };
   }
 
   // Who's on the floor for the next two minutes.
-  function pick(t, seg, last, margin) {
+  function pick(t, seg0, last, margin, qs = 6) {
+    // Shorter games run through the same plan, scaled to a 24-piece game.
+    const seg = qs === 6 || seg0 >= qs * 4 ? seg0 + (qs === 6 ? 0 : 24 - qs * 4) : Math.floor(seg0 * 6 / qs);
     const ok = t.all.filter(p => !p.out && p.line[B.pf] < 6);
     const usable = ok.length >= 5 ? ok : t.all.filter(p => !p.out || p.line[B.pf] >= 6).slice(0, 8);
-    const inQ = seg % 6, q = Math.floor(seg / 6), remain = Math.max(1, last - seg);
+    const inQ = seg % 6, q = Math.floor(seg / 6), remain = Math.max(1, last - seg0);
     const blow = Math.abs(margin) >= 22 && seg >= 20;
     const start = new Set(t.starters.map(p => p.i)), close = new Set(t.closers.map(p => p.i)), on = new Set(t.floor.map(p => p.i));
     const score = p => {
@@ -155,6 +164,8 @@
     t.shotP = five.reduce((n, p) => n + (1 - p.t) * (1 - p.g) * p._u, 0) / t.u;
     t.ptsPer = five.reduce((n, p) => n + (2 + p.pf[PF.a3]) * p._u, 0) / t.u;
     t.orb5 = S('orb'); t.drb5 = S('drb'); t.blk5 = S('blk'); t.stl5 = S('stl'); t.ast5 = S('ast'); t.pf5 = S('pf');
+    const rw = p => 0.5 + p.pf[PF.blk] + (p.slot >= 4 ? 1.1 : 0);
+    t.rimw = rw; t.rimb = five.reduce((n, p) => n + rw(p) * p.pf[PF.blk], 0) / five.reduce((n, p) => n + rw(p), 0);
     t.o5 = five.reduce((n, p) => n + p.o, 0); t.d5 = five.reduce((n, p) => n + p.d, 0);
   }
 
@@ -183,7 +194,18 @@
     const mean = 2880 / (2 * pace);
     let ball = rng() < 0.5 ? 0 : 1;
     const opening = ball;
-    let clock = 0, segs = 24, ot = 0;
+    // Summer League plays ten-minute quarters.
+    const QL = opts.quarter || 720, QS = QL / 120, REG = QS * 4;
+    let clock = 0, segs = REG, ot = 0;
+    // Each stretch with the same ten on the floor: who, for how long, and
+    // what each side did with the ball. The impact numbers are built on these.
+    const stints = []; let open = null;
+    const close = () => {
+      if (!open) return;
+      const s = [open.a, open.h, T[0].poss - open.pa, T[1].poss - open.ph, T[0].score - open.sa, T[1].score - open.sh, Math.round(clock - open.t)];
+      if (s[2] + s[3] > 0) stints.push(s);
+      open = null;
+    };
     const edge = (o, d) => {
       const r = clamp(LEAGUE.orb * Math.pow(o.orb5 / 27.5, 0.75) * Math.pow(74 / d.drb5, 0.8), 0.14, 0.4);
       const raw = o.raw / (1 - o.missP * r);
@@ -195,7 +217,9 @@
     const sub = seg => {
       const m = T[1].score - T[0].score;
       for (const t of T) for (const p of t.all) if (!p.out && p.hurtSeg <= seg && p.line[0] > 0) { p.out = true; E(clock, t === T[0] ? 0 : 1, EV.hurt, p.i); }
-      pick(T[0], seg, segs, m); pick(T[1], seg, segs, m);
+      close();
+      pick(T[0], seg, segs, m, QS); pick(T[1], seg, segs, m, QS);
+      open = { a: T[0].floor.map(p => p.i), h: T[1].floor.map(p => p.i), pa: T[0].poss, ph: T[1].poss, sa: T[0].score, sh: T[1].score, t: clock };
       X = [edge(T[0], T[1]), edge(T[1], T[0])];
     };
     const add = (ti, pts) => {
@@ -215,23 +239,24 @@
       if (rng() < rate) { const p = weighted(rng, T[ti].floor, x => Math.pow(x.pf[PF.orb], 1.1)); p.line[B.orb]++; E(at, ti, EV.orb, p.i); return true; }
       const p = weighted(rng, T[1 - ti].floor, x => x.pf[PF.drb]); p.line[B.drb]++; E(at, 1 - ti, EV.drb, p.i); return false;
     };
+    let now = null;                                   // books late points as they are scored
     const line = (ti, p, n, at, live = true) => {     // n free throws; true if the offense keeps the ball
       for (let i = 0; i < n; i++) {
         p.line[B.fta]++;
-        if (rng() < p.pf[PF.ft]) { p.line[B.ftm]++; p.line[B.pts]++; add(ti, 1); E(at, ti, EV.ft, p.i); }
+        if (rng() < p.pf[PF.ft]) { p.line[B.ftm]++; p.line[B.pts]++; if (now) now(p, 1); add(ti, 1); E(at, ti, EV.ft, p.i); }
         else { E(at, ti, EV.missFt, p.i); if (i === n - 1 && live) return rebound(ti, at, X[ti].r * 0.45); }
       }
       return false;
     };
 
     for (let period = 0; ; period++) {
-      const len = period < 4 ? 720 : 300, begin = clock, end = begin + len;
+      const len = period < 4 ? QL : 300, begin = clock, end = begin + len;
       const was = [T[0].score, T[1].score];
-      if (period >= 4) segs = 24 + (period - 3) * 3;
+      if (period >= 4) segs = REG + (period - 3) * 3;
       if (period > 0) ball = period >= 4 ? (rng() < 0.5 ? 0 : 1) : period === 3 ? opening : 1 - opening;
       let seg = -1, guard = 0;
       while (clock < end - 0.5 && guard++ < 400) {
-        const s = period < 4 ? Math.floor(clock / 120) : 24 + (period - 4) * 3 + Math.min(2, Math.floor((clock - begin) / 120));
+        const s = period < 4 ? Math.floor(clock / 120) : REG + (period - 4) * 3 + Math.min(2, Math.floor((clock - begin) / 120));
         if (s !== seg) { seg = s; sub(s); }
         const left = end - clock, o = T[ball], d = T[1 - ball], lead = o.score - d.score, late = period >= 3;
         o.poss++;
@@ -242,6 +267,9 @@
         else if (left < 38 && rng() < 0.6) dur = Math.max(4, left - 30 - rng() * 3);
         if (late && left < 40 && lead <= -3) { must3 = true; if (left > 12) dur = Math.min(dur, 4 + rng() * 6); }
         dur = Math.min(dur, left);
+        const clutch = late && left <= 300 && Math.abs(lead) <= 5;
+        const note = (q, pts) => { if (period === 3) q.line[B.q4] += pts; if (clutch) q.line[B.clp] += pts; };
+        now = note;
         const tick = x => { o.floor.forEach(p => { p.line[0] += x; p.left -= x; }); d.floor.forEach(p => { p.line[0] += x; p.left -= x; }); clock += x; };
         tick(dur);
         if (hack) {
@@ -262,6 +290,7 @@
             break;
           }
           if (!must3 && rng() < p.g) {
+            p.line[B.fd]++;
             const s6 = foul(1 - ball, clock);
             const keep = line(ball, p, rng() < 0.035 ? 3 : 2, clock);
             if (s6 >= 0) sub(s6);
@@ -271,19 +300,25 @@
           const three = must3 ? rng() < 0.92 : rng() < f[PF.a3];
           const rim = !three && rng() < p.rs;
           const corner = three && rng() < (p.slot >= 3 && p.slot < 5 ? 0.3 : p.slot === 5 ? 0.16 : 0.2);
-          const make = three ? f[PF.p3] + e.shift * 0.85 + (corner ? 0.018 : -0.004) - (must3 ? 0.05 : 0) : (rim ? p.pr : p.pm) + e.shift * 1.08;
+          // Who meets him at the rim, and how much harder that makes it.
+          const guard = rim ? weighted(rng, d.floor, d.rimw) : null;
+          const make = three ? f[PF.p3] + e.shift * 0.85 + (corner ? 0.018 : -0.004) - (must3 ? 0.05 : 0) : (rim ? p.pr : p.pm) + e.shift * 1.08 - (guard ? 0.03 * (guard.pf[PF.blk] - d.rimb) : 0);
           const l = p.line;
           l[B.fga]++; if (three) { l[B.tpa]++; if (corner) l[B.ca]++; } else if (rim) l[B.ra]++; else l[B.ma]++;
+          if (guard) guard.line[B.dfa]++;
+          if (clutch) l[B.cla]++;
           if (rng() < make) {
-            l[B.fgm]++; const pts = three ? 3 : 2; l[B.pts] += pts;
+            l[B.fgm]++; const pts = three ? 3 : 2; l[B.pts] += pts; note(p, pts);
+            if (guard) guard.line[B.dfm]++;
+            if (clutch) l[B.clm]++;
             if (three) { l[B.tpm]++; if (corner) l[B.cm]++; } else if (rim) l[B.rm]++; else l[B.mm]++;
             add(ball, pts);
             const others = o.floor.filter(x => x !== p);
             const share = (three ? 0.83 : rim ? 0.6 : 0.43) * clamp(1.34 - f[PF.u] / 62, 0.6, 1.12) * clamp((o.ast5 - f[PF.ast]) / 66, 0.75, 1.2);
             let helper = null;
-            if (rng() < share) { helper = weighted(rng, others, x => Math.pow(x.pf[PF.ast], 1.4)); helper.line[B.ast]++; }
+            if (rng() < share) { helper = weighted(rng, others, x => Math.pow(x.pf[PF.ast], 1.4)); helper.line[B.ast]++; helper.line[B.apt] += pts; l[three ? B.ap3 : B.ap2]++; }
             E(clock, ball, three ? (corner ? EV.corner : EV.three) : rim ? EV.rim : EV.mid, p.i, helper ? helper.i : null);
-            if (!three && rng() < 0.045) { const s6 = foul(1 - ball, clock); const keep = line(ball, p, 1, clock); if (s6 >= 0) sub(s6); if (keep) continue; }
+            if (!three && rng() < 0.045) { l[B.a1]++; l[B.fd]++; const s6 = foul(1 - ball, clock); const keep = line(ball, p, 1, clock); if (s6 >= 0) sub(s6); if (keep) continue; }
             break;
           }
           let blocker = null;
@@ -300,12 +335,13 @@
       if (period >= 3 && T[0].score !== T[1].score) { ot = period - 3; break; }
       if (period > 9) { T[1].score++; T[1].floor[0].line[B.pts]++; break; }
     }
+    close();
     const pack = t => ({
       id: t.id, score: t.score, q: t.q, poss: t.poss, starters: t.starters.map(p => p.id),
       lines: t.all.filter(p => p.line[0] > 0).map(p => ({ id: p.id, i: p.i, st: t.starters.includes(p) ? 1 : 0, l: p.line.map((x, i) => (i ? x : Math.round(x))), on: [p.pfor, p.pag, p.pos, p.dpos] })),
       ids: t.all.map(p => p.id)
     });
-    return { away: pack(T[0]), home: pack(T[1]), ot, pbp: game.join('') };
+    return { away: pack(T[0]), home: pack(T[1]), ot, pbp: game.join(''), stints, ...(QL !== 720 ? { ql: QL } : {}) };
   }
 
   // Reads a stored play-by-play back into events:

@@ -20,7 +20,7 @@
     on() { return !!C && C.enabled(); },
     wall() { return { wall: S.ids().map(art) }; },
     // Over the summer he may have left; the season's scenes keep his old team.
-    p(id) { const p = this.L.players[id]; return p && !S.info(p.t) && p.was ? { ...p, t: p.was } : p; },
+    p(id) { const p = this.L.players[id]; return p ? { ...p, t: this.UI.at(p) || p.t } : p; },
     city(t) { const c = S.info(t).city; return esc(c === 'LA' ? 'Los Angeles' : c); },
     color(t) { return S.info(t).color; },
     img(t, cls = 'cs-logo') { return `<img src="${art(t)}" alt="" class="${cls}">`; },
@@ -143,14 +143,20 @@
         ...stars.map(r => this.hero(r.t, { kicker: `Retiring after ${r.exp} seasons`, title: esc(r.n), sub: esc(S.info(r.t).name), stats: stats(r) })),
         rest.length ? { ms: 4600, bg: null, html: C.heading('Also retiring') + this.rows(rest.map((r, i) => this.row(S.info(r.t) ? r.t : null, r.n, `${r.exp} seasons`, i)), rest.length > 6) } : null].filter(Boolean) };
     },
-    summer_lottery() {
-      const lot = this.L.off.lottery, reveal = i => {
-        const t = lot.order[i], from = (lot.from || [])[i];
-        return this.hero(t, { kicker: i ? `The No. ${i + 1} pick goes to` : 'The No. 1 pick goes to', title: esc(S.info(t).nick), sub: `${this.city(t)}${from ? ` · from ${esc(S.info(from).short)}` : ''}` }, i ? { ms: 2600 } : { ms: 4600, confetti: 1 });
-      };
-      if (lot.held) return { label: 'The draft order', scenes: [this.open('The draft<br>order', 'Already settled in the Draft RP.')] };
-      return { label: 'The draft lottery', scenes: [this.open('The draft<br>lottery'), { ms: 5200, bg: null, html: C.heading('Still to be drawn', 'Picks 5 to 10') + this.rows(lot.order.slice(4, 10).map((t, i) => this.row(t, S.info(t).name, '', 5 - i, i + 5))) }, reveal(3), reveal(2), reveal(1), reveal(0)] };
+    // Lottery night: the rest of the order, then one ball at a time to No. 1.
+    lottery() {
+      const L = this.L, lot = L.lot || (L.off || {}).lottery || (L.lastOff || {}).lottery, y = L.season + (L.lot || L.off ? 1 : 0);
+      if (!lot || lot.held || !lot.field) return { label: 'The draft order', scenes: [{ ms: 0, bg: this.wall(), html: C.titleCard(`${y} NBA Draft`, 'The draft<br>order', 'Already settled in the Draft RP.') }] };
+      const F = lot.field.slice().sort((a, b) => a.pick - b.pick), top = F.filter(f => f.pick <= 4 && !f.expansion), late = F.filter(f => !top.includes(f)).reverse(), size = lot.drawSize || 14;
+      const own = f => (f.owner ? f.owner.id : f.id), via = f => (f.owner ? `from ${esc(S.info(f.id).short)}` : ''), note = f => (f.expansion ? 'Expansion team' : [`${f.wins}–${f.losses}`, f.odds ? `${f.odds}% for No. 1` : '', via(f)].filter(Boolean).join(' · '));
+      const draw = f => `<div class="cs-draw">${C.machine([f.seed || f.pick], size)}<div class="cs-draw-result"><div class="cs-draw-wait">${f.pick === 1 ? 'The No. 1 pick' : `The No. ${f.pick} pick`}<small>goes to…</small></div><div class="cs-pick"><div class="cs-pick-no">No. ${f.pick}</div><div class="cs-pick-team">${this.img(own(f))}${esc(S.info(own(f)).name)}</div><div class="cs-pick-meta">${note(f)}</div></div></div></div>`;
+      const one = top.find(f => f.pick === 1), bg = { photo: 'lottery', pos: '68% center' };
+      return { label: 'Draft lottery', theme: 'draft', scenes: [{ ms: 2800, bg, html: C.titleCard(`${y} NBA Draft`, 'Draft<br>Lottery', `${size} teams. Three, two or one ball each.`) },
+        { ms: 6400, bg, html: C.heading('The rest of the lottery') + `<div class="cs-list two">${late.map((f, i) => `<div class="cs-row cs-item" style="--d:${i * 170}ms"><span class="cs-rank">${f.pick}</span>${this.img(own(f))}<span class="cs-name">${esc(S.info(own(f)).name)}</span><span class="cs-meta">${f.expansion ? 'Expansion' : via(f) || `${f.wins}–${f.losses}`}</span></div>`).join('')}</div>` },
+        ...top.filter(f => f.pick > 1).reverse().map(f => ({ ms: 4600, bg, html: draw(f) })), one ? { ms: 5600, bg, html: draw(one) } : null,
+        one ? this.hero(own(one), { kicker: `The ${y} No. 1 pick`, title: esc(S.info(own(one)).nick), sub: this.city(own(one)), stats: [[`${one.odds}%`, 'chance going in']] }, { confetti: 1, ms: 4600 }) : null].filter(Boolean) };
     },
+    summer_lottery() { return this.lottery(); },
     summer_expansion() {
       const L = this.L, side = t => ({ ms: 5600, fill: S.info(t).color, ink: '#fff', bg: null, html: C.heading(`${S.info(t).name}`, `Coached by ${esc(L.teams[t].coach)}`) + this.rows(L.off.expansion.filter(x => x.t === t && L.players[x.id]).sort((a, b) => L.players[b.id].r - L.players[a.id].r).slice(0, 6).map((x, i) => this.row(x.from, L.players[x.id].n, `from ${esc(S.info(x.from).short)}`, i))) });
       return { label: 'Expansion draft', scenes: [this.open('The expansion<br>draft', 'Seattle and Las Vegas build their first rosters.'), side('SEA'), side('LVS')] };
@@ -176,18 +182,24 @@
       return { label: 'Summer trades', scenes: [this.open('Trade<br>season', `${all.length} deal${all.length === 1 ? '' : 's'} done.`), ...all.slice(0, 3).map(one)] };
     },
     summer_options() { return { label: 'Options', scenes: [] }; },
+    summer_open() {
+      const L = this.L, s = L.off.summer, kids = Object.values(L.players).filter(p => p.dr && p.dr[0] === this.year() && S.info(p.t)).sort((a, b) => a.dr[1] - b.dr[1]).slice(0, 5), g = s.sched.filter(x => x.ev !== 'lv').slice(0, 4);
+      return { label: 'Summer League', scenes: [{ ms: 2800, bg: this.wall(), html: C.titleCard(`${this.year()}`, 'Summer<br>League', `${s.sched.length} games and counting. Sacramento, Salt Lake City, Las Vegas.`) },
+        kids.length ? { ms: 4600, bg: null, html: C.heading('First look') + this.panels(kids.map(p => ({ t: p.t, kicker: `No. ${p.dr[1]} pick`, name: p.n, meta: `${p.pos} · ${esc(p.col || '')}` }))) } : null,
+        { ms: 0, bg: null, html: C.heading('Opening week') + `<div class="cs-games">${g.map((x, i) => `<div class="cs-item" style="--d:${i * 180}ms">${this.img(x.a, 'cs-logo mid')}<b>${esc(S.info(x.a).short)}</b><em>at</em><b>${esc(S.info(x.h).short)}</b>${this.img(x.h, 'cs-logo mid')}</div>`).join('')}</div>` }].filter(Boolean) };
+    },
     summer_summer() {
-      const L = this.L, s = L.off.summer, p = L.players[s.mvp], x = s.leaders.find(q => q.id === s.mvp);
-      return { label: 'Summer League', scenes: [{ ms: 2600, bg: this.wall(), html: C.titleCard('Las Vegas', 'Summer<br>League', 'Rookies get their first run.') },
-        s.champ ? this.hero(s.champ, { kicker: 'Summer League champions', title: esc(S.info(s.champ).nick), sub: this.city(s.champ) }, { confetti: 1, ms: 4200 }) : null,
-        p && x ? this.player(p.id, 'Summer League MVP', null, [[f1(x.pts), 'points'], [f1(x.reb), 'rebounds'], [f1(x.ast), 'assists']]) : null].filter(Boolean) };
+      const L = this.L, s = (L.off || L.lastOff).summer, f = s.sched.find(g => g.round === 'Championship'), r = f && s.res[f.id], x = s.leaders.find(q => q.id === s.mvp), m = L.players[s.mvp], w = s.champ, o = f && (w === f.h ? f.a : f.h);
+      return { label: 'Summer League', scenes: [this.hero(w, { kicker: 'Summer League champions', title: esc(S.info(w).nick), sub: this.city(w), stats: r ? [[`${Math.max(r.hs, r.as)}–${Math.min(r.hs, r.as)}`, `over ${esc(S.info(o).short)}`]] : null }, { confetti: 1, ms: 4600 }),
+        m && x ? this.hero(x.t, { kicker: 'Summer League MVP', title: esc(m.n), sub: esc(S.info(x.t).name), stats: [[f1(x.pts), 'points'], [f1(x.reb), 'rebounds'], [f1(x.ast), 'assists']] }) : null,
+        { ms: 5200, bg: null, html: C.heading('The best of July') + this.rows(s.leaders.filter(q => L.players[q.id]).slice(0, 8).map((q, i) => this.row(q.t, L.players[q.id].n, `${f1(q.pts)} pts, ${f1(q.reb)} reb, ${f1(q.ast)} ast`, i, i + 1))) }].filter(Boolean) };
     },
     date(t) { const d = new Date(t); return `${['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][d.getUTCMonth()]} ${d.getUTCDate()}`; },
 
     // ---------- playing them ----------
-    TITLES: { tipoff: 'Season opener', starters: 'All-Star starters', reserves: 'All-Star reserves', saturday: 'All-Star Saturday', allstar: 'All-Star Game', end: 'End of the regular season', awards: 'The awards', bracket: 'The playoff field', finals: 'The NBA Finals', champion: 'The championship', expansion: 'Seattle and Las Vegas' },
+    TITLES: { tipoff: 'Season opener', starters: 'All-Star starters', reserves: 'All-Star reserves', saturday: 'All-Star Saturday', allstar: 'All-Star Game', end: 'End of the regular season', awards: 'The awards', bracket: 'The playoff field', finals: 'The NBA Finals', champion: 'The championship', expansion: 'Seattle and Las Vegas', lottery: 'The draft lottery' },
     title(m) { return m.k === 'votes' ? `All-Star voting, ${['first', 'second', 'third'][m.i]} returns` : m.k === 'month' ? `Players of the month, ${this.L.months[m.i].name}` : this.TITLES[m.k]; },
-    NEXT: { votes: ['See the full count', '#/awards/voting'], month: ['See all awards', '#/awards'], starters: ['See the teams', '#/awards'], reserves: ['See the teams', '#/awards'], end: ['See the standings', '#/race/standings'], awards: ['See all awards', '#/awards'], bracket: ['See the bracket', '#/playoffs'], finals: ['See the bracket', '#/playoffs'], champion: ['See the series', '#/playoffs'], allstar: ['Box score', null] },
+    NEXT: { lottery: ['See the order', '#/playoffs/lottery'], summer_lottery: ['See the order', '#/playoffs/lottery'], votes: ['See the full count', '#/awards/voting'], month: ['See all awards', '#/awards'], starters: ['See the teams', '#/awards'], reserves: ['See the teams', '#/awards'], end: ['See the standings', '#/race/standings'], awards: ['See all awards', '#/awards'], bracket: ['See the bracket', '#/playoffs'], finals: ['See the bracket', '#/playoffs'], champion: ['See the series', '#/playoffs'], allstar: ['Box score', null] },
     // Plays moments one after another; `after` runs once they're all closed.
     play(list, after) {
       const m = list[0];
@@ -209,6 +221,7 @@
       if (skipped) {
         show = list.filter(m => m.d >= t - 2 * DAY);
         if (list.some(m => m.k === 'champion')) show = list.filter(m => m.k === 'champion' || m.k === 'expansion');
+        else if (list.some(m => m.k === 'lottery')) show = list.filter(m => m.k === 'lottery');
         else if (!show.length) show = list.filter(m => m.k === 'awards' || m.k === 'end').slice(0, 2);
       }
       if (show.length) this.play(show);

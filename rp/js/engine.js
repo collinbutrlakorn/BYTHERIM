@@ -611,6 +611,7 @@ window.SimEngine = {
     california: 'cal',
     southcarolina: 'scar',
     sandiegostate: 'sdsu',
+    texaschristian: 'tcu',
     washingtonstate: 'wazzou',
     wazzu: 'wazzou',
     olemiss: 'olemiss',
@@ -12472,7 +12473,7 @@ window.SimEngine = {
       <div class="card wrap-next">
         <div class="draft-gate-kicker">Up next · ${this.upcomingDraftYear()} NBA Draft</div>
         <b class="wrap-next-count" data-count="${declared}">${declared}</b>
-        <p>players have declared. The combine, lottery, workouts and draft night happen in the Draft RP.</p>
+        <p>players have declared. The combine, workouts and draft night happen in the Draft RP.</p>
         ${idx === 0 ? `<button class="sim-btn" onclick="SimEngine.advanceFromOffseason()">Continue to the draft</button>` : `<a class="sim-btn" href="./draft.html">Open the Draft RP &rarr;</a>`}
       </div>
       <div class="card wrap-ff">
@@ -13027,7 +13028,7 @@ window.SimEngine = {
         <div class="draft-gate-main card">
           <div class="draft-gate-kicker">${year} NBA Draft</div>
           <h2>The draft happens in the Draft RP</h2>
-          <p>Declarations are in. The combine, the lottery, team workouts, the withdrawal deadline and draft night all play out in the Draft RP — with measurements, athletic testing and workout reports for every prospect.</p>
+          <p>Declarations are in. The combine, team workouts, the withdrawal deadline and draft night all play out in the Draft RP — with measurements, athletic testing and workout reports for every prospect.</p>
           <ol class="gate-steps">${steps}</ol>
           <a class="sim-btn sim-main" href="./draft.html">Open the Draft RP &rarr;</a>
           <p class="sub-text-sm">${idx === 0 ? 'You can go now, or finish the season wrap-up first.' : 'The NCAA RP carries on to the transfer portal once draft night is over. Come back here after the last pick.'}</p>
@@ -13196,7 +13197,7 @@ window.SimEngine = {
       C.play({ id: 'declarationsShow', theme: 'draft', label: 'Draft declarations', bg: { photo: 'draft' }, scenes: [
         { ms: 2600, html: C.titleCard(`${yr} NBA Draft`, 'Declared', `<span data-count="${d.length}">0</span> players are entering the draft.`) },
         { ms: 4200, html: C.heading('The headliners') + `<div class="cs-list">${d.slice(0, 6).map((x, i) => `<div class="cs-row cs-item" style="--d:${i * 160}ms"><span class="cs-rank">${i + 1}</span>${logo(x.school)}<span class="cs-name">${this.esc(x.name)}</span><span class="cs-meta">${x.pos} · ${x.class} · ${this.esc(x.school)}</span></div>`).join('')}</div>` },
-        { ms: 0, html: C.titleCard('', '<span class="small">On to the Draft RP</span>', 'The combine, lottery, workouts and draft night happen there. The NCAA RP waits for the last pick.') }
+        { ms: 0, html: C.titleCard('', '<span class="small">On to the Draft RP</span>', 'The combine, workouts and draft night happen there. The NCAA RP waits for the last pick.') }
       ], actions: [{ label: 'Open the Draft RP', primary: true, run: () => { location.href = './draft.html'; } }, { label: 'Stay here' }] });
     } else if (key === 'draft') {
       const picks = s.draftResults || [];

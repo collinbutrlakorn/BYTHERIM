@@ -111,7 +111,7 @@ function bootRecruiting(universe) {
     if (errors.length) console.log('   errors:', errors);
     ok(/Official universe · 2029-30 season · projected 2030 class/.test(d.getElementById('draftStatus').textContent), 'draft rp: status names the official universe and projected class');
     const stages = [...d.querySelectorAll('#draftStages li')];
-    ok(stages.length === 7 && stages[0].classList.contains('current'), 'draft rp: stage track (season → combine → lottery → workouts → deadline → draft night) shows the season as current');
+    ok(stages.length === 6 && stages[0].classList.contains('current'), 'draft rp: stage track (season → combine → workouts → deadline → draft night) shows the season as current');
     ok(d.getElementById('draftCycleBar').textContent.trim() === '', 'draft rp: nothing to run from the official universe mid-season');
     ok(d.querySelector('.draft-view-btn[data-view="mock"]').textContent === 'Mock Draft', 'draft rp: third tab is the mock draft before draft night');
     ok(d.querySelectorAll('#draftBody .prospect-row').length === 30, 'draft rp: big board shows the top 30');
@@ -129,9 +129,7 @@ function bootRecruiting(universe) {
     ok(w.DraftRP.state.mock.picks[0].team.id === firstTeam, 'draft rp: the mock is the same on every load of the same publish');
     ok(d.querySelector('.lottery-strip') && d.querySelectorAll('.lottery-winner').length === 4, 'draft rp: lottery strip shows the top four');
 
-    w.DraftRP.setView('lottery');
-    const odds = [...d.querySelectorAll('.lot-table tbody tr')], sum = w.DraftRP.lotteryField().reduce((n, f) => n + (f.odds || 0), 0);
-    ok(odds.length >= 14 && sum > 90 && sum < 101, `draft rp: the Lottery tab lists every team in the draw with its odds (${odds.length} teams)`);
+    ok(!w.DraftRP.viewAvailable('lottery') && !/Re-run Lottery/.test(d.getElementById('draftBody').textContent), 'draft rp: no lottery here, it is drawn in May in the NBA RP');
     w.DraftRP.setView('mock');
 
     const years = [...d.querySelectorAll('#draftBody select[aria-label="Draft year"] option')].map(o => o.value);
@@ -194,7 +192,7 @@ function bootRecruiting(universe) {
     u.season = { ...u.season, year: 2028, label: '2028-29', week: 0 };
     const { w, d } = await bootDraft(u);
     ok(/2029 NBA Draft complete · 60 picks/.test(d.getElementById('draftStatus').textContent), 'draft rp: complete stage status');
-    ok(d.querySelectorAll('#draftStages li.done').length === 6 && d.querySelectorAll('#draftStages li')[6].classList.contains('current'), 'draft rp: draft night is the current stage');
+    ok(d.querySelectorAll('#draftStages li.done').length === 5 && d.querySelectorAll('#draftStages li')[5].classList.contains('current'), 'draft rp: draft night is the current stage');
     w.DraftRP.setView('master');
     ok(/2029 Final Big Board/.test(d.getElementById('draftBody').textContent), 'draft rp: the board after draft night is the final board');
     ok(d.querySelector('.draft-view-btn[data-view="mock"]').textContent === 'Draft Results', 'draft rp: the tab becomes Draft Results');

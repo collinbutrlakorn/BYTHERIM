@@ -6,13 +6,14 @@ const vm = require('vm');
 const { JSDOM } = require('jsdom');
 const { ok, RP } = require('./harness');
 const G = require('../js/nba-game.js'), S = require('../js/nba-season.js'), T = require('../js/nba-stats.js');
+require('../js/nba-offseason.js'); const W = require('../js/nba-wire.js'), I = S.impact;
 const { B } = G, DAY = 864e5;
 
 // Thirty invented teams' worth of players, good to bad.
 function league() {
   const r = G.rngOf('test'), pos = ['PG', 'SG', 'SF', 'PF', 'C'], players = [];
   S.ids().forEach((t, k) => { for (let i = 0; i < 16; i++) { const p = pos[i % 5], c = p === 'C', imp = 5 - i * 0.55 + G.gauss(r) * 1.3 + (k % 10 - 4.5) * 0.25;
-    players.push({ id: `${t}-${i}`.toLowerCase(), n: `Player ${t}${i}`, t, pos: p, age: 20 + (i * 3 + k) % 16, ht: '6-6', wt: 210, dob: '2002-01-01', col: 'Nowhere', r: Math.round(76 + imp * 2.4), imp, h: 0.7 + r() * 0.28, ct: i > 14 ? 'T' : i % 5 ? 'S' : 'R', sal: [5, 6, null, null, null, null], opt: null, exp: (i * 3 + k) % 16 > 12 ? 0 : (i + k) % 9, dr: null, hist: [],
+    players.push({ id: `${t}-${i}`.toLowerCase(), n: `Player ${t}${i}`, t, pos: p, age: 20 + (i * 3 + k) % 16, ht: '6-6', wt: 210, dob: '2002-01-01', col: 'Nowhere', r: Math.round(76 + imp * 2.4), imp, h: 0.7 + r() * 0.28, ct: i > 14 ? 'T' : i % 5 ? 'S' : 'R', sal: [5, i % 4 === 3 ? null : 6, null, null, null, null], opt: null, exp: (i * 3 + k) % 16 > 12 ? 0 : (i + k) % 9, dr: i < 8 && i % 4 < 2 ? [2028 - ((i * 3 + k) % 16 > 12 ? 0 : (i + k) % 9), (k * 2 + i) % 60 + 1, t] : null, hist: [],
       pf: [c ? 18 : 20 + imp, c ? 0.15 : 0.45, 0.25, c ? 10 : 3, c ? 22 : 11, p === 'PG' ? 28 : 13, 1.6, c ? 4 : 1, 12, 0.36, c ? 0.6 : 0.52, 0.78, 3, 0] }); } });
   return { v: 1, kind: 'bytherim-nba-rp', season: 2028, lines: { 'Salary cap': 187, 'Luxury tax': 226.3, 'First apron': 236.3, 'Second apron': 250.6 }, teams: S.ids().map(id => ({ id, coach: `Coach ${id}`, last: [41, 41], dead: 0 })), players, fa: [], owed: [], seasons: [{ y: '2027-28', champ: 'SAS', runner: 'DET' }] };
 }
@@ -60,10 +61,20 @@ function league() {
   ok(order.every(k => ks.includes(k)) && order.every((k, i) => !i || ks.indexOf(k) >= ks.indexOf(order[i - 1])) && ks.filter(k => k === 'month').length === L.months.length, 'the big moments come in order, one scene each');
   const ppg = Object.values(L.players).filter(p => p.st.gp >= 41).map(p => p.st.b[B.pts] / p.st.gp);
   ok(ppg.filter(x => x >= 20).length >= 12 && Math.max(...ppg) > 24, `stars score like stars (${ppg.filter(x => x >= 20).length} over 20, best ${Math.max(...ppg).toFixed(1)})`);
+  // ---------- impact, hot nights and the news ----------
+  const im = I.table(L), reg = Object.values(L.players).filter(p => p.st.b[0] > 60 * 900), cor = (f, g) => { const n = reg.length, a = reg.map(f), b = reg.map(g), ma = a.reduce((x, y) => x + y, 0) / n, mb = b.reduce((x, y) => x + y, 0) / n; let xy = 0, xx = 0, yy = 0; a.forEach((v, i) => { xy += (v - ma) * (b[i] - mb); xx += (v - ma) ** 2; yy += (b[i] - mb) ** 2; }); return xy / Math.sqrt(xx * yy); };
+  const truth = p => p.imp + p.form, ce = cor(p => im[p.id].epm, truth), cr = cor(p => im[p.id].rapm, truth);
+  ok(ce > 0.42 && cr > 0.25 && ce > cr, `EPM finds the players who really help, and better than RAPM alone (${ce.toFixed(2)}, ${cr.toFixed(2)})`);
+  const five = I.lineups(L, 5), sec = five.filter(x => x.t === 'SAS').reduce((n, x) => n + x.min, 0); ok(sec > 82 * 46 && sec < 82 * 52, `every minute belongs to a lineup (${Math.round(sec)} for one team)`);
+  { const t = [], ft = { c: [0, 0], g: [0, 0] }; Object.values(boxes).forEach(x => [x.r.home, x.r.away].forEach(s => { const q = T.totals(s); t.push(q[B.tpm] / q[B.tpa]); })); const m = t.reduce((a, b) => a + b, 0) / t.length, sd = Math.sqrt(t.reduce((a, b) => a + (b - m) ** 2, 0) / t.length);
+    Object.values(L.players).forEach(p => { const k = p.pos === 'C' ? 'c' : 'g'; ft[k][0] += p.st.b[B.fta]; ft[k][1] += p.st.b[B.fga]; });
+    ok(m > 0.32 && m < 0.4 && sd > 0.085 && sd < 0.125, `threes come and go (${(m * 100).toFixed(1)}% a night, give or take ${(sd * 100).toFixed(1)})`); ok(ft.c[0] / ft.c[1] > ft.g[0] / ft.g[1], 'bigs get to the line more'); }
+  ok(L.lot && L.lot.order.length >= 60 && L.moments.some(m => m.k === 'lottery' && new Date(m.d).getUTCMonth() === 4), 'the lottery is drawn in May, during the playoffs');
+  const posts = L.wire.map(w => W.post(L, w)); ok(posts.length > 300 && posts.every(p => p.text && p.n && !/undefined|NaN/.test(p.text)) && posts.some(p => p.who === 'des' && /BYTHERIM/.test(p.text)) && new Set(posts.map(p => p.who)).size === 6, 'six accounts post the news, and the scoops are BYTHERIM’s');
   const wrong = L.po.series.some(s => s.g.some((id, i) => boxes[id].g.h !== ([0, 1, 4, 6].includes(i) ? s.hi : s.lo))); ok(!wrong, 'series go 2-2-1-1-1');
   const one = Object.values(L.players).sort((a, b) => b.st.b[0] - a.st.b[0])[0], x = T.line(L, one, one.st, lg);
   ok(x.per > 5 && x.per < 40 && x.usg > 8 && x.usg < 45 && x.ts > 0.4 && x.ts < 0.8, 'advanced numbers land in range');
-  ok(JSON.stringify(L).length < 3e6, 'the save stays small');
+  ok(JSON.stringify(L).length < 4.5e6, 'the save stays small');
 
   // ---------- the stat finder ----------
   const q = T.parse('players 27 or younger averaging 15+ points'); ok(q.rules.length === 2 && q.rules[0].k === 'age' && q.rules[0].v === 27 && q.rules[1].k === 'pts' && q.rules[1].v === 15 && !q.name, 'the search box reads ages and averages');
@@ -77,7 +88,7 @@ function league() {
   const dom = new JSDOM(raw.replace(/<script[\s\S]*?<\/script>/g, ''), { url: 'http://localhost/rp/nba.html', runScripts: 'outside-only', pretendToBeVisual: true }), w = dom.window, ctx = dom.getInternalVMContext();
   w.__NBA_NO_AUTOSTART = true; w.scrollTo = () => {}; w.confirm = () => true;
   let tell = null; w.BTR = { whenAdmin: fn => { tell = fn; } };
-  ['calendar-core', 'nba-picks', 'draft-core', 'nba-core', 'nba-game', 'nba-season', 'nba-stats', 'nba-offseason', 'court', 'cutscene', 'nba-moments', 'nba-rp', 'nba-summer'].forEach(f => vm.runInContext(fs.readFileSync(path.join(RP, 'js', f + '.js'), 'utf8'), ctx, { filename: f }));
+  ['calendar-core', 'nba-picks', 'draft-core', 'nba-core', 'nba-game', 'nba-impact', 'nba-drafts', 'nba-season', 'nba-stats', 'nba-offseason', 'nba-wire', 'court', 'cutscene', 'nba-moments', 'nba-rp', 'nba-summer', 'nba-pages'].forEach(f => vm.runInContext(fs.readFileSync(path.join(RP, 'js', f + '.js'), 'utf8'), ctx, { filename: f }));
   const U = w.NBARP, main = () => w.document.getElementById('main');
   await U.start(); tell(false);
   ok(/Coming soon/.test(main().textContent) && w.document.getElementById('nbaBand').hidden, 'visitors see Coming soon and no header');
@@ -100,7 +111,7 @@ function league() {
   ok(/All-Star/.test(main().querySelector('.hon').textContent) && /2024/.test(main().querySelector('.hon').textContent), 'honors from before the sim are on his page');
   ok(/Percentile among/.test(main().textContent) && main().querySelectorAll('.pf-zones.pctl li').length === 4, 'shooting by area ranks him at his position');
   const bad = [];
-  for (const h of ['', 'scores', 'scores/2028-12-25', 'race', 'race/standings', 'race/divisions', 'race/awards', 'awards/voting', 'teams', 'team/SAS', 'team/SAS/roster', 'team/SAS/stats', 'team/SAS/salaries', 'team/UTA/picks', 'team/SAS/schedule', 'players', 'player/sas-0', 'player/sas-0/stats', 'player/sas-0/contract', 'player/sas-0/log', 'stats', 'stats/teams', 'stats/leaders', 'playoffs', `series/${U.L.po.series[14].id}`, 'awards', 'history', `game/${U.L.sched[0].id}`, `game/${U.L.sched[0].id}/plays`, `game/${U.L.sched[0].id}/team`, `game/${U.L.sched[0].id}/watch`, 'game/2028-star']) {
+  for (const h of ['', 'scores', 'scores/2028-12-25', 'race', 'race/standings', 'race/divisions', 'race/awards', 'awards/voting', 'teams', 'team/SAS', 'team/SAS/roster', 'team/SAS/stats', 'team/SAS/lineups', 'team/SAS/salaries', 'team/UTA/picks', 'team/SAS/schedule', 'players', 'player/sas-0', 'player/sas-0/stats', 'player/sas-0/splits', 'player/sas-0/impact', 'player/sas-0/contract', 'player/sas-0/log', 'players/classes', 'class/2026', 'playoffs/lottery', 'news', 'news/rumors', 'news/moves', 'news/numbers', 'stats', 'stats/impact', 'stats/lineups', 'stats/teams', 'stats/leaders', 'playoffs', `series/${U.L.po.series[14].id}`, 'awards', 'history', `game/${U.L.sched[0].id}`, `game/${U.L.sched[0].id}/plays`, `game/${U.L.sched[0].id}/team`, `game/${U.L.sched[0].id}/watch`, 'game/2028-star']) {
     w.location.hash = `#/${h}`; await U.render(); await new Promise(r => setTimeout(r, 5));
     const t = main().textContent; if (/couldn’t be drawn|undefined|NaN|\[object|null/.test(t) || t.length < 60) bad.push(`${h}: ${(t.match(/.{20}(couldn’t be drawn|undefined|NaN|\[object|null).{30}/) || [t.slice(0, 60)])[0]}`);
   }
@@ -134,7 +145,14 @@ function league() {
   Object.keys(scenes).forEach(k => delete scenes[k]); w.NBAMoments.on = () => true;
   while (U.summerNext()) {
     const key = U.summerNext()[0];
-    await U.summerStep(); await new Promise(r => setTimeout(r, 10)); seen.push(key);
+    if (key === 'draft') {
+      // The college class is waiting, so the draft goes to the Draft RP by itself.
+      const quiet = console.error; console.error = () => {}; await U.summerStep(); console.error = quiet;
+      ok(U.summerNext()[0] === 'draft' && w.localStorage.getItem('bytherim-nba-draft') === '2029', 'the draft is held in the Draft RP');
+      save.draftHistory = [{ year: 2029, picks: U.L.off.lottery.order.slice(0, 40).map((t, i) => ({ ...save.draftDeclarations[i], pick: i + 1, team: { id: t }, year: 2029 })) }];
+      await U.draftHeld(); await new Promise(r => setTimeout(r, 10)); seen.push(key);
+      ok(U.L.off.draft.length === 40 && U.L.off.draft[0].t === U.L.off.lottery.order[0], 'and its picks join their teams on the way back');
+    } else { await U.summerStep(); await new Promise(r => setTimeout(r, 10)); seen.push(key); }
     if (key === 'retire') {
       const gone = U.L.off.retired.filter(r => U.L.players[r.id]).find(r => r.notable) || U.L.off.retired[0], was = U.L.highs.pts[0];
       U.L.highs.pts[0] = [99, gone.id, was[2]];
@@ -145,15 +163,29 @@ function league() {
       ok(Object.keys(scenes).length >= before + 10 && !/undefined|NaN/.test(Object.values(scenes).join(' ')), 'the season’s scenes can still be watched over the summer');
     }
     if (key !== 'camp') await draw(`offseason/${key}`);
-    if (key === 'lottery') {
+    if (key === 'retire') {
       const lot = save.nbaLeagues.rp2029, DC = require('../js/draft-cycle.js');
       ok(lot && lot.order.join() === U.L.off.lottery.order.join() && lot.winners.every(x => x.name && x.logo) && save.nbaLeagues[2029].length === 32 && DC.runLottery({ preset: lot }) === lot, 'the lottery drawn here is the one the Draft RP uses');
-      for (const h of ['', 'race/standings', 'teams', 'history']) await draw(h);
+      for (const h of ['', 'race/standings', 'teams', 'history', 'playoffs/lottery']) await draw(h);
+    }
+    if (key === 'freeagency') {
+      // A man who has changed teams keeps his old one on the season he had there.
+      const m = U.L.off.moves.find(x => x.type === 'signed' && x.from && U.L.players[x.id].st.gp && U.L.players[x.id].t !== x.from), p = U.L.players[m.id];
+      await draw(`player/${p.id}`);
+      const row = [...main().querySelectorAll('table.nt tr')].find(r => r.cells[0] && r.cells[0].textContent === '2028-29');
+      ok(row && row.cells[1].innerHTML.includes(`#/team/${m.from}"`) && !row.cells[1].innerHTML.includes(`#/team/${p.t}"`), 'a player who moves keeps his old team’s logo on last season');
+    }
+    if (key === 'summer' && U.L.off.summer.live && seen.filter(k => k === 'summer').length === 7) {
+      const g = U.L.off.summer.sched.find(x => U.L.off.summer.res[x.id]);
+      for (const h of ['offseason/summer/stats', 'offseason/summer/standings', 'offseason/summer/rosters', `game/${g.id}`, `game/${g.id}/watch`, `game/${g.id}/team`]) await draw(h);
+      w.location.hash = ''; clearTimeout((U.watch || {}).timer); U.watch = null;
+      const st = U.L.off.summer.st, one = Object.keys(st).find(i => U.L.players[i].st.gp === 0);
+      ok(one && st[one].gp > 0, 'Summer League keeps numbers of its own');
     }
     if (key === 'expansion') for (const h of ['team/SEA', 'team/LVS/roster', 'players']) await draw(h);
     if (key === 'draft') ok(U.L.off.draft.some(d => /^College Man/.test(U.L.players[d.id].n)), 'the college class is the draft class');
   }
-  ok(seen.join() === 'retire,lottery,expansion,draft,options,freeagency,trades,summer,camp', `the summer runs in order (${seen.join()})`);
+  ok([...new Set(seen)].join() === 'retire,expansion,draft,options,freeagency,summer,trades,camp' && seen.filter(k => k === 'summer').length >= 12, `the summer runs in order (${seen.join()})`);
   const shown = Object.values(scenes).join(' ');
   ok(Object.keys(scenes).length >= 7 && !/undefined|NaN|\[object/.test(shown), `each step has its cutscene (${Object.keys(scenes).join(', ')})`);
   const N = U.L, S2 = w.NBASeason, size = t => Object.values(N.players).filter(p => p.t === t).length;

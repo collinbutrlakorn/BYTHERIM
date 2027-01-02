@@ -6,6 +6,7 @@
 :root.rp-nba[data-theme="light"] { --accent: #b0142a; --accent-dark: #dc2238; --accent-contrast: #ffffff; --fill: #cf1d33; --accent-soft: rgba(220, 34, 56, 0.08); --accent-soft-strong: rgba(220, 34, 56, 0.2); --hero-note: #ff9aa6; }
 .rp-band.is-nba { --accent: #ff7384; --fill: #d41f35; border-bottom-color: #dc2238; }
 .rp-band.is-nba .rp-nav > a { padding-left: 6px; padding-right: 6px; letter-spacing: 0; } @media (min-width: 1000px) { .rp-band.is-nba .rp-band-inner { column-gap: 14px; } .rp-band.is-nba .rp-wordmark img { height: 44px; } }
+.rp-band.is-nba .rp-nav { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } .rp-band.is-nba .rp-nav > a { flex: none; } @media (min-width: 1000px) and (max-width: 1500px) { .rp-band.is-nba .rp-nav > a { padding-left: 4px; padding-right: 4px; font-size: 0.84rem; } .rp-band.is-nba .rp-when { display: none; } }
 .rp-band[hidden], .rp-band [hidden] { display: none !important; }
 
 .nba { max-width: 1400px; margin: 0 auto; padding: 1.1rem var(--gut) 3rem; font-family: var(--body); min-height: 60vh; outline: none; }
@@ -27,10 +28,11 @@
 .nba .nba-btn { display: inline-flex; align-items: center; min-height: 42px; padding: 0 1.2rem; background: var(--fill); border: 0; color: #fff; font: 800 1rem var(--head); text-transform: uppercase; cursor: pointer; } .nba .nba-btn:hover { color: #fff; filter: brightness(1.1); }
 .nba-soon, .nba-setup { max-width: 34rem; margin: 3rem auto; text-align: center; } .nba-soon img { width: min(360px, 80vw); height: auto; background: #0e0f14; padding: 1rem; } .nba-soon h1 { font: 800 2.6rem/1 var(--head); text-transform: uppercase; margin: 1.2rem 0 0.4rem; } .nba-soon p, .nba-setup p { color: var(--text-muted); } .nba-msg { min-height: 1.4em; }
 
-/* Logos sit on a white disc in the dark theme, where several are black. */
-.nl { flex: none; display: inline-grid; place-items: center; width: var(--n, 24px); height: var(--n, 24px); border-radius: 50%; background: #fff; vertical-align: middle; }
-.nl img { width: 78%; height: 78%; object-fit: contain; } .nl.none { background: var(--border); }
-:root[data-theme="light"] .nl { background: none; } :root[data-theme="light"] .nl img { width: 100%; height: 100%; }
+/* No disc behind a logo. On dark ground and team colors a thin white edge that
+   follows its shape keeps the black ones readable. */
+.nl { flex: none; display: inline-flex; align-items: center; justify-content: center; width: var(--n, 24px); height: var(--n, 24px); vertical-align: middle; }
+.nba .nl img { width: var(--n, 24px); height: var(--n, 24px); object-fit: contain; }
+:root:not([data-theme="light"]) .nl img { filter: var(--edge-s); }
 .tl { display: inline-flex; align-items: center; gap: 0.5rem; min-width: 0; font-weight: 600; vertical-align: middle; } .tl > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .tl small { display: block; font-weight: 500; font-size: 0.78rem; color: var(--text-muted); } .tl.big { gap: 0.7rem; }
 .pl { font-weight: 600; }
 
@@ -96,7 +98,7 @@ ol.rline li.line { display: flex; min-height: 24px; color: var(--accent); font-s
 .nba .line-list.hon li > b { flex: 0 1 auto; max-width: 58%; text-align: right; white-space: normal; font-weight: 600; color: var(--text-muted); } .nl-list.again li > small { width: 3.4rem; color: var(--text-muted); font-size: 0.82rem; }
 
 /* ---------- a game ---------- */
-.gm-band { display: grid; grid-template-columns: 1fr 1fr; margin: 0 calc(-1 * var(--gut)); } .nba .gm-side { display: flex; align-items: center; gap: 1rem; padding: 1.1rem var(--gut); color: #fff; min-width: 0; } .nba .gm-side:hover { color: #fff; } .nba .gm-side .nl { background: #fff; } .nba .gm-side .nl img { width: 76%; height: 76%; } .gm-side b { display: block; font: 800 clamp(1.3rem, 3vw, 2.1rem)/1 var(--head); text-transform: uppercase; } .gm-side small { color: rgba(255, 255, 255, 0.85); } .gm-side em { margin-left: auto; font: 800 clamp(2.2rem, 6vw, 3.6rem)/1 var(--head); font-style: normal; } .gm-side.home { flex-direction: row-reverse; text-align: right; } .gm-side.home em { margin-left: 0; margin-right: auto; } .gm-side span { min-width: 0; }
+.gm-band { display: grid; grid-template-columns: 1fr 1fr; margin: 0 calc(-1 * var(--gut)); } .nba .gm-side { display: flex; align-items: center; gap: 1rem; padding: 1.1rem var(--gut); color: #fff; min-width: 0; } .nba .gm-side:hover { color: #fff; } .nba .gm-side .nl img { filter: var(--edge); } .gm-side b { display: block; font: 800 clamp(1.3rem, 3vw, 2.1rem)/1 var(--head); text-transform: uppercase; } .gm-side small { color: rgba(255, 255, 255, 0.85); } .gm-side em { margin-left: auto; font: 800 clamp(2.2rem, 6vw, 3.6rem)/1 var(--head); font-style: normal; } .gm-side.home { flex-direction: row-reverse; text-align: right; } .gm-side.home em { margin-left: 0; margin-right: auto; } .gm-side span { min-width: 0; }
 .gm-info { color: var(--text-muted); font-size: 0.86rem; margin: 0.6rem 0 0.4rem; } .gm-q { margin: 1rem 0 0; } .gm-acts { margin: 1rem 0; }
 .feed { list-style: none; margin: 0; padding: 0; } .feed li { display: flex; align-items: center; gap: 0.6rem; min-height: 34px; border-bottom: 1px solid var(--border); font-size: 0.88rem; color: var(--text-muted); } .feed li.score { color: var(--text-main); font-weight: 600; } .feed time { width: 2.8rem; font-variant-numeric: tabular-nums; color: var(--text-muted); font-weight: 500; } .feed span { flex: 1; min-width: 0; } .feed b { font: 800 1.02rem var(--head); }
 .pbp summary { display: flex; justify-content: space-between; cursor: pointer; padding: 0.7rem 0; border-bottom: 1px solid var(--border); font: 800 1.1rem var(--head); text-transform: uppercase; color: var(--accent); } .pbp summary b { color: var(--text-main); }
@@ -107,7 +109,7 @@ ol.rline li.line { display: flex; min-height: 24px; color: var(--accent); font-s
 .bracket { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1.6rem; } .bracket > div { display: flex; flex-direction: column; justify-content: space-around; gap: 1rem; } .bracket .nba-h3 { margin: 0; align-self: flex-start; } .bracket > div { position: relative; padding-top: 1.6rem; } .bracket .nba-h3 { position: absolute; top: 0; }
 .nba .br-s { display: block; border-left: 3px solid var(--border); } .nba a.br-s:hover { border-left-color: var(--accent-dark); color: inherit; } .br-s > span { display: flex; align-items: center; gap: 0.5rem; min-height: 34px; padding: 0 0.3rem 0 0.6rem; border-bottom: 1px solid var(--border); font-size: 0.92rem; } .br-s em { font-style: normal; width: 1.1rem; color: var(--text-muted); font-size: 0.8rem; } .br-s b { font-weight: 600; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .br-s .tbd { color: var(--text-muted); font-weight: 500; } .br-s u { text-decoration: none; font: 800 1.1rem var(--head); } .br-s .loss { color: var(--text-muted); } .br-s .win b { font-weight: 800; } .br-s > small { display: block; padding: 0.25rem 0.6rem; color: var(--text-muted); font-size: 0.76rem; }
 .br-final { max-width: 24rem; }
-.nba .champ { display: flex; align-items: center; gap: 1.1rem; margin: 0 calc(-1 * var(--gut)) 1.2rem; padding: 1.1rem var(--gut); color: #fff; } .nba .champ:hover { color: #fff; } .champ i { flex: none; width: 84px; height: 84px; border-radius: 50%; background: #fff; display: grid; place-items: center; } .champ img { width: 62px; height: 62px; object-fit: contain; } .champ b { display: block; font: 800 clamp(1.7rem, 5vw, 2.8rem)/1 var(--head); text-transform: uppercase; } .champ small { font-weight: 600; } .nba-grid .champ { margin-left: 0; margin-right: 0; padding-left: 1rem; }
+.nba .champ { display: flex; align-items: center; gap: 1.1rem; margin: 0 calc(-1 * var(--gut)) 1.2rem; padding: 1.1rem var(--gut); color: #fff; } .nba .champ:hover { color: #fff; } .champ i { flex: none; width: 84px; height: 84px; display: grid; place-items: center; } .champ img { width: 84px; height: 84px; object-fit: contain; filter: var(--edge); } .champ b { display: block; font: 800 clamp(1.7rem, 5vw, 2.8rem)/1 var(--head); text-transform: uppercase; } .champ small { font-weight: 600; } .nba-grid .champ { margin-left: 0; margin-right: 0; padding-left: 1rem; }
 
 @media (max-width: 1000px) { .nba-grid, .w-cols { grid-template-columns: 1fr; gap: 1.2rem; } .nba .race-grid.three { grid-template-columns: 1fr 1fr; } .bracket { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 640px) {
@@ -124,3 +126,24 @@ ol.rline li.line { display: flex; min-height: 24px; color: var(--accent); font-s
 .su-trades { list-style: none; margin: 0; padding: 0; } .su-trades li { padding: 0.8rem 0; border-bottom: 1px solid var(--border); } .su-trades li > small { color: var(--text-muted); } .su-trades li > div { display: grid; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); gap: 0.4rem 1.5rem; } .su-trades p { display: flex; gap: 0.6rem; align-items: flex-start; margin: 0.4rem 0 0; line-height: 1.5; } .su-trades p .nl { flex: none; }
 .nba .su-champ { display: flex; align-items: center; gap: 0.8rem; margin: 1rem 0; } .su-champ b { display: block; font: 800 1.6rem/1.1 var(--head); text-transform: uppercase; } .su-champ small { color: var(--text-muted); }
 .su-gone { display: grid; grid-template-columns: repeat(auto-fill, minmax(19rem, 1fr)); column-gap: 1.5rem; }
+
+/* ---------- impact, lineups, splits ---------- */
+.nba .nba-lede { max-width: 66rem; margin: 0.9rem 0 0.6rem; line-height: 1.55; color: var(--text-muted); font-size: 0.92rem; } .nba-lede b { color: var(--text-main); }
+.nba abbr { text-decoration: none; } .nba .nba-link { color: var(--accent); font-weight: 600; } .nba .nba-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+.lu { display: inline-flex; align-items: center; gap: 0.55rem; } .nt.lus td:first-child { white-space: normal; min-width: 17rem; line-height: 1.4; }
+.nt.splits tr.grp td { padding-top: 1.1rem; color: var(--accent); font: 800 0.98rem var(--head); text-transform: uppercase; text-align: left; } .nt.splits tr.grp:hover td { background: none; } .nt.splits tr.sum td { border-top: 0; }
+.nt.class td:nth-child(3), .nt.class th:nth-child(3), .nt.class td:nth-child(5), .nt.class th:nth-child(5) { text-align: left; } .nt.class td:nth-child(5) { max-width: 12rem; overflow: hidden; text-overflow: ellipsis; }
+.yr-strip { display: flex; gap: 0.2rem 1rem; overflow-x: auto; scrollbar-width: none; margin: 0.6rem 0 0.2rem; } .nba .yr-strip a { flex: none; padding: 0.5rem 0; color: var(--text-muted); font: 700 0.95rem var(--head); border-bottom: 3px solid transparent; } .nba .yr-strip a.on { color: var(--text-main); border-bottom-color: var(--accent-dark); }
+
+/* ---------- the lottery ---------- */
+.lot-four { list-style: none; margin: 1.1rem 0 0.6rem; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; text-align: center; } .lot-four li { display: grid; justify-items: center; gap: 0.35rem; } .lot-four li > small:first-child { font: 800 1.05rem var(--head); color: var(--accent); text-transform: uppercase; } .lot-four b { font: 800 1.35rem/1.05 var(--head); text-transform: uppercase; } .lot-four small { color: var(--text-muted); font-size: 0.8rem; }
+.odds { display: inline-flex; align-items: center; gap: 0.6rem; } .odds i { width: 6rem; height: 8px; background: var(--border); } .odds u { display: block; height: 100%; background: var(--accent-dark); }
+.nba .lot-line { display: flex; align-items: center; gap: 0.8rem; margin: 0.9rem 0; padding: 0.6rem 0; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+.nba a.watch-btn { text-decoration: none; } .nba .bracket.sl { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+/* ---------- the news ---------- */
+.posts { list-style: none; margin: 0; padding: 0; } .post { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 0.8rem; padding: 0.95rem 0; border-bottom: 1px solid var(--border); align-items: start; }
+.av { flex: none; width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; color: #fff; font: 800 0.92rem var(--head); letter-spacing: 0.02em; } .nl-list li > .av { flex: none; width: 34px; height: 34px; font-size: 0.78rem; }
+.post p { margin: 0.15rem 0 0; line-height: 1.5; overflow-wrap: anywhere; } .post .by { margin: 0; line-height: 1.3; } .post .by b { font-weight: 700; } .post .by svg { vertical-align: -2px; margin-left: 0.25rem; } .post .by small { color: var(--text-muted); font-size: 0.8rem; } .post .cts { display: flex; gap: 1.1rem; color: var(--text-muted); font-size: 0.78rem; margin-top: 0.4rem; }
+.post.small { gap: 0.6rem; padding: 0.7rem 0; font-size: 0.88rem; } .post.small .av { width: 30px; height: 30px; font-size: 0.68rem; } .post.small p { line-height: 1.42; } .post.small .by small { font-size: 0.74rem; }
+@media (max-width: 640px) { .lot-four { grid-template-columns: 1fr 1fr; gap: 1.2rem 0.6rem; } .odds i { width: 3rem; } .nba .bracket.sl { grid-template-columns: 1fr; } .post { gap: 0.65rem; } .av { width: 36px; height: 36px; font-size: 0.8rem; } .nt.lus td:first-child { min-width: 12.5rem; } .nba .nba-lede { font-size: 0.88rem; } }

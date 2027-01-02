@@ -8,7 +8,6 @@
 //   live       season in progress: a projected board and mock draft
 //   declared   the NCAA Tournament is over and the class has declared
 //   combine    measurements, athletic testing, shooting and interviews
-//   lottery    the order for the top 14 picks is drawn
 //   workouts   prospects visit the teams picking near them
 //   deadline   early entrants stay in or return to school
 //   complete   draft night has been held
@@ -74,7 +73,6 @@ const DraftRP = {
     { key: 'live',     label: 'Season' },
     { key: 'declared', label: 'Declarations' },
     { key: 'combine',  label: 'Combine' },
-    { key: 'lottery',  label: 'Lottery' },
     { key: 'workouts', label: 'Workouts' },
     { key: 'deadline', label: 'Deadline' },
     { key: 'complete', label: 'Draft Night' }
@@ -118,7 +116,7 @@ const DraftRP = {
     const q = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
     // A link from a player page in the NCAA RP opens that save's board.
     const linkedPlayer = q && q.get('player');
-    const pick = localBusy || (linkedPlayer && local) ? 'local'
+    const pick = localBusy || ((linkedPlayer || (q && q.get('nba'))) && local) ? 'local'
       : (pref && this.state.sources[pref]) ? pref : official ? 'official' : local ? 'local' : null;
     if (!pick) {
       this.showEmpty('The draft follows the NCAA RP. Once a season is underway — in the official universe or a save of your own — the projected board and mock draft show up here.');
@@ -180,7 +178,7 @@ const DraftRP = {
       winPct[t.school] = gp > 0 ? t.wins / gp : 0.5;
     });
     const d = u.draft;
-    const stage = this.TRACK.some(t => t.key === d.stage) ? d.stage : 'live';
+    const stage = d.stage === 'lottery' ? 'combine' : this.TRACK.some(t => t.key === d.stage) ? d.stage : 'live';
     return {
       source: 'official',
       seasonYear: u.season.year,
@@ -229,7 +227,7 @@ const DraftRP = {
     const cycle = saved.draftCycle && saved.draftCycle.year === draftYear ? saved.draftCycle : null;
     let stage;
     if (!saved.ncaaDone) stage = 'live';
-    else if (cycle) stage = cycle.stage;
+    else if (cycle) stage = cycle.stage === 'lottery' ? 'combine' : cycle.stage;
     else stage = thisDraft ? 'complete' : declared.length ? 'declared' : 'live';
     const winPct = this.buildWinPctLookup(teams, year);
 
@@ -439,7 +437,7 @@ const DraftRP = {
     const fresh = await this.loadLocal();
     this.state.sources.local = fresh;
     this.state.busy = false;
-    const views = { combine: 'combine', lottery: 'mock', workouts: 'workouts', deadline: 'master', complete: 'mock' };
+    const views = { combine: 'combine', workouts: 'workouts', deadline: 'master', complete: 'mock' };
     this.state.view = views[res.cycle.stage] || this.state.view;
     this.useSource('local', false);
     this.playStepScene(res.cycle.stage, before);
@@ -476,6 +474,11 @@ const DraftRP = {
     });
   },
 
+  // Sent here by the NBA RP for this year's draft: once it's held, back we go.
+  fromNba() {
+    try { return String(this.state.draftYear) === localStorage.getItem('bytherim-nba-draft'); } catch (e) { return false; }
+  },
+
   // ---------- Header: source switch, status line, stage track, next step ----------
 
   renderChrome() {
@@ -490,7 +493,6 @@ const DraftRP = {
         live: `${s.seasonLabel} season${c.when ? ' · ' + c.when : c.week ? ' · Week ' + c.week : ''} · projected ${s.draftYear} class`,
         declared: `${n} declared · ${s.draftYear} NBA Draft`,
         combine: `${s.draftYear} Draft Combine complete · ${n} declared`,
-        lottery: `${s.draftYear} lottery drawn · ${n} declared`,
         workouts: `${s.draftYear} team workouts under way`,
         deadline: `${n} in the ${s.draftYear} draft after the deadline`,
         complete: `${s.draftYear} NBA Draft complete · ${s.results.length} picks`
@@ -517,7 +519,6 @@ const DraftRP = {
         live: s.stage === 'live' ? `${s.seasonLabel}${c.week ? ' · Wk ' + c.week : ''}` : s.seasonLabel,
         declared: at >= 1 ? `${(c.cycle && c.cycle.deadline ? c.cycle.deadline.staying + c.cycle.deadline.returning : c.pool.length)} declared` : 'After the tournament',
         combine: c.cycle && c.cycle.combine ? `${c.cycle.combine.invited} invited` : 'Measure & test',
-        lottery: s.lottery && s.lottery.winners && s.lottery.winners[0] && at >= 3 ? `${this.shortTeam(s.lottery.winners[0].name)} pick first` : 'Every pick drawn',
         workouts: c.cycle && c.cycle.workouts ? `${c.cycle.workouts.visits} visits` : 'Team visits',
         deadline: c.cycle && c.cycle.deadline ? `${c.cycle.deadline.returning} withdrew` : 'Stay or return',
         complete: s.stage === 'complete' ? `${s.results.length} picks` : 'Two rounds'
@@ -547,7 +548,6 @@ const DraftRP = {
     if (this.hasCombine()) v.push({ key: 'combine', label: 'Combine' });
     if (this.hasWorkouts()) v.push({ key: 'workouts', label: 'Workouts' });
     v.push({ key: 'mock', label: s.stage === 'complete' ? 'Draft Results' : 'Mock Draft' });
-    if (this.lotteryField().length) v.push({ key: 'lottery', label: 'Lottery' });
     return v;
   },
   viewAvailable(key) { return this.views().some(v => v.key === key); },
@@ -566,7 +566,6 @@ const DraftRP = {
     const onClock = s.lottery && s.lottery.winners && s.lottery.winners[0] ? s.lottery.winners[0].name : null;
     const copy = {
       combine: ['The Draft Combine', `The top ${invites} declared prospects measure, test, shoot and interview in front of every team.`],
-      lottery: ['The Draft Lottery', 'The 3-2-1 lottery: every lottery pick is drawn. Find out who picks first.'],
       workouts: ['Team Workouts', 'Prospects visit the teams picking near them — and every front office runs its workouts differently.'],
       deadline: ['The Withdrawal Deadline', 'Early entrants weigh what they heard at the combine and in workouts: stay in the draft, or go back to school.'],
       complete: ['Draft Night', `Sixty picks.${onClock ? ` The ${onClock} are on the clock.` : ''}`]
@@ -576,6 +575,11 @@ const DraftRP = {
       el.innerHTML = `<div class="cycle-bar rp-rise">
         <div class="cycle-bar-text"><span class="cycle-kicker">Next up</span><b>${title}</b><span>${text}</span></div>
         <button class="sim-btn cycle-go" ${s.busy ? 'disabled' : ''} onclick="DraftRP.runNextStep()">${s.busy ? 'Working…' : next.verb}</button>
+      </div>`;
+    } else if (s.source === 'local' && s.stage === 'complete' && this.fromNba()) {
+      el.innerHTML = `<div class="cycle-bar done rp-rise">
+        <div class="cycle-bar-text"><span class="cycle-kicker">Draft night is over</span><b>Back to the NBA</b><span>The rookies join their teams, and the summer goes on.</span></div>
+        <a class="sim-btn cycle-go" href="./nba.html#/offseason/draft">Back to the NBA RP &rarr;</a>
       </div>`;
     } else if (s.source === 'local' && s.stage === 'complete') {
       el.innerHTML = `<div class="cycle-bar done rp-rise">
@@ -656,12 +660,6 @@ const DraftRP = {
 
   regenerateMock() { this.buildMock(); this.render(); },
 
-  redrawLottery() {
-    this.state.mockSeed++;
-    this.buildMock();
-    this.render();
-  },
-
   setMockTeamFilter(v) { this.state.mockTeamFilter = v; this.render(); },
   setHistoryYear(v) { this.state.historyYear = Number(v); this.state.expanded = null; this.render(); },
 
@@ -713,29 +711,14 @@ const DraftRP = {
     return hit ? this.logoFor(hit.player) : '';
   },
 
-  // ---------- The lottery ----------
-  // Every team in the draw with its odds: drawn ones with where they landed.
+  // ---------- The order ----------
+  // The teams in the lottery, which was drawn in May.
   lotteryField() {
     const s = this.state, lc = s.cycle && s.cycle.lottery;
     if (s.stage === 'complete' && !(lc && lc.field)) return [];
     return (lc && lc.field) || (s.mock && s.mock.lottery && s.mock.lottery.field) || [];
   },
-  renderLotteryView() {
-    const s = this.state, lc = s.cycle && s.cycle.lottery, drawn = !!lc;
-    const field = this.lotteryField().slice().sort((a, b) => (a.expansion ? 99 : a.seed || 98) - (b.expansion ? 99 : b.seed || 98));
-    const max = Math.max(1, ...field.map(f => f.odds || 0));
-    const at = n => field.find(f => f.pick === n);
-    const spot = n => { const f = drawn && at(n), t = f && (f.owner || f); return `<div><b>${['1st', '2nd', '3rd', '4th'][n - 1]}</b>${t ? `<img src="${this.nbaLogo(t)}" alt=""><span>${t.name}</span>` : '<span>To be drawn</span>'}</div>`; };
-    return `<div class="draft-section-head"><div><h2 class="draft-section-title">Draft Lottery</h2><p class="sub-text">${drawn ? `The ${s.draftYear} draw, and the odds each team took into it.` : `Odds if the season ended today. The ${s.draftYear} lottery is drawn here after the combine.`}</p></div></div>
-      <section class="pick-part"><h3 class="section-title">The top four</h3><div class="lot-top">${[1, 2, 3, 4].map(spot).join('')}</div></section>
-      <section class="pick-part"><h3 class="section-title">Odds for the No. 1 pick</h3>
-        <div class="table-wrapper"><table class="draft-table data-table lot-table"><thead><tr><th>Seed</th><th>Team</th><th>Record</th><th>No. 1 odds</th><th>Balls</th>${drawn ? '<th>Pick</th>' : ''}</tr></thead>
-        <tbody>${field.map(f => `<tr><td>${f.expansion ? '—' : f.seed || '—'}</td><td><div class="player-cell nba-team-cell"><img src="${this.nbaLogo(f)}" class="nba-logo-sm" alt="" onerror="this.remove()"><span class="player-name">${f.name}${f.owner ? ` <span class="player-archetype">pick owned by ${this.nick(f.owner.id)}</span>` : ''}</span></div></td>
-          <td>${f.expansion ? 'Expansion' : `${f.wins}-${f.losses}`}</td><td>${f.odds ? `<span class="lot-odds"><i><u style="width:${Math.round(f.odds / max * 100)}%"></u></i><b>${f.odds}%</b></span>` : 'Fixed'}</td><td>${f.balls || '—'}</td>${drawn ? `<td><b>${f.pick}</b></td>` : ''}</tr>`).join('')}</tbody></table></div>
-        <p class="sub-text">The 3-2-1 lottery: three balls for most teams that miss the playoffs and play-in, two for the three worst and the 9 and 10 seeds, one for the losers of the 7-8 games.${(() => { const has = new Set(field.map(f => f.seed)), top = Math.max(...field.map(f => f.seed || 0)); let gone = 0; for (let i = 1; i <= top; i++) if (!has.has(i)) gone++; return gone ? ` ${gone === 1 ? 'A seed missing from the list has' : 'Seeds missing from the list have'} forfeited this year’s first-round pick.` : ''; })()}</p></section>`;
-  },
-
-  lotteryStrip(winners, label = 'Lottery Results') {
+  lotteryStrip(winners, label = 'Top of the order') {
     if (!winners || !winners.length) return '';
     return `
       <div class="lottery-strip rp-stagger">
@@ -800,8 +783,8 @@ const DraftRP = {
       : s.stage === 'live'
       ? `A projection from the ${s.seasonLabel} season so far, drawn from every college player and international prospect, not just those who will declare. It moves as games are played.`
       : drawn
-      ? `The order drawn on lottery night${s.cycle.interest ? ', with teams leaning toward the prospects who impressed them in workouts' : ''}. Teams take the best player available, weighted toward need.`
-      : `The declared class, ordered by a projected lottery and reverse standings. Teams take the best player available, weighted toward positional need.`;
+      ? `The order set by May’s lottery${s.cycle.interest ? ', with teams leaning toward the prospects who impressed them in workouts' : ''}. Teams take the best player available, weighted toward need.`
+      : `The declared class, ordered by projected standings. Teams take the best player available, weighted toward positional need.`;
 
     return `
       <div class="draft-section-head">
@@ -812,10 +795,9 @@ const DraftRP = {
         <div class="board-actions">
           ${this.yearSelect()}
           ${this.teamFilter(s.league.slice().sort((a, b) => a.name.localeCompare(b.name)))}
-          ${drawn ? '' : `<button class="sim-btn sim-btn-secondary btn-sm" onclick="DraftRP.redrawLottery()">Re-run Lottery</button>`}
         </div>
       </div>
-      ${this.lotteryStrip(lottery.lotteryWinners, drawn ? 'Lottery Results' : 'Projected lottery')}
+      ${this.lotteryStrip(lottery.lotteryWinners, drawn ? 'Top of the order' : 'Projected order')}
       ${this.pickSections(rows, s.mock.lottery.firstRound || 30, this.lotteryField().length || 14)}${this.tradeLog(s.draftYear)}`;
   },
 
@@ -1132,7 +1114,6 @@ const DraftRP = {
       : v === 'mock' ? this.renderMockView()
       : v === 'combine' ? this.renderCombineView()
       : v === 'workouts' ? this.renderWorkoutsView()
-      : v === 'lottery' ? this.renderLotteryView()
       : this.renderMasterView();
   },
 
@@ -1421,7 +1402,9 @@ const DraftRP = {
     const rows = r.slice().sort((a, b) => (sort === 'school' ? String(a.school).localeCompare(String(b.school)) : sort === 'ppg' ? (parseFloat(b.ppg) || 0) - (parseFloat(a.ppg) || 0) : 0) || (a.boardRank || 999) - (b.boardRank || 999));
     const th = (k, t) => `<th><button type="button" class="${sort === k ? 'on' : ''}" onclick="DraftRP._backSort='${k}'; this.closest('.returning-card').outerHTML = DraftRP.returningBlock()">${t}</button></th>`;
     const logos = new Map((this.state.prospects || []).map(e => [e.player.school, this.logoFor(e.player)]));
-    const logo = n => `<img src="${logos.get(n) || `../schoollogos/${String(n || '').toLowerCase().replace(/[^a-z0-9]/g, '')}.png`}" alt="" loading="lazy" onerror="this.remove()">`;
+    const ODD = { georgiatech: 'gtech', pittsburgh: 'pitt', northcarolina: 'unc', uconn: 'connecticut', california: 'cal', southcarolina: 'scar', sandiegostate: 'sdsu', washingtonstate: 'wazzou', texaschristian: 'tcu' };
+    const file = n => { const k = String(n || '').toLowerCase().replace(/[^a-z0-9]/g, ''); return ODD[k] || k; };
+    const logo = n => `<img src="${logos.get(n) || `../schoollogos/${file(n)}.png`}" alt="" loading="lazy" onerror="this.remove()">`;
     const cap = this._backAll ? rows.length : 20;
     return `<details class="returning-card rp-rise" open>
       <summary><b>Withdrew, returning to school</b><span>${r.length} early entrants pulled out at the deadline</span></summary>
@@ -1924,28 +1907,6 @@ const DraftRP = {
         fallers.length ? { ms: 5200, bg: { photo: 'combine', blur: true }, html: C.heading('Fallers') + `<div class="cs-list">${fallers.map((r, i) => `<div class="cs-row bad cs-item" style="--d:${i * 200}ms"><span class="cs-rank">▼${Math.abs(Math.round(at(r)))}</span><span class="cs-name">${r.p.name}</span><span class="cs-meta">${story(r)}</span></div>`).join('')}</div>` } : null,
         { ms: 0, html: C.titleCard('', '<span class="small">Combine results are in</span>') }
       ], actions: [{ label: 'See the full combine', primary: true }] });
-    } else if (stage === 'lottery') {
-      const lc = s.cycle && s.cycle.lottery;
-      if (!lc) return;
-      const field = lc.field.slice().sort((a, b) => a.pick - b.pick);
-      // The picks revealed one ball at a time; expansion slots are set.
-      const top = field.filter(f => f.pick <= 4 && !f.expansion);
-      const late = field.filter(f => !top.includes(f)).reverse();
-      const size = lc.drawSize || 14;
-      const who = f => f.owner || f;
-      const via = f => (f.owner ? `via ${this.nick(f.id)}` : '');
-      const note = f => (f.expansion ? 'Expansion team' : [`${f.wins}-${f.losses}`, f.odds ? `${f.odds}% for No. 1` : '', via(f)].filter(Boolean).join(' · '));
-      const card = f => `<div class="cs-pick"><div class="cs-pick-no">No. ${f.pick}</div><div class="cs-pick-team">${logoNba(who(f))}${who(f).name}</div>
-        <div class="cs-pick-meta">${note(f)}</div></div>`;
-      // The ball is the team's number: 1 for the worst record in the draw.
-      const draw = f => `<div class="cs-draw">${C.machine([f.seed || f.pick], size)}<div class="cs-draw-result"><div class="cs-draw-wait">${f.pick === 1 ? 'The No. 1 pick' : `The No. ${f.pick} pick`}<small>goes to…</small></div>${card(f)}</div></div>`;
-      const first = top.find(f => f.pick === 1);
-      C.play({ id: 'lotteryShow', theme: 'draft', label: 'Draft Lottery', bg: { photo: 'lottery', pos: '68% center' }, scenes: [
-        { ms: 2600, html: C.titleCard(`${yr} NBA Draft`, 'Draft<br>Lottery', `${size} teams. Three, two or one ball each.`) },
-        { ms: 6000, html: C.heading(`The rest of the lottery`) + `<div class="cs-list two">${late.map((f, i) => `<div class="cs-row cs-item" style="--d:${i * 150}ms"><span class="cs-rank">${f.pick}</span>${logoNba(who(f))}<span class="cs-name">${who(f).name}</span><span class="cs-meta">${f.expansion ? 'Expansion' : via(f) || `${f.wins}-${f.losses}`}</span></div>`).join('')}</div>` },
-        ...top.filter(f => f.pick > 1).reverse().map(f => ({ ms: 4300, html: draw(f) })),
-        first ? { ms: 0, html: draw(first) } : null
-      ], actions: [{ label: 'See the order', primary: true }] });
     } else if (stage === 'workouts') {
       const visits = [];
       s.prospects.forEach(e => { const pd = this.pd(e.player); (pd && pd.workouts || []).forEach(v => visits.push({ p: e.player, v })); });
@@ -2002,7 +1963,7 @@ const DraftRP = {
     const inOffseason = s.source === 'local';
     C.play({ id: 'draftNightShow', theme: 'draft', label: 'Draft Night', bg: { photo: 'draft' }, scenes,
       actions: inOffseason && auto
-        ? [{ label: 'See every pick', run: () => {} }, { label: 'Back to the NCAA RP', primary: true, run: () => { location.href = './ncaa.html'; } }]
+        ? [{ label: 'See every pick', run: () => {} }, this.fromNba() ? { label: 'Back to the NBA RP', primary: true, run: () => { location.href = './nba.html#/offseason/draft'; } } : { label: 'Back to the NCAA RP', primary: true, run: () => { location.href = './ncaa.html'; } }]
         : [{ label: 'See every pick', primary: true }] });
   }
 };

@@ -43,7 +43,7 @@ const { boot, playSeason, ok } = require('./harness');
     ok(g0.zv === Sim.SHOT_ZONE_VERSION && g0.rimA <= g0.twoPa, 'games split by an older version are redone');
   }
   const DC = w.DraftCycle;
-  ok(DC && DC.STAGES.length === 6, 'six steps: declarations, combine, lottery, workouts, deadline, draft night');
+  ok(DC && DC.STAGES.length === 5, 'five steps: declarations, combine, workouts, deadline, draft night');
   ok(Sim.state.draftCycle && Sim.state.draftCycle.stage === 'declared' && Sim.state.draftCycle.year === Sim.state.year + 1,
     'the cycle opens at declarations when the title game ends');
   await Sim.simulateWeek();                     // season wrap-up
@@ -106,9 +106,8 @@ const { boot, playSeason, ok } = require('./harness');
   ok(withStock > without, `combine stock counts on the board for this draft only (${riser.name} +${(withStock - without).toFixed(1)})`);
 
   // ---- lottery ----
-  step();
   const lot = Sim.state.draftCycle.lottery;
-  ok(Sim.state.draftCycle.stage === 'lottery' && lot.order.length >= 62 && lot.order.length <= 64 && lot.winners.length === 4, 'lottery drawn: four winners, a 32-team order less forfeited picks');
+  ok(Sim.state.draftCycle.stage === 'combine' && DC.nextStage('lottery').key === 'workouts' && lot.order.length >= 62 && lot.order.length <= 64 && lot.winners.length === 4, 'the order is set before the combine: four winners, a 32-team order less forfeited picks');
   ok(lot.drawSize === 16 && lot.field.filter(f => f.expansion).map(f => f.pick).join() === '4,5' && lot.field.every(f => f.pick <= 18), 'sixteen teams in the draw, the expansion teams fourth and fifth');
 
   // ---- workouts ----

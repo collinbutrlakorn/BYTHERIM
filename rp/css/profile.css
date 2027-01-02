@@ -139,7 +139,7 @@ body.draft-profile-open #draftCycleBar { display: none; }
 .rx-banner small { font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.9px; opacity: 0.85; }
 .rx-banner b { font-size: 1.45rem; font-weight: 800; line-height: 1.05; text-transform: uppercase; overflow-wrap: anywhere; }
 .rx-banner-side { flex: none; margin-left: auto; align-self: center; display: flex; gap: 0.35rem; padding-right: 0.8rem; font-weight: 700; font-size: 0.82rem; text-transform: uppercase; }
-.rx-mini { width: 28px; height: 28px; object-fit: contain; background: #fff; border-radius: 50%; padding: 3px; }
+.rx-mini { width: 28px; height: 28px; object-fit: contain; filter: var(--edge-s, none); }
 
 .rx-hero { display: grid; grid-template-columns: 104px minmax(0, 1fr); grid-template-areas: "photo id" "rating rating" "info info"; column-gap: 0.85rem; row-gap: 0.75rem; padding: 0.9rem 0.8rem; background: #131823; color: #f2f4f8; }
 .rx-photo { grid-area: photo; width: 104px; height: 132px; overflow: hidden; background: #1d2431; }

@@ -60,9 +60,11 @@ function generateRawPlayerBox(player, minutesMultiplier = 1, minutes) {
   const threePar = parseFloat(exp.threePar) || 0.3;
   const threePPct = parseFloat(exp.threePPct) || 0.33;
   const twoPPct = parseFloat(exp.twoPPct) || 0.5;
-  // The percentages he shoots tonight.
+  // The percentages he shoots tonight. The three has a swing of its own on
+  // top: the same shooter goes 6 of 9 one night and 0 of 7 the next.
   const tonight = (p, shift) => Math.min(0.97, Math.max(0.03, p + shift));
-  const threeTonight = tonight(threePPct, form), twoTonight = tonight(twoPPct, form * 0.5), ftTonight = tonight(ftPct, form * 0.25);
+  const deep = tri() * (0.27 + 0.3 * spread.form);
+  const threeTonight = tonight(threePPct, form + deep), twoTonight = tonight(twoPPct, form * 0.5), ftTonight = tonight(ftPct, form * 0.25);
 
   // Work backwards from expected points to expected shot volume.
   // Points from the field = total points minus free-throw points. Split
@@ -470,7 +472,9 @@ function solveTeamLine(raw, score, poss, orbRate, rnd) {
   let ftm = sumKey(raw, 'ftm');
   const r2a = sumKey(raw, 'twoPa'), r3a = sumKey(raw, 'threePa');
   const p2 = Math.min(0.68, Math.max(0.36, r2a ? sumKey(raw, 'twoPm') / r2a : 0.5));
-  const p3 = Math.min(0.48, Math.max(0.2, r3a ? sumKey(raw, 'threePm') / r3a : 0.33));
+  // Some nights everything from deep goes in, and some nights nothing does.
+  const rain = Math.exp((rnd() + rnd() + rnd() - 1.5) * 0.38);
+  const p3 = Math.min(0.62, Math.max(0.1, (r3a ? sumKey(raw, 'threePm') / r3a : 0.33) * rain));
   const par = Math.min(0.6, Math.max(0.12, (r2a + r3a) ? r3a / (r2a + r3a) : 0.37));
   let oreb = 10, fga = 0, threePa = 0, twoPa = 0, threePm = 0, twoPm = 0;
   for (let iter = 0; iter < 4; iter++) {
@@ -480,7 +484,7 @@ function solveTeamLine(raw, score, poss, orbRate, rnd) {
     const need = Math.max(0, score - ftm);
     const expected = 2 * twoPa * p2 + 3 * threePa * p3;
     const m = expected > 0 ? need / expected : 1;
-    threePm = Math.max(0, Math.min(threePa, Math.round(threePa * Math.min(0.62, p3 * m))));
+    threePm = Math.max(0, Math.min(threePa, Math.round(threePa * Math.min(0.68, p3 * m))));
     // Points from twos must be even: trade a three or a free throw to fix parity.
     if ((need - 3 * threePm) % 2 !== 0) {
       if (threePm > 0 && (threePm < threePa ? rnd() < 0.5 : true)) threePm--;
@@ -526,7 +530,7 @@ function dealTeamLine(raw, line, dreb, oppTov, oppTwoMiss, oppFta, rnd, touch) {
   // which is what kept efficient bigs from ever shooting like themselves.)
   const prior = (i, j, dflt) => { const v = touch && touch[i] ? Number(touch[i][j]) : NaN; return v > 0 && v < 1 ? v : dflt; };
   const t2 = idx.map(i => (raw[i].twoPm + prior(i, 0, 0.5) * 4) / (raw[i].twoPa + 4));
-  const t3 = idx.map(i => (raw[i].threePm + prior(i, 1, 0.34) * 4) / (raw[i].threePa + 4));
+  const t3 = idx.map(i => (raw[i].threePm + prior(i, 1, 0.34)) / (raw[i].threePa + 1));
   const twoPm = dealMakes(line.twoPm, twoPa, t2, rnd);
   const threePm = dealMakes(line.threePm, threePa, t3, rnd);
   // Whatever makes couldn't be placed (every shooter full) go to anyone with room.

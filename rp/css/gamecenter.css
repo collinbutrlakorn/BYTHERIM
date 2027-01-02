@@ -32,10 +32,10 @@ body.gc-open { overflow: hidden; }
 .gc-team em { margin-left: auto; font: 800 clamp(2.2rem, 6vw, 3.6rem)/1 'Barlow Semi Condensed', sans-serif; font-variant-numeric: tabular-nums; }
 .gc-team.home em { margin-left: 0; margin-right: auto; }
 .gc-team.behind em { opacity: 0.62; }
-.gc-disc { flex: none; width: var(--n); height: var(--n); border-radius: 50%; background: #fff; display: inline-grid; place-items: center; overflow: hidden; }
-.gc .gc-disc img { width: 76%; height: 76%; object-fit: contain; margin: 0; }
+.gc-disc { flex: none; width: var(--n); height: var(--n); display: inline-grid; place-items: center; }
+.gc .gc-disc img { width: 100%; height: 100%; object-fit: contain; margin: 0; filter: var(--edge); }
 .gc-disc.none { background: none; width: 20px; height: 20px; }
-.gc-disc:empty:not(.none) { background: rgba(255, 255, 255, 0.2); }
+.gc-disc:empty:not(.none) { border-radius: 50%; background: rgba(255, 255, 255, 0.2); }
 
 /* ---------- the clock and its controls ---------- */
 .gc-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.2rem 1.8rem; padding: 0.5rem 0; }
