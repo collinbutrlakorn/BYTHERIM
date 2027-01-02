@@ -228,20 +228,42 @@ const RPProfile = (() => {
     const now = (d.seasons[d.seasons.length - 1] || {}).stats || {};
     const tiles = num(now.gp) > 0 ? card('Advanced', `<div class="stat-tiles">${[['bpm', 'BPM'], ['tsPct', 'True shooting'], ['usg', 'Usage'], ['ortg', 'Off. rating'], ['drtg', 'Def. rating'], ['trbPct', 'Rebound %'], ['astPct', 'Assist %'], ['tovPct', 'Turnover %']].filter(x => has(now[x[0]])).map(([k, l]) => `<div><span>${l}</span><b>${now[k]}</b></div>`).join('')}</div>`) : '';
     return `<div class="pf-cols"><div>${bio ? card('Bio', `<dl class="pf-bio">${bio}</dl>`) : ''}</div>
-      <div>${summaryTable(d) ? card('This season', summaryTable(d)) : ''}${zoneBars(now)}</div></div>
+      <div>${summaryTable(d) ? card('This season', summaryTable(d)) : ''}${zoneBars(now, d.zones)}</div></div>
       ${tiles}
       ${stats}
       ${recent.length ? card('Recent games', gameTable(recent, true), '<button type="button" class="pf-link" onclick="RPProfile.tab(this, \'log\')">All games &rarr;</button>') : ''}`;
   }
 
-  // How well he shoots from each area, as bars.
-  function zoneBars(st) {
+  // How well he shoots from each area. The bars are percentiles among
+  // everyone at his position (d.zones); without them, his percentages.
+  const ord = n => `${n}${n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th'}`;
+  function zoneBars(st, z) {
     if (!num(st.gp) || st.rimFg === undefined) return '';
-    const ft = num(st.fta) ? [['Free throw', st.ftPct, st.fta]] : [];
-    const rows = [['At the rim', st.rimPct, st.rimA], ['Mid-range', st.midPct, st.midA], ['Three', st.threePPct, st.threePa], ...ft, ['Dunks', st.dunkPct, st.dunkA]]
-      .filter(r => num(r[2]) > 0 && has(r[1]));
+    const ft = num(st.fta) ? [['Free throw', 'ftPct', 'fta']] : [];
+    const rows = [['At the rim', 'rimPct', 'rimA'], ['Mid-range', 'midPct', 'midA'], ['Three', 'threePPct', 'threePa'], ...ft, ['Dunks', 'dunkPct', 'dunkA']]
+      .filter(r => num(st[r[2]]) > 0 && has(st[r[1]]));
     if (!rows.length) return '';
-    return card('Shooting by area', `<ul class="pf-zones">${rows.map(([l, p, a]) => { const v = Math.round(parseFloat(p) * 1000) / 10; return `<li><span>${l}</span><i><u style="width:${Math.max(0, Math.min(100, v))}%"></u></i><b>${v.toFixed(1)}%</b><small>${a} a game</small></li>`; }).join('')}</ul>`);
+    const pc = k => Math.round(parseFloat(st[k]) * 1000) / 10;
+    if (!z) return card('Shooting by area', `<ul class="pf-zones">${rows.map(([l, p, a]) => `<li><span>${l}</span><i><u style="width:${Math.max(0, Math.min(100, pc(p)))}%"></u></i><b>${pc(p).toFixed(1)}%</b><small>${st[a]} a game</small></li>`).join('')}</ul>`);
+    return card('Shooting by area', `<small class="h2-note">Percentile among ${esc(z.among)}</small><ul class="pf-zones pctl">${rows.filter(r => r[1] !== 'dunkPct').map(([l, p, a]) => { const q = z.at[p]; return `<li><span>${l}<small>${st[a]} a game</small></span><i>${q == null ? '' : `<u style="width:${Math.max(2, q)}%"></u>`}</i><b>${pc(p).toFixed(1)}%</b><em>${q == null ? '–' : ord(q)}</em></li>`; }).join('')}</ul>`);
+  }
+
+  // Where each of his shooting percentages stands among the players at his
+  // position who shoot from there, 1 to 99.
+  const ZONES = { rimPct: ['rimA', 0.8], midPct: ['midA', 0.5], threePPct: ['threePa', 0.8], ftPct: ['fta', 0.8] };
+  const PLURAL = { PG: 'point guards', SG: 'shooting guards', SF: 'small forwards', PF: 'power forwards', C: 'centers' };
+  function zoneRanks(player, peers, who = '') {
+    const st = player.stats || {}, same = (peers || []).filter(p => p !== player && p.id !== player.id && p.pos === player.pos && p.stats && num(p.stats.gp) > 0);
+    if (!num(st.gp) || same.length < 12) return null;
+    const most = same.reduce((m, p) => Math.max(m, num(p.stats.gp)), 0), at = {};
+    Object.entries(ZONES).forEach(([k, [a, need]]) => {
+      if (!has(st[k]) || num(st[a]) * num(st.gp) < 5) return;
+      const v = num(st[k]), all = same.filter(p => num(p.stats.gp) >= most * 0.3 && num(p.stats[a]) >= need && has(p.stats[k])).map(p => num(p.stats[k]));
+      if (all.length < 8) return;
+      const q = (all.filter(x => x < v).length + all.filter(x => x === v).length / 2) / all.length;
+      at[k] = Math.max(1, Math.min(99, Math.round(q * 100)));
+    });
+    return { at, among: `${who}${PLURAL[player.pos] || 'players at his position'}` };
   }
 
   function gameTable(games, brief) {
@@ -434,7 +456,7 @@ const RPProfile = (() => {
   // Start again from the first tab the next time anyone is opened.
   const reset = () => { view.id = null; };
 
-  return { render, tab, seg, reset, career, shortAward, awardPill, hsRecord };
+  return { render, tab, seg, reset, career, shortAward, awardPill, hsRecord, zoneRanks };
 })();
 
 if (typeof module !== 'undefined' && module.exports) module.exports = RPProfile;

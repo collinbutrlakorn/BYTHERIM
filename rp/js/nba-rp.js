@@ -30,6 +30,7 @@
     // ---------- opening the page ----------
     async start() {
       this.dbx = this.openDb();
+      if (root.NBAMoments) NBAMoments.UI = this;
       const main = $('main');
       main.addEventListener('click', e => this.click(e));
       main.addEventListener('change', e => this.change(e));
@@ -88,18 +89,26 @@
       let d;
       try { d = JSON.parse(await file.text()); } catch (e) { return this.askFile('That file couldn’t be read.'); }
       if (!d || d.kind !== 'bytherim-nba-rp' || !(d.players || []).length || (d.teams || []).length !== 30) return this.askFile('That isn’t an NBA RP roster file.');
-      const had = !!this.L;
-      if (had && !confirm('Use this file and start the NBA season over?')) return;
+      // The same season's file, sent again: everyone's details change and the
+      // games already played stay.
+      const keep = !!this.L && this.L.season === d.season && this.L.date != null && confirm('Keep your season and update the players? Cancel to start the season over instead.');
+      if (this.L && !keep && this.L.date != null && !confirm('Start the NBA season over with this file?')) return;
       this.data = d; await this.keep('rosters', d);
       let warn = '';
       if (root.Cloud && Cloud.admin) await Cloud.putBlob(ROSTERS, JSON.stringify(d)).catch(e => { console.warn('Saving the rosters:', e); warn = 'The rosters were saved in this browser only.'; });
       $('simWeekBtn').hidden = false; $('nbaMenuBtn').hidden = false;
-      await this.readNcaa(); await this.fresh(); this.note = warn;
+      await this.readNcaa();
+      if (keep) { this.update(d); await this.keep('league', this.L); } else await this.fresh();
+      this.note = warn;
       location.hash = '#/'; this.render();
+    },
+    update(d) {
+      d.players.concat(d.fa || []).forEach(n => { const p = this.L.players[n.id]; if (p) ['ht', 'wt', 'ws', 'dob', 'col', 'hist', 'hon'].forEach(k => { if (n[k] !== undefined) p[k] = n[k]; }); });
+      this.cache = {};
     },
     async fresh() {
       this.L = S.create(this.data, { link: this.ncaa ? this.ncaa.id : null, now: Date.now() });
-      this.cache = {}; this.view = null;
+      this.cache = {}; this.view = null; this.opened = false;
       if (this.dbx) await this.dbx.games.clear();
       await this.follow(); await this.keep('league', this.L);
     },
@@ -154,14 +163,17 @@
       if (this.busy || !this.L) return;
       const first = S.nextDate(this.L);
       if (first == null) return;
+      // The season opens with its own scene, once.
+      if (this.L.date == null && !this.opened && root.NBAMoments && NBAMoments.on()) { this.opened = true; NBAMoments.opener(() => this.play(to, opts)); return; }
       this.busy = true; this.note = ''; this.bar();
-      const t = to == null ? first : to;
+      const t = to == null ? first : to, seen = (this.L.moments || []).length;
       if (to != null) await this.veil('Simulating…');
       try { await this.run(t); } catch (e) { console.error('Playing the NBA day:', e); this.note = `Couldn’t sim: ${e.message || e}`; }
       await this.veil('');
       this.view = this.L.date;
       if (opts.then) location.hash = opts.then; else if (location.hash.replace(/^#\/?/, '').startsWith('game/')) location.hash = '#/';
       this.render();
+      if (root.NBAMoments && !/\/watch$/.test(location.hash)) NBAMoments.after((this.L.moments || []).slice(seen), to != null, this.L.date);
       // College and high school play the same dates.
       await this.readNcaa();
       if (this.linked() && this.ncaa.next != null && this.ncaa.next <= t) { this.note = 'College is playing…'; this.bar(); await this.pullNcaa(t); if (this.note === 'College is playing…') this.note = ''; }
@@ -198,6 +210,8 @@
       else if (b.id === 'nbaMenuBtn') this.menu();
       else if (a === 'restart') { this.menu(false); if (confirm('Start the 2028-29 NBA season over? Every result so far is erased.')) this.fresh().then(() => this.go('#/')); }
       else if (a === 'newfile') { this.menu(false); const i = document.createElement('input'); i.type = 'file'; i.accept = '.json,application/json'; i.onchange = () => i.files[0] && this.takeFile(i.files[0]); i.click(); }
+      else if (a === 'scene') { const m = v === 'tipoff' ? { k: 'tipoff' } : this.L.moments[+v]; if (m) NBAMoments.play([m]); }
+      else if (a === 'scenes') { Cutscene.setEnabled(!Cutscene.enabled()); this.menu(true); }
       else if (a === 'up') this.backup(); else if (a === 'down') this.restore();
     },
     change(e) {
@@ -217,7 +231,7 @@
     },
     menu(on) {
       const m = $('nbaMenu'), open = on == null ? !m.classList.contains('open') : on;
-      if (open) m.innerHTML = `<div class="app-menu-group"><span class="app-menu-label">Save</span><button type="button" data-act="up">Save to my account</button><button type="button" data-act="down">Load from my account</button><p class="app-menu-note" id="nbaMenuNote">${this.L && this.linked() ? 'Moves with your NCAA RP save.' : 'Not tied to an NCAA RP save.'}</p></div><div class="app-menu-group"><span class="app-menu-label">League</span><button type="button" data-act="newfile">Use a new roster file</button><button type="button" data-act="restart">Start the season over</button></div>`;
+      if (open) m.innerHTML = `<div class="app-menu-group"><span class="app-menu-label">Save</span><button type="button" data-act="up">Save to my account</button><button type="button" data-act="down">Load from my account</button><p class="app-menu-note" id="nbaMenuNote">${this.L && this.linked() ? 'Moves with your NCAA RP save.' : 'Not tied to an NCAA RP save.'}</p></div><div class="app-menu-group"><span class="app-menu-label">League</span><button type="button" data-act="scenes">Cutscenes: ${root.Cutscene && Cutscene.enabled() ? 'On' : 'Off'}</button><button type="button" data-act="newfile">Add a new roster file</button><button type="button" data-act="restart">Start the season over</button></div>`;
       m.classList.toggle('open', open); $('nbaMenuBtn').setAttribute('aria-expanded', open);
     },
     cloudPath() { return root.Cloud && Cloud.user && Cloud.admin ? `league/nbarp-${Cloud.user.uid}` : null; },
@@ -573,16 +587,24 @@
       return `${this.h1('Players', `${list.length} players`)}<div class="nba-filter"><input type="search" name="q" data-act="pf" value="${esc(f.q)}" placeholder="Search by name" aria-label="Search by name">${sel('team', [['', 'All teams'], ...S.ids().map(t => [t, S.info(t).name])])}${sel('pos', [['', 'All positions'], ...['PG', 'SG', 'SF', 'PF', 'C'].map(x => [x, x])])}${sel('who', [['', 'Everyone'], ['rook', 'Rookies'], ['inj', 'Injured'], ['fa', 'Free agents']])}</div>${this.table(['Player', 'Team', 'Pos', 'Age', 'GP', 'Pts', 'Reb', 'Ast', 'FG%', '3P%', 'Salary'], list.slice(0, 120).map(([p, x]) => this.tr([this.pl(p.id), S.info(p.t) ? `<a class="tl" href="#/team/${p.t}">${this.logo(p.t, 20)}<span>${p.t}</span></a>` : 'FA', p.pos, p.age, x.gp || 0, f1(x.pts), f1(x.reb), f1(x.ast), pcs(x.fg), pcs(x.p3), money(p.sal && p.sal[0])])))}${list.length > 120 ? '<p class="nba-note">Showing the first 120. Search or filter for the rest.</p>' : ''}`;
     },
     plain: s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(),
+    // Everything he has won: real honors from the roster file, then this
+    // season's. [name, [years]], each year the one the season ends in.
     honors(p) {
-      const L = this.L, out = [], A = L.awards, yr = L.label;
-      (L.seasons || []).forEach(s => { [['mvp', 'Most Valuable Player'], ['fmvp', 'Finals MVP'], ['dpoy', 'Defensive Player of the Year'], ['roy', 'Rookie of the Year']].forEach(([k, n]) => { if (s[k] === p.n && s.y !== yr) out.push([n, s.y]); }); });
-      if (L.star) { if ([...L.star.east, ...L.star.west].includes(p.id)) out.push(['All-Star starter', yr]); else if (L.star.res && [...L.star.res.east, ...L.star.res.west].includes(p.id)) out.push(['All-Star', yr]); if (L.star.mvp === p.id) out.push(['All-Star Game MVP', yr]); if (L.star.sat && L.star.sat.three.f[0].id === p.id) out.push(['3-Point Contest', yr]); if (L.star.sat && L.star.sat.dunk[0].id === p.id) out.push(['Dunk Contest', yr]); }
-      if (A) { [['mvp', 'Most Valuable Player'], ['dpoy', 'Defensive Player of the Year'], ['roy', 'Rookie of the Year'], ['smoy', 'Sixth Man of the Year'], ['mip', 'Most Improved Player']].forEach(([k, n]) => { if (A[k][0] && A[k][0].id === p.id) out.push([n, yr]); }); [['nba', 'All-NBA'], ['def', 'All-Defensive'], ['rook', 'All-Rookie']].forEach(([k, n]) => A[k].forEach((l, i) => { if (l.includes(p.id)) out.push([`${n} ${['First', 'Second', 'Third'][i]} Team`, yr]); })); }
-      if (L.po && L.po.champ && p.t === L.po.champ && p.ct !== 'T') out.push(['NBA champion', yr]);
-      if (L.po) L.po.series.forEach(s => { if (s.mvp && s.mvp.id === p.id) out.push([s.r === 3 ? 'Finals MVP' : `${s.c} finals MVP`, yr]); });
-      const w = L.weeks.filter(x => x.id === p.id).length; if (w) out.push([`Player of the Week${w > 1 ? ` (${w} times)` : ''}`, yr]);
+      const L = this.L, A = L.awards, y = L.season + 1, m = new Map(), add = (n, yr) => { const l = m.get(n) || m.set(n, []).get(n); if (!l.includes(yr)) l.push(yr); };
+      const order = ['NBA champion', 'Most Valuable Player', 'Finals MVP', 'All-Star', 'All-NBA First Team', 'All-NBA Second Team', 'All-NBA Third Team', 'Defensive Player of the Year', 'All-Defensive First Team', 'All-Defensive Second Team', 'Rookie of the Year', 'Sixth Man of the Year', 'Most Improved Player'];
+      order.forEach(n => m.set(n, []));
+      (p.hon || []).forEach(([n, l]) => l.forEach(v => add(n, v)));
+      if (!p.hon) (L.seasons || []).forEach(s => [['mvp', 'Most Valuable Player'], ['fmvp', 'Finals MVP'], ['dpoy', 'Defensive Player of the Year'], ['roy', 'Rookie of the Year']].forEach(([k, n]) => { if (s[k] === p.n && s.y !== L.label) add(n, +s.y.slice(0, 4) + 1); }));
+      if (L.star) { const st = L.star, res = st.res || { east: [], west: [] }; if ([...st.east, ...st.west, ...res.east, ...res.west].includes(p.id)) add('All-Star', y); if (st.mvp === p.id) add('All-Star Game MVP', y); if (st.sat && st.sat.three.f[0].id === p.id) add('3-Point Contest', y); if (st.sat && st.sat.dunk[0].id === p.id) add('Dunk Contest', y); }
+      if (A) { [['mvp', 'Most Valuable Player'], ['dpoy', 'Defensive Player of the Year'], ['roy', 'Rookie of the Year'], ['smoy', 'Sixth Man of the Year'], ['mip', 'Most Improved Player']].forEach(([k, n]) => { if (A[k][0] && A[k][0].id === p.id) add(n, y); }); [['nba', 'All-NBA'], ['def', 'All-Defensive'], ['rook', 'All-Rookie']].forEach(([k, n]) => A[k].forEach((l, i) => { if (l.includes(p.id)) add(`${n} ${['First', 'Second', 'Third'][i]} Team`, y); })); [['pts', 'Scoring champion'], ['reb', 'Rebounding champion'], ['ast', 'Assists champion'], ['stl', 'Steals leader'], ['blk', 'Blocks leader']].forEach(([k, n]) => { if (A.lead[k] && A.lead[k][0] === p.id) add(n, y); }); }
+      if (L.po) { if (L.po.champ && p.t === L.po.champ) add('NBA champion', y); L.po.series.forEach(s => { if (s.mvp && s.mvp.id === p.id) add(s.r === 3 ? 'Finals MVP' : `${s.c} finals MVP`, y); }); }
+      const out = [...m].filter(x => x[1].length).map(([n, l]) => [n, this.years(l.sort((a, b) => a - b)), l.length]);
+      const mo = (L.months || []).filter(x => x.win.some(w => w.id === p.id)).map(x => x.name), ro = (L.months || []).filter(x => x.rook.some(w => w.id === p.id)).map(x => x.name), wk = L.weeks.filter(x => x.id === p.id).length;
+      if (mo.length) out.push(['Player of the Month', mo.join(', '), mo.length]); if (ro.length) out.push(['Rookie of the Month', ro.join(', '), ro.length]); if (wk) out.push(['Player of the Week', L.label, wk]);
       return out;
     },
+    // [2015, 2016, 2017, 2019] -> "2015–17, 2019"
+    years(l) { const o = []; l.forEach(y => { const r = o[o.length - 1]; if (r && r[1] === y - 1) r[1] = y; else o.push([y, y]); }); return o.map(([a, b]) => (a === b ? a : b === a + 1 ? `${a}, ${b}` : `${a}–${String(b).slice(2)}`)).join(', '); },
     async player(id, tab) {
       const L = this.L, p = L.players[id];
       if (!p) return '<p class="nba-none">No player by that name.</p>';
@@ -593,12 +615,23 @@
       if (tab === 'contract') return head + tabs + this.pDeal(p);
       if (tab === 'log') return head + tabs + await this.pLog(p);
       const born = p.dob ? (() => { const d = dt(Date.parse(`${p.dob}T00:00:00Z`)); return `${MON[d.getUTCMonth()]} ${d.getUTCDate()}, ${d.getUTCFullYear()}`; })() : '', H = this.honors(p);
-      const bio = [['Age', p.age], ['Born', born], ['Height', p.ht ? this.ht(p) : ''], ['Weight', p.wt ? `${Math.round(p.wt)} lbs` : ''], ['From', p.col], ['Drafted', p.dr ? `${p.dr[0]}, No. ${p.dr[1]}, ${(S.info(p.dr[2]) || {}).short || p.dr[2]}` : ''], ['NBA season', p.exp ? ord(p.exp + 1) : 'Rookie'], ['Contract', p.sal ? `${money(p.sal[0])}, through ${this.through(p)}` : 'Free agent'], ['Health', p.inj ? S.outlook(L, p) : 'Healthy']].filter(z => z[1] !== '' && z[1] != null);
-      const zones = x ? `<section>${this.h2('Shooting by area')}<ul class="pf-zones">${[['At the rim', 'rim', 'rima'], ['Mid-range', 'mid', 'mida'], ['Corner three', 'cor', 'cora'], ['Above the break', 'abv', 'abva']].map(([n, k, a]) => `<li><span>${n}</span><i><u style="width:${(x[k] || 0) * 100}%"></u></i><b>${x[k] == null ? '–' : `${Math.round(x[k] * 100)}%`}</b><small>${f1(x[a])} a game</small></li>`).join('')}</ul></section>` : '';
+      const bio = [['Age', p.age], ['Born', born], ['Height', p.ht ? this.ht(p) : ''], ['Weight', p.wt ? `${Math.round(p.wt)} lbs` : ''], ['Wingspan', p.ws ? `${p.ws.replace('-', '′')}″` : ''], ['From', p.col], ['Drafted', p.dr ? `${p.dr[0]}, No. ${p.dr[1]}, ${(S.info(p.dr[2]) || {}).short || p.dr[2]}` : ''], ['NBA season', p.exp ? ord(p.exp + 1) : 'Rookie'], ['Contract', p.sal ? `${money(p.sal[0])}, through ${this.through(p)}` : 'Free agent'], ['Health', p.inj ? S.outlook(L, p) : 'Healthy']].filter(z => z[1] !== '' && z[1] != null);
+      const many = { PG: 'point guards', SG: 'shooting guards', SF: 'small forwards', PF: 'power forwards', C: 'centers' }[p.pos];
+      const zones = x ? `<section>${this.h2('Shooting by area', `<small class="h2-note">Percentile among ${many}</small>`)}<ul class="pf-zones pctl">${[['At the rim', 'rim', 'rima'], ['Mid-range', 'mid', 'mida'], ['Corner three', 'cor', 'cora'], ['Above the break', 'abv', 'abva']].map(([n, k, a]) => { const q = this.zonePct(p, x, k, a); return `<li><span>${n}<small>${f1(x[a])} a game</small></span><i>${q == null ? '' : `<u style="width:${Math.max(2, q)}%"></u>`}</i><b>${x[k] == null ? '–' : `${(x[k] * 100).toFixed(1)}%`}</b><em>${q == null ? '–' : ord(q)}</em></li>`; }).join('')}</ul></section>` : '';
       const games = x ? (await this.teamGames(p.t)).filter(g => [...g.r.home.lines, ...g.r.away.lines].some(l => l.id === id)).slice(-5).reverse() : [];
       return `${head}${tabs}<div class="col-2 first"><section>${this.h2('Bio')}<dl class="pf-bio">${bio.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl></section>${zones || (H.length ? this.honorBox(H) : '')}</div><section>${this.h2('Season by season')}${this.career(p)}</section>${x ? `<section>${this.h2('Advanced')}<div class="stat-tiles">${[['per', 'PER'], ['ts', 'True shooting'], ['usg', 'Usage'], ['net', 'Net rating'], ['onoff', 'On/off']].map(([k, n]) => `<div><span>${n}</span><b>${T.show(k, x[k])}</b><small>${this.pRank(k, id)}</small></div>`).join('')}</div></section>` : ''}<div class="col-2">${zones && H.length ? this.honorBox(H) : ''}${games.length ? `<section>${this.h2('Last games', `<a class="nba-more" href="#/player/${id}/log">All</a>`)}${this.logTable(games, p)}</section>` : ''}</div>`;
     },
-    honorBox(H) { return `<section>${this.h2('Honors')}<ul class="line-list">${H.map(([n, y]) => `<li><span>${n}</span><b>${y}</b></li>`).join('')}</ul></section>`; },
+    // Where his percentage from one area stands among everyone at his
+    // position who shoots from there, 1 to 99.
+    zonePct(p, x, k, a) {
+      if (x[k] == null) return null;
+      const X = this.lines(), L = this.L, most = Math.max(...S.ids().map(t => L.teams[t].rec.w + L.teams[t].rec.l)), need = { rima: 1, mida: 0.6, cora: 0.25, abva: 0.6 }[a];
+      const all = Object.keys(X).filter(i => i !== p.id && L.players[i].pos === p.pos && X[i].gp >= most * 0.3 && X[i][a] >= need && X[i][k] != null).map(i => X[i][k]);
+      if (all.length < 8 || x[a] * x.gp < 5) return null;
+      const under = all.filter(v => v < x[k]).length, same = all.filter(v => v === x[k]).length;
+      return Math.max(1, Math.min(99, Math.round((under + same / 2) / all.length * 100)));
+    },
+    honorBox(H) { return `<section>${this.h2('Honors')}<ul class="line-list hon">${H.map(([n, y, c]) => `<li><span>${c > 1 ? `${c}× ` : ''}${esc(n)}</span><b>${y}</b></li>`).join('')}</ul></section>`; },
     pRank(k, id) { const X = this.lines(), L = this.L, l = Object.keys(X).filter(i => { const t = L.teams[L.players[i].t]; return t && X[i].min >= 20 && X[i].gp >= (t.rec.w + t.rec.l) * 0.5; }).sort((a, b) => X[b][k] - X[a][k]), n = l.indexOf(id); return n < 0 ? '' : `${ord(n + 1)} among regulars`; },
     career(p) {
       const x = this.lines()[p.id], po = p.pst.gp ? T.line(this.L, p, p.pst, T.league(this.L, 'pst'), 'pst') : null, rows = (p.hist || []).concat(x ? [{ ...x, y: this.L.label, t: p.t }] : []);
@@ -726,7 +759,8 @@
       const X = this.lines(), sec = c => { const k = c.toLowerCase(), l = st[k].map(i => [i, 1]).concat(((st.res || {})[k] || []).map(i => [i, 0])), subs = (st.subs || {})[k] || []; return `<section>${this.h2(c)}${this.table(['Player', 'Pts', 'Reb', 'Ast'], l.map(([i, s], n) => this.tr([`${this.logo(L.players[i].t, 22)} ${this.pl(i)}`, f1(X[i].pts), f1(X[i].reb), f1(X[i].ast)], n === 4 ? 'cut' : '')))}${subs.length ? `<p class="nba-note">Injury replacements: ${subs.map(i => this.pl(i)).join(', ')}</p>` : ''}</section>`; };
       return `<div class="col-2">${sec('East')}${sec('West')}</div>`;
     },
-    async awards() {
+    async awards(tab) {
+      if (tab === 'voting') return this.voting();
       const L = this.L, A = L.awards, X = this.lines(), D = S.dates(L.season);
       let h = this.h1('Awards', L.label);
       if (A) {
@@ -735,8 +769,18 @@
         h += `<div class="col-3">${[['nba', 'All-NBA', 3], ['def', 'All-Defensive', 2], ['rook', 'All-Rookie', 2]].map(([k, n, c]) => `<section>${this.h2(n)}${Array.from({ length: c }, (_, i) => `<h3 class="nba-h3">${['First', 'Second', 'Third'][i]} team</h3><ul class="nl-list tight">${A[k][i].map(id => `<li>${this.logo(L.players[id].t, 22)}<span>${this.pl(id)}</span></li>`).join('')}</ul>`).join('')}</section>`).join('')}</div>`;
       } else h += `<p class="nba-none">Awards are voted on after the last day of the regular season, ${Cal.short(D.end)}. <a class="nba-more" href="#/race/awards">See the races</a></p>`;
       if (L.star) h += `<section>${this.h2('All-Star', L.star.done ? `<a class="nba-more" href="#/game/${L.season}-star">The game</a>` : '')}${L.star.done ? `<p class="nba-note">${L.star.score[0] > L.star.score[1] ? 'East' : 'West'} won ${Math.max(...L.star.score)}–${Math.min(...L.star.score)}. MVP: ${this.pl(L.star.mvp)}.</p>` : ''}${this.starTeams()}</section>${L.star.sat ? this.starDay(D.star - DAY) : ''}`;
+      else if ((L.votes || []).length) h += `<section>${this.h2('All-Star voting', '<a class="nba-more" href="#/awards/voting">Full count</a>')}${this.voteCols(L.votes[L.votes.length - 1], 5)}</section>`;
+      if (L.star && (L.votes || []).length) h += '<p><a class="nba-more" href="#/awards/voting">All-Star voting, count by count</a></p>';
+      if ((L.months || []).length) h += `<section>${this.h2('Players of the month')}${this.table(['Month', 'East', 'West', 'East rookie', 'West rookie'], L.months.slice().reverse().map(m => { const c = (l, k) => { const w = l.find(x => x.c === k); return w ? `${this.logo(L.players[w.id].t, 20)} ${this.pl(w.id)} <small>${w.line.map(v => v.toFixed(1)).join(' / ')}</small>` : '–'; }; return this.tr([m.name, c(m.win, 'East'), c(m.win, 'West'), c(m.rook, 'East'), c(m.rook, 'West')]); }), 'words')}</section>`;
       if (L.weeks.length) h += `<section>${this.h2('Players of the week')}${this.table(['Week of', 'East', 'West'], [...new Set(L.weeks.map(w => w.d))].sort((a, b) => b - a).map(d => { const c = k => { const w = L.weeks.find(x => x.d === d && x.c === k); return w ? `${this.logo(L.players[w.id].t, 20)} ${this.pl(w.id)} <small>${w.line.map(v => v.toFixed(1)).join(' / ')}</small>` : '–'; }; const m = d - ((dt(d).getUTCDay() + 6) % 7) * DAY - 7 * DAY; return this.tr([Cal.short(m), c('East'), c('West')]); }), 'words')}</section>`;
+      const mo = L.moments || [];
+      if (mo.length && root.NBAMoments) h += `<section>${this.h2('Watch again')}<ul class="nl-list again">${[['tipoff', { k: 'tipoff', d: D.open }], ...mo.map((m, i) => [i, m])].reverse().map(([i, m]) => `<li><small>${Cal.short(m.d)}</small><span>${esc(NBAMoments.title(m))}</span><button type="button" class="watch-btn" data-act="scene" data-v="${i}">Watch</button></li>`).join('')}</ul></section>`;
       return h;
+    },
+    voteCols(v, n) { return `<div class="col-2 first">${['East', 'West'].map(c => `<section>${this.h2(c)}${this.table(['Player', 'Votes'], v[c].slice(0, n).map(([id, k], i) => this.tr([`<span class="rk">${i + 1}</span>${this.logo(this.L.players[id].t, 22)} ${this.pl(id)}`, k.toLocaleString('en-US')], i === 4 && n > 5 ? 'cut' : '')))}</section>`).join('')}</div>`; },
+    voting() {
+      const L = this.L, all = (L.votes || []).map((v, i) => [`${['First', 'Second', 'Third'][i]} returns, ${Cal.short(v.d)}`, v]).concat(L.final ? [[`Final count, ${Cal.short(L.final.d)}`, L.final]] : []).reverse();
+      return `${this.h1('All-Star voting', 'Fans are half the vote for the starters. Players and media are the rest.')}<p><a class="nba-more" href="#/awards">Back to awards</a></p>${all.length ? all.map(([n, v]) => `<section><h3 class="nba-h1 sm">${n}</h3>${this.voteCols(v, 10)}</section>`).join('') : '<p class="nba-none">No votes counted yet.</p>'}`;
     },
 
     // ---------- History ----------

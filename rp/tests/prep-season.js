@@ -36,6 +36,16 @@ const FIX = path.join(__dirname, 'fixtures');
   ok(CN.seeds.length === 10 && new Set(CN.seeds).size === 10 && CN.auto.every(i => CN.seeds.includes(i)) && P.g.filter(g => g[1] === 'CN').length === 9, 'Chipotle Nationals: ten teams, league champions in, nine games');
   Object.entries(P.b).forEach(([i, b]) => b.forEach((s, k) => { if (s.reduce((n, l) => n + l[2], 0) !== P.g[i][5 + k]) throw new Error('a box score that does not add up'); }));
   ok(true, 'box scores add up');
+  // The Recruiting RP replays them, possession by possession.
+  let wrong = 0, n = 0;
+  Object.entries(P.b).forEach(([i, b]) => {
+    const g = P.g[i], L = s => b[s].map(x => { const l = w.SummerCore.unpack(x); return { ...l, id: x[0], name: C.nameOf(P, x[0]), pos: C.posOf(P, x[0]), starter: !!x[16] }; });
+    const G = w.LiveCore.build({ key: `prep|${i}`, quarters: true, half: 960, otLen: 240, home: { school: P.teams[g[3]].n }, away: { school: P.teams[g[4]].n }, homeScore: g[5], awayScore: g[6] }, { home: L(0), away: L(1) });
+    const e = G.events[G.events.length - 1];
+    n++;
+    if (e.h !== g[5] || e.a !== g[6] || G.total < 1920 || G.total > 2160) wrong++;
+  });
+  ok(n > 50 && wrong === 0, `every high-school box score can be watched from the tip to its final (${n} games, ${wrong} off)`);
 
   // Awards.
   const A = P.aw, N = A.nat, who = new Map(people.map(p => [p.id, p]));

@@ -283,6 +283,8 @@
     return L.po.next.length ? Math.min(...L.po.next.map(g => g.d)) : null;
   }
   const gamesOn = (L, d) => (L.phase === 'season' || d <= dates(L.season).end ? L.sched.filter(g => g.d === d) : (L.po ? L.po.played.concat(L.po.next).filter(g => g.d === d) : []));
+  // The moments that get a scene of their own, in order.
+  const moment = (L, k, x) => { (L.moments = L.moments || []).push({ d: L.date, k, ...x }); };
   const say = (L, kind, t, text, who, big) => { L.wire.push({ d: L.date, k: kind, t, x: text, p: who || null, big: big ? 1 : 0 }); };
 
   function playDay(L) {
@@ -297,6 +299,8 @@
       if (p.inj && p.inj.until <= d) { const big = p.inj.until - p.inj.from >= 14 * DAY && p.r >= 80; if (big) say(L, 'Return', p.t, `${p.n} is back from his ${small(p.inj.what).replace(/^(right|left) /, '')}.`, p.id); p.inj = null; }
     });
     if (L.phase === 'season' && prev != null) weekly(L, prev, d);
+    if (L.phase === 'season' && prev != null) { const a = new Date(prev).getUTCMonth(), b = new Date(d).getUTCMonth(); if (a !== b && a !== 9 && b !== 3) monthly(L, d, MONTHS[a === 10 ? 11 : a === 11 ? 0 : a + 1]); }
+    if (L.phase === 'season' && !L.star) [45, 38, 31].forEach((n, i) => { if (d >= D.star - n * DAY && (L.votes || []).length === i) returns(L); });
     if (L.phase === 'season' && !L.star && d >= D.star - 24 * DAY) starters(L);
     if (L.phase === 'season' && L.star && !L.star.res && d >= D.star - 17 * DAY) reserves(L);
     if (L.phase === 'season' && L.star && !L.star.done && d >= D.star - DAY && d <= D.star) { if (d < D.star) contests(L, rng); else out.push(starGame(L, rng)); return { date: d, games: out, star: true }; }
@@ -413,6 +417,37 @@
     ids().forEach(t => { L.snapW[t] = L.teams[t].rec.w; });
   }
 
+  // ---------- player of the month ----------
+  // October counts with November and April with March, the way the NBA does it.
+  const MONTHS = { 11: 'October/November', 0: 'December', 1: 'January', 2: 'February', 3: 'March/April' };
+  function monthly(L, d, name) {
+    const from = L.msnap || {}, won = {}, best = {};
+    L.months = L.months || [];
+    L.months.forEach(m => m.win.forEach(w => { won[w.id] = (won[w.id] || 0) + 1; }));
+    const most = Math.max(1, ...ids().map(t => { const q = L.teams[t].rec; return q.w + q.l - ((L.mteam || {})[t] || [0, 0])[1]; }));
+    Object.values(L.players).forEach(p => {
+      if (!TEAMS[p.t] || !p.st.gp) return;
+      const a = from[p.id] || [0, 0, 0, 0, 0], g = p.st.gp - a[0];
+      if (g < most * 0.6) return;
+      const R = L.teams[p.t].rec, q = (L.mteam || {})[p.t] || [0, 0], tw = R.w - q[0], tg = R.w + R.l - q[1];
+      const v = (gmsc(p.st.b) - a[1]) / g + (tg ? tw / tg : 0.5) * 13 - (won[p.id] || 0) * 1.6, c = TEAMS[p.t][2];
+      const x = { v, id: p.id, c, g, w: tw, l: tg - tw, line: [(p.st.b[B.pts] - a[2]) / g, (p.st.b[B.orb] + p.st.b[B.drb] - a[3]) / g, (p.st.b[B.ast] - a[4]) / g].map(n => +n.toFixed(1)) };
+      if (!best[c] || v > best[c].v) best[c] = x;
+      if (p.exp === 0 && (!best[`${c}R`] || v > best[`${c}R`].v)) best[`${c}R`] = x;
+    });
+    const pick = k => ['East', 'West'].map(c => best[c + k]).filter(Boolean).map(({ v, ...x }) => x);
+    const m = { d, name, win: pick(''), rook: pick('R') };
+    if (m.win.length) {
+      L.months.push(m);
+      m.win.forEach(x => say(L, 'Award', L.players[x.id].t, `${L.players[x.id].n} is the ${x.c}’s Player of the Month for ${name}: ${x.line[0].toFixed(1)} points, ${x.line[1].toFixed(1)} rebounds, ${x.line[2].toFixed(1)} assists.`, x.id, true));
+      m.rook.forEach(x => say(L, 'Award', L.players[x.id].t, `${L.players[x.id].n} is the ${x.c}’s Rookie of the Month for ${name}.`, x.id));
+      moment(L, 'month', { i: L.months.length - 1 });
+    }
+    L.msnap = {}; L.mteam = {};
+    Object.values(L.players).forEach(p => { if (p.st.gp) L.msnap[p.id] = [p.st.gp, +gmsc(p.st.b).toFixed(1), p.st.b[B.pts], p.st.b[B.orb] + p.st.b[B.drb], p.st.b[B.ast]]; });
+    ids().forEach(t => { const q = L.teams[t].rec; L.mteam[t] = [q.w, q.w + q.l]; });
+  }
+
   // ---------- award races ----------
   function per(L, p, key = 'st') {           // numbers a race or a table needs
     const S = p[key], g = Math.max(1, S.gp), b = S.b, m = b[B.sec] / 60, poss = Math.max(1, S.on[2]), dp = Math.max(1, S.on[3]);
@@ -432,7 +467,7 @@
     const top = (list, f, n) => list.map(a => ({ id: a.p.id, v: f(a) })).sort((a, b) => b.v - a.v).slice(0, n);
     const avail = a => 0.55 + 0.45 * Math.min(1, a.share / 0.85);
     const mvp = a => (a.x.gs * (0.6 + 0.4 * Math.min(1, a.x.min / 34)) + clamp(a.x.net, -15, 18) * 0.16 + (a.w - 0.5) * 16) * avail(a);
-    const dpoy = a => (a.x.stl * 1.8 + a.x.blk * 1.9 + a.x.reb * 0.07 + clamp(DR - a.x.dr, -8, 12) * 0.28 + (DR - a.tdr) * 0.4 + (split(a.p, a.p.imp).d - 0.3 * a.p.pf[PF.D]) * 0.75 + (a.w - 0.5) * 3) * avail(a) * Math.min(1, a.x.min / 27);
+    const dpoy = a => (a.x.stl * 1.8 + a.x.blk * 1.9 + a.x.reb * 0.07 + clamp(DR - a.x.dr, -8, 12) * 0.28 + (DR - a.tdr) * 0.4 + (split(a.p, a.p.imp).d - 0.8 * a.p.pf[PF.D]) * 0.85 + (a.w - 0.5) * 3) * avail(a) * Math.min(1, a.x.min / 27);
     const last = p => (p.hist || []).filter(h => h.gp >= 20).pop();
     const mip = a => { const h = last(a.p); return h ? (a.x.pts - h.pts) + 0.7 * (a.x.ast - h.ast) + 0.5 * (a.x.reb - h.reb) + (a.x.pts > 17 ? 1.5 : 0) : -99; };
     const O = all.filter(a => a.ok);
@@ -441,23 +476,62 @@
       mvp: top(O.filter(a => a.x.min >= 24), mvp, 15),
       dpoy: top(O.filter(a => a.x.min >= 20), dpoy, 10),
       roy: top(rook, a => a.x.gs + a.x.min * 0.14 + a.w * 2, 10),
-      smoy: top(O.filter(a => a.p.st.gs < a.p.st.gp / 2 && a.x.min < 31), a => a.x.gs + a.x.pts * 0.25 + a.w * 4, 5),
-      mip: top(O.filter(a => a.p.exp >= 1 && a.p.age <= 29 && a.x.min >= 22 && last(a.p) && last(a.p).pts < 24), mip, 5),
+      smoy: top(O.filter(a => a.p.exp > 0 && a.p.st.gs < a.p.st.gp / 2 && a.x.min < 31), a => a.x.gs + a.x.pts * 0.25 + a.w * 4 - Math.max(0, a.p.age - 33) * 0.7, 5),
+      mip: top(O.filter(a => a.p.exp >= 2 && a.p.age <= 29 && a.x.min >= 22 && last(a.p) && last(a.p).pts < 24), mip, 5),
       coy: ids().map(t => { const R = L.teams[t].rec, n = R.w + R.l; return { id: t, v: n ? (pct(R) * 82 - L.teams[t].exp) + Math.max(0, pct(R) - 0.5) * 26 : 0 }; }).sort((a, b) => b.v - a.v).slice(0, 5),
       all: O.length ? top(O.filter(a => a.x.min >= 20), mvp, 15) : []
     };
   }
 
   // ---------- All-Star ----------
+  // Fan voting. Names, trophies and big markets pull votes as well as play;
+  // the count is released three times before the starters are named.
+  const FANS = { LAL: 3, GSW: 2.4, NYK: 2.2, BOS: 1.4, SAS: 1.4, DAL: 1.2, CHI: 1, MIA: 0.8, PHI: 0.8, BKN: 0.5, LAC: 0.5, HOU: 0.5 };
+  function count(L, n) {
+    const out = {}, scale = [1.05e6, 2.0e6, 3.1e6, 4.3e6][n];
+    ['East', 'West'].forEach(c => {
+      const list = Object.values(L.players).filter(p => TEAMS[p.t] && TEAMS[p.t][2] === c && p.st.gp >= 8).map(p => {
+        const q = rngOf(`${L.seed}|fans|${p.id}`), love = gauss(q), swing = gauss(rngOf(`${L.seed}|fans|${n}|${p.id}`)), was = ((p.hon || []).find(h => h[0] === 'All-Star') || [0, []])[1].length;
+        return { id: p.id, v: Math.exp(0.19 * (per(L, p).gs * 0.62 + (p.r - 80) * 0.36 + Math.min(12, was) * 0.5 + (FANS[p.t] || 0) + love * 1.3 + swing * 0.5)) };
+      }).sort((a, b) => b.v - a.v).slice(0, 15);
+      out[c] = list;
+    });
+    const top = Math.max(out.East[0].v, out.West[0].v);
+    ['East', 'West'].forEach(c => { out[c] = out[c].map(x => [x.id, Math.round(x.v / top * scale * (0.985 + 0.03 * rngOf(`${n}|${x.id}`)()))]).sort((a, b) => b[1] - a[1]); });
+    // A count only ever goes up: last week's votes stay in.
+    const was = (L.votes || [])[n - 1];
+    if (was) ['East', 'West'].forEach(c => {
+      const had = new Map(was[c]), seen = new Set(out[c].map(x => x[0]));
+      was[c].forEach(([id, v]) => { if (!seen.has(id)) out[c].push([id, v]); });
+      out[c] = out[c].map(([id, v]) => [id, Math.max(v, Math.round((had.get(id) || 0) * (1.1 + 0.2 * rngOf(`${n}|more|${id}`)())))]).sort((a, b) => b[1] - a[1]).slice(0, 15);
+    });
+    return out;
+  }
+  function returns(L) {
+    L.votes = L.votes || [];
+    const i = L.votes.length, x = count(L, i), lead = x.East[0][1] > x.West[0][1] ? x.East[0] : x.West[0];
+    L.votes.push({ d: L.date, ...x });
+    say(L, 'All-Star', L.players[lead[0]].t, `${L.players[lead[0]].n} leads the ${['first', 'second', 'third'][i]} returns of All-Star voting with ${lead[1].toLocaleString('en-US')}.`, lead[0]);
+    moment(L, 'votes', { i });
+  }
+  // Fans are half of the vote for the starters, players and media the rest.
   function starters(L) {
-    const R = Object.values(L.players).filter(p => TEAMS[p.t] && p.st.gp >= 15).map(p => ({ p, v: per(L, p).gs + (pct(L.teams[p.t].rec) - 0.5) * 5 + (p.r - 80) * 0.18 })).sort((a, b) => b.v - a.v);
     L.star = { east: [], west: [], res: null, done: false };
-    ['East', 'West'].forEach(c => { const list = R.filter(x => TEAMS[x.p.t][2] === c).slice(0, 5).map(x => x.p.id); L.star[c.toLowerCase()] = list; say(L, 'All-Star', L.players[list[0]].t, `${c} starters: ${list.map(i => L.players[i].n).join(', ')}.`, null, true); });
+    const last = count(L, 3); L.final = { d: L.date, ...last };
+    ['East', 'West'].forEach(c => {
+      const R = Object.values(L.players).filter(p => TEAMS[p.t] && TEAMS[p.t][2] === c && p.st.gp >= 15).map(p => ({ p, v: per(L, p).gs + (pct(L.teams[p.t].rec) - 0.5) * 7 + (p.r - 80) * 0.12 })).sort((a, b) => b.v - a.v);
+      const fan = id => { const i = last[c].findIndex(x => x[0] === id); return i < 0 ? 16 : i + 1; };
+      const list = R.slice(0, 20).map((x, i) => ({ id: x.p.id, s: fan(x.p.id) * 0.5 + (i + 1) * 0.5 })).sort((a, b) => a.s - b.s || fan(a.id) - fan(b.id)).slice(0, 5).map(x => x.id);
+      L.star[c.toLowerCase()] = list;
+      say(L, 'All-Star', L.players[list[0]].t, `${c} starters: ${list.map(i => L.players[i].n).join(', ')}.`, null, true);
+    });
+    moment(L, 'starters');
   }
   function reserves(L) {
     const R = Object.values(L.players).filter(p => TEAMS[p.t] && p.st.gp >= 18).map(p => ({ p, v: per(L, p).gs + (pct(L.teams[p.t].rec) - 0.5) * 9 })).sort((a, b) => b.v - a.v);
     L.star.res = {};
     ['East', 'West'].forEach(c => { const have = L.star[c.toLowerCase()], list = R.filter(x => TEAMS[x.p.t][2] === c && !have.includes(x.p.id)).slice(0, 7).map(x => x.p.id); L.star.res[c.toLowerCase()] = list; say(L, 'All-Star', L.players[list[0]].t, `${c} reserves: ${list.map(i => L.players[i].n).join(', ')}.`); });
+    moment(L, 'reserves');
   }
   function contests(L, rng) {
     const P = Object.values(L.players).filter(p => TEAMS[p.t] && !p.inj && p.st.gp >= 20);
@@ -470,6 +544,7 @@
     L.star.sat = { three: { r1, f }, dunk };
     if (f[0]) say(L, 'All-Star', L.players[f[0].id].t, `${L.players[f[0].id].n} wins the 3-Point Contest with ${f[0].s} in the final.`, f[0].id, true);
     if (dunk[0]) say(L, 'All-Star', L.players[dunk[0].id].t, `${L.players[dunk[0].id].n} wins the Dunk Contest.`, dunk[0].id, true);
+    moment(L, 'saturday', { n: L.at || 0 });
   }
   function starGame(L, rng) {
     const S = L.star; if (!S.res) reserves(L);
@@ -484,6 +559,7 @@
     const win = r.home.score > r.away.score ? r.home : r.away, mvp = win.lines.slice().sort((a, b) => b.l[B.pts] + gmsc(b.l) - a.l[B.pts] - gmsc(a.l))[0];
     S.done = true; S.score = [r.away.score, r.home.score]; S.mvp = mvp.id; S.line = [mvp.l[B.pts], mvp.l[B.orb] + mvp.l[B.drb], mvp.l[B.ast]];
     say(L, 'All-Star', L.players[mvp.id].t, `${win.id === 'WEST' ? 'West' : 'East'} wins the All-Star Game ${Math.max(...S.score)}–${Math.min(...S.score)}. ${L.players[mvp.id].n} is MVP with ${S.line[0]}.`, mvp.id, true);
+    moment(L, 'allstar');
     const g = { id: `${L.season}-star`, d: L.date, h: 'WEST', a: 'EAST', star: 1, m: 1200, tv: 'NBC' };
     L.res[g.id] = { hs: r.home.score, as: r.away.score, q: [r.away.q, r.home.q], ot: r.ot, top: [[], []] };
     return { g, r: { home: r.home, away: r.away, ot: r.ot, pbp: r.pbp }, rest: [] };
@@ -491,6 +567,7 @@
 
   // ---------- the end of the regular season ----------
   function endSeason(L) {
+    monthly(L, L.date, MONTHS[3]);
     const R = races(L, true), D = dates(L.season), id = k => R[k].map(x => x.id);
     const n = R.all.map(x => x.id), dd = id('dpoy'), rk = id('roy');
     const lead = k => { const q = Object.values(L.players).filter(p => TEAMS[p.t] && p.st.gp >= 58).sort((a, b) => per(L, b)[k] - per(L, a)[k])[0]; return q ? [q.id, +per(L, q)[k].toFixed(1)] : null; };
@@ -507,6 +584,7 @@
     say(L, 'Award', L.players[R.mvp[0].id].t, `${L.players[R.mvp[0].id].n} is the Most Valuable Player.`, R.mvp[0].id, true);
     [['dpoy', 'Defensive Player of the Year'], ['roy', 'Rookie of the Year'], ['smoy', 'Sixth Man of the Year'], ['mip', 'Most Improved Player']].forEach(([k, t]) => { const x = R[k][0]; if (x) say(L, 'Award', L.players[x.id].t, `${L.players[x.id].n} is ${t}.`, x.id); });
     const c = R.coy[0]; say(L, 'Award', c.id, `${L.teams[c.id].coach} of ${info(c.id).short} is Coach of the Year.`);
+    moment(L, 'end'); moment(L, 'awards');
   }
 
   const ROUNDS = ['First round', 'Conference semifinals', 'Conference finals', 'NBA Finals'];
@@ -536,6 +614,7 @@
           const q = P.pi[c], t = q.seeds.slice(0, 6).concat(q.s7, q.s8), s = i => ({ t: t[i - 1], s: i });
           [[1, 8], [4, 5], [3, 6], [2, 7]].forEach(([a, b], i) => startSeries(L, 0, c, s(a), s(b), D.r1 + ((i + ci) % 2) * DAY, i));
         });
+        moment(L, 'bracket');
       }
       return;
     }
@@ -562,6 +641,7 @@
         const [a, b] = now.map(s => seed(s, s.win)), R = t => L.teams[t.t].rec;
         const top = R(a).w > R(b).w || (R(a).w === R(b).w && (L.h2h[`${a.t}${b.t}`] || 0) >= (L.h2h[`${b.t}${a.t}`] || 0)) ? [a, b] : [b, a];
         startSeries(L, 3, null, top[0], top[1], Math.max(D.finals, last + 3 * DAY), 0);
+        moment(L, 'finals');
       }
       L.round++;
     }
@@ -583,10 +663,11 @@
     L.po.champ = s.win; L.phase = 'over';
     const lose = s.win === s.hi ? s.lo : s.hi, a = L.awards;
     if (s.mvp) say(L, 'Award', s.win, `${L.players[s.mvp.id].n} is Finals MVP: ${s.mvp.line[0]} points, ${s.mvp.line[1]} rebounds, ${s.mvp.line[2]} assists.`, s.mvp.id, true);
+    moment(L, 'champion'); moment(L, 'expansion');
     L.seasons = L.seasons.filter(x => x.y !== L.label).concat({ y: L.label, champ: s.win, runner: lose, score: `4-${Math.min(...s.w)}`, mvp: L.players[a.mvp[0].id].n, fmvp: s.mvp ? L.players[s.mvp.id].n : '', dpoy: L.players[a.dpoy[0].id].n, roy: L.players[a.roy[0].id].n, pts: a.lead.pts ? [L.players[a.lead.pts[0]].n, a.lead.pts[1]] : null });
   }
 
-  const api = { TEAMS, info, ids, dates, DAY, makeSchedule, create, nextDate, playDay, gamesOn, standings, clinched, gb, pct, races, per, gmsc, outlook, small, strength, roster, talent, ROUNDS, stat, zero };
+  const api = { TEAMS, info, ids, dates, DAY, makeSchedule, create, nextDate, playDay, gamesOn, standings, clinched, gb, pct, races, per, gmsc, outlook, small, strength, moment, roster, talent, ROUNDS, stat, zero };
   root.NBASeason = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

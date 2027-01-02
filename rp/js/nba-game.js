@@ -35,7 +35,7 @@
   // Play-by-play codes.
   const EV = { three: 'T', rim: 'R', mid: 'M', miss3: 't', missRim: 'r', missMid: 'm', ft: 'F', missFt: 'f', tov: 'O', orb: 'o', drb: 'd', foul: 'p', end: 'E', hurt: 'H', corner: 'C', missCorner: 'c' };
 
-  const LEAGUE = { ppp: 1.166, pace: 99.6, orb: 0.262, blk5: 10.1, stl5: 8.25 };
+  const LEAGUE = { ppp: 1.17, pace: 101.8, orb: 0.3, blk5: 10.1, stl5: 8.25 };
   const SLOT = { PG: 1, SG: 2, SF: 3, PF: 4, C: 5 };
   const C36 = '0123456789abcdefghijklmnopqrstuvwxyz';
 
@@ -69,7 +69,7 @@
     const want = {};
     rot.forEach(p => {
       const st = in5.has(p.id);
-      const cap = Math.min(p.cap || 99, clamp(33.4 + 0.42 * p.v - (p.slot === 5 ? 0.8 : 0), 32, 36.6) + (opts.big ? 4 : 0)) + (opts.big && p.cap ? 3 : 0);
+      const cap = Math.min(p.cap || 99, clamp(34.8 + 0.42 * p.v - (p.slot === 5 ? 0.8 : 0), 32, 36.6) + (opts.big ? 4 : 0)) + (opts.big && p.cap ? 3 : 0);
       want[p.id] = clamp((st ? 27.5 : 17.5) + (p.v - avg) * (opts.big ? 1.9 : 1.55), st ? 22 : 7, cap);
       p._cap = cap;
     });
@@ -100,7 +100,7 @@
       const fr = Math.max(0.03, f[PF.ftr] * 0.95 - 0.03);
       p.g = fr / (2 + fr);
       p.t = f[PF.tov] / 100;
-      p._u = Math.pow(f[PF.u], 1.2);
+      p._u = Math.pow(Math.min(f[PF.u], 34), 1.5) * Math.exp(0.022 * clamp(p.v, -4, 6));
       p.raw = (1 - p.t) * (p.g * 2 * f[PF.ft] + (1 - p.g) * (f[PF.a3] * 3 * f[PF.p3] + (1 - f[PF.a3]) * 2 * f[PF.p2]));
       p.missP = (1 - p.t) * (1 - p.g) * (f[PF.a3] * (1 - f[PF.p3]) + (1 - f[PF.a3]) * (1 - f[PF.p2]));
       p.left = (R.want[p.id] || 0) * 60;
@@ -281,7 +281,7 @@
             const others = o.floor.filter(x => x !== p);
             const share = (three ? 0.83 : rim ? 0.6 : 0.43) * clamp(1.34 - f[PF.u] / 62, 0.6, 1.12) * clamp((o.ast5 - f[PF.ast]) / 66, 0.75, 1.2);
             let helper = null;
-            if (rng() < share) { helper = weighted(rng, others, x => Math.pow(x.pf[PF.ast], 1.22)); helper.line[B.ast]++; }
+            if (rng() < share) { helper = weighted(rng, others, x => Math.pow(x.pf[PF.ast], 1.4)); helper.line[B.ast]++; }
             E(clock, ball, three ? (corner ? EV.corner : EV.three) : rim ? EV.rim : EV.mid, p.i, helper ? helper.i : null);
             if (!three && rng() < 0.045) { const s6 = foul(1 - ball, clock); const keep = line(ball, p, 1, clock); if (s6 >= 0) sub(s6); if (keep) continue; }
             break;

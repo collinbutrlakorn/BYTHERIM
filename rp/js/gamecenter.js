@@ -1,44 +1,48 @@
 // ============================================================
 // Game Center: watch a game live, or go back through one that's done.
 //
-// Takes a broadcast from LiveCore.build() and plays it out: scorebug and
-// clock, play-by-play, a live box score, team stats, win probability and
-// scores from around the country as they go final. Shared by every place
-// in the NCAA RP that shows a game.
+// Takes a broadcast from LiveCore.build() and runs it on a clock: the score
+// in each team's color, the plays as they come, both teams' best so far,
+// win probability and scores from around the country as they go final. The
+// same layout and controls as a game in the NBA RP.
+//
+// Shared by every place in the NCAA RP that shows a game, and by the
+// Recruiting RP (which passes its own logos and links in `opts`).
 // ============================================================
 
 (function () {
-  const SPEEDS = [
-    { key: 1, label: '1x', ms: 1 },
-    { key: 2, label: '2x', ms: 0.5 },
-    { key: 4, label: '4x', ms: 0.22 },
-    { key: 10, label: '10x', ms: 0.08 }
-  ];
-  const PACE = { make: 1100, miss: 650, reb: 420, ft: 520, foul: 520, tov: 750, timeout: 900, tip: 900, start: 900, end: 1500, final: 400, held: 700 };
+  const SPEEDS = [[0, 'Pause'], [1, 'Slow'], [2, 'Normal'], [8, 'Fast']];
+  const TICK = 200, STEP = 4;          // game seconds per tick at speed 1
 
   const esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
-  const fmtClock = c => { const s = Math.max(0, c); const m = Math.floor(s / 60); const sec = s - m * 60; return m > 0 || s >= 60 ? `${m}:${String(Math.floor(sec)).padStart(2, '0')}` : s < 10 ? s.toFixed(1) : `0:${String(Math.floor(sec)).padStart(2, '0')}`; };
+  const mmss = c => { const s = Math.max(0, Math.round(c)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
   const pct = (m, a) => (a ? (m / a) : 0);
-  const pctText = (m, a) => (a ? (m / a).toFixed(3).replace(/^0/, '') : '—');
+  const pct1 = (m, a) => (a ? (m / a * 100).toFixed(1) : '–');
+  const scoring = e => e.type === 'make' || (e.type === 'ft' && e.made);
 
   const GC = {
-    game: null, k: 0, timer: null, playing: false, speed: 1, tab: 'pbp', filter: 'all',
-    opts: {}, colors: { home: '#4FAEF5', away: '#d4af37' }, _colorCache: {},
+    game: null, k: 0, t: 0, timer: null, playing: false, speed: 2, tab: 'watch',
+    opts: {}, colors: { home: '#1b2231', away: '#1b2231' }, _colorCache: {},
 
     logo(school) { return window.SimEngine && SimEngine.getTeamLogo ? SimEngine.getTeamLogo(school) : ''; },
-    reduced() { return window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches; },
+    // A team's logo as HTML; the Recruiting RP supplies high-school ones.
+    mark(school) { return this.opts.mark ? this.opts.mark(school) : `<img src="${this.logo(school)}" alt="">`; },
+    disc(school, n) { return `<i class="gc-disc" style="--n:${n}px">${this.mark(school)}</i>`; },
 
-    // opts: { mode: 'live' | 'final', ticker: [results], onClose, subtitle }
+    // opts: { mode: 'live' | 'final', ticker: [results], onClose, mark(school), onPlayer(id), onTeam(school), linked(id) }
     open(game, opts = {}) {
       if (!game) return;
       this.close(true);
       this.game = game;
       this.opts = opts;
-      this.k = opts.mode === 'final' ? game.events.length : 0;
-      this.tab = 'pbp';
-      this.filter = 'all';
-      this.speed = this.speed || 1;
+      const final = opts.mode === 'final';
+      this.k = final ? game.events.length : 0;
+      this.t = final ? game.total : 0;
+      this.tab = final ? 'box' : 'watch';
+      this.speed = this.speed || 2;
       this.revealed = new Set();
+      this.parts = this.split(game);
+      this.colors = { home: '#1b2231', away: '#1b2231' };
       const el = document.createElement('div');
       el.id = 'gameCenter';
       el.className = 'gc';
@@ -51,14 +55,23 @@
       this.bind();
       this.pickColors();
       this.renderAll();
-      if (opts.mode !== 'final') {
-        this.showIntro();
-      } else {
-        this.showFinal(false);
-      }
+      if (!final) this.play();
       this._key = e => this.onKey(e);
       document.addEventListener('keydown', this._key);
     },
+
+    // The clock's stretches: halves, or quarters where the game has them.
+    split(g) {
+      const out = [];
+      let t = 0;
+      g.periods.forEach((p, i) => {
+        if (g.meta.quarters && i < 2) [0, 1].forEach(k => out.push({ label: `${['1st', '2nd', '3rd', '4th'][i * 2 + k]} Quarter`, short: `Q${i * 2 + k + 1}`, start: t + k * p.len / 2, end: t + (k + 1) * p.len / 2 }));
+        else out.push({ label: p.label, short: p.short, start: t, end: t + p.len });
+        t += p.len;
+      });
+      return out;
+    },
+    partAt(t) { const i = this.parts.findIndex(p => t <= p.end); return i < 0 ? this.parts.length - 1 : i; },
 
     close(silent) {
       clearTimeout(this.timer);
@@ -76,80 +89,43 @@
     shell() {
       const g = this.game, m = g.meta;
       const team = side => {
-        const t = m[side];
-        const tag = t.seed ? `<span class="gc-seed">${t.seed}</span>` : t.rank ? `<span class="gc-rank">${t.rank}</span>` : '';
-        return `<div class="gc-team ${side}" onclick="GameCenter.teamPage('${esc(t.school).replace(/'/g, "\\'")}')">
-          <img src="${this.logo(t.school)}" alt="" class="gc-logo">
-          <div class="gc-team-text"><b>${tag}${esc(t.school)}</b><small>${esc(t.record || '')}${side === 'home' && !m.neutral ? ' · Home' : ''}</small></div>
-        </div>`;
+        const t = m[side], no = t.seed || t.rank;
+        return `<button type="button" class="gc-team ${side}" data-team="${esc(t.school)}">${this.disc(t.school, 64)}
+          <span class="gc-team-text"><b>${no ? `<span class="${t.seed ? 'gc-seed' : 'gc-rank'}">${no}</span>` : ''}${esc(t.school)}</b><small>${esc(t.record || '')}</small></span>
+          <em id="${side === 'home' ? 'gcHome' : 'gcAway'}">0</em></button>`;
       };
       return `<div class="gc-shell">
-        <div class="gc-topbar">
-          <button class="nav-back-btn gc-close" type="button" onclick="GameCenter.close()">&larr; Back</button>
-          <div class="gc-label">${esc(m.label || '')}</div>
-          <div class="gc-controls" role="group" aria-label="Playback">
-            <button class="gc-ctl" type="button" data-act="restart" title="Watch from the tip">&#8634;</button>
-            <button class="gc-ctl gc-playbtn" type="button" data-act="play" title="Play / pause (space)">&#9654;</button>
-            <span class="gc-speeds">${SPEEDS.map(s => `<button class="gc-speed" type="button" data-speed="${s.key}">${s.label}</button>`).join('')}</span>
-            <button class="gc-ctl" type="button" data-act="end" title="Skip to the final">&#9197;</button>
-          </div>
-        </div>
-        <div class="gc-bug">
-          ${team('away')}
-          <div class="gc-score away" id="gcAway">0</div>
-          <div class="gc-mid">
-            <div class="gc-period" id="gcPeriod">1st</div>
-            <div class="gc-clock" id="gcClock">20:00</div>
-            <div class="gc-status" id="gcStatus"></div>
-          </div>
-          <div class="gc-score home" id="gcHome">0</div>
-          ${team('home')}
-          <div class="gc-wpbar" aria-hidden="true"><span id="gcWpFill"></span></div>
-        </div>
-        <div class="gc-timeline" id="gcTimeline" title="Jump to any point in the game">
-          <div class="gc-timeline-fill" id="gcTimeFill"></div>
-          ${g.periods.map((p, i) => i ? `<i style="left:${(g.periods.slice(0, i).reduce((a, x) => a + x.len, 0) / g.total) * 100}%"></i>` : '').join('')}
-        </div>
-        <div class="gc-lastplay" id="gcLast" aria-live="polite"></div>
-        <div class="gc-grid">
-          <section class="gc-main">
-            <div class="gc-tabs" role="tablist">
-              <button type="button" data-tab="pbp" class="active">Play-by-Play</button>
-              <button type="button" data-tab="box">Box Score</button>
-              <button type="button" data-tab="team">Team Stats</button>
-              <label class="gc-filter"><input type="checkbox" id="gcScoring"> Scoring plays</label>
-            </div>
-            <div class="gc-body" id="gcBody"></div>
-          </section>
-          <aside class="gc-side">
-            <div class="gc-card"><div class="gc-card-head"><h3>Win Probability</h3><span id="gcWpText"></span></div><div id="gcWp"></div></div>
-            <div class="gc-card"><div class="gc-card-head"><h3>Game Leaders</h3></div><div id="gcLeaders"></div></div>
-            ${this.opts.ticker && this.opts.ticker.length ? `<div class="gc-card"><div class="gc-card-head"><h3>Around the Country</h3></div><div id="gcTicker" class="gc-ticker"></div></div>` : ''}
-          </aside>
-        </div>
-        <div class="gc-overlay" id="gcOverlay" hidden></div>
+        <div class="gc-topbar"><button class="nav-back-btn gc-close" type="button" data-act="close">&larr; Back</button><div class="gc-label">${esc(m.label || '')}${m.neutral ? '' : `${m.label ? ' · ' : ''}at ${esc(m.home.school)}`}</div></div>
+        <div class="gc-bug">${team('away')}${team('home')}</div>
+        <div class="gc-bar"><b class="gc-clock" id="gcClock"></b>
+          <div class="gc-controls" role="group" aria-label="Playback">${SPEEDS.map(([v, n]) => `<button class="gc-speed" type="button" data-speed="${v}">${n}</button>`).join('')}
+            <button class="gc-ctl" type="button" data-act="next">${m.quarters ? 'Next quarter' : 'Next half'}</button><button class="gc-ctl" type="button" data-act="end">Final</button><button class="gc-ctl" type="button" data-act="restart">Watch from the tip</button></div></div>
+        <div class="gc-timeline" id="gcTimeline" title="Jump to any point in the game"><div class="gc-timeline-fill" id="gcTimeFill"></div>${this.parts.slice(1).map(p => `<i style="left:${p.start / g.total * 100}%"></i>`).join('')}</div>
+        <div class="gc-tabs" role="tablist">${[['watch', 'Watch'], ['box', 'Box score'], ['pbp', 'Play by play'], ['team', 'Team stats']].map(([k, n]) => `<button type="button" data-tab="${k}">${n}</button>`).join('')}</div>
+        <div class="gc-body" id="gcBody"></div>
       </div>`;
     },
 
     bind() {
       const el = this.el;
-      el.querySelectorAll('.gc-ctl').forEach(b => b.addEventListener('click', () => {
-        const act = b.dataset.act;
-        if (act === 'play') this.toggle();
-        else if (act === 'restart') this.restart();
-        else if (act === 'end') this.seek(this.game.events.length);
-      }));
-      el.querySelectorAll('.gc-speed').forEach(b => b.addEventListener('click', () => { this.speed = +b.dataset.speed; this.renderControls(); }));
-      el.querySelectorAll('.gc-tabs [data-tab]').forEach(b => b.addEventListener('click', () => { this.tab = b.dataset.tab; this.renderBody(true); }));
-      const sc = el.querySelector('#gcScoring');
-      if (sc) sc.addEventListener('change', () => { this.filter = sc.checked ? 'scoring' : 'all'; this.renderBody(true); });
+      el.addEventListener('click', e => {
+        const b = e.target.closest('[data-act], [data-speed], [data-tab], [data-team], [data-player], [data-other]');
+        if (!b || !this.game) return;
+        const d = b.dataset;
+        if (d.act === 'close') this.close();
+        else if (d.act === 'end') this.seek(this.game.events.length);
+        else if (d.act === 'next') this.nextPeriod();
+        else if (d.act === 'restart') this.restart();
+        else if (d.speed != null) { if (+d.speed) { this.speed = +d.speed; this.play(); } else this.pause(); }
+        else if (d.tab) this.showTab(d.tab);
+        else if (d.player) this.player(d.player);
+        else if (d.other) this.openOther(d.other);
+        else if (d.team) this.teamPage(d.team);
+      });
       const tl = el.querySelector('#gcTimeline');
       tl.addEventListener('click', e => {
         const r = tl.getBoundingClientRect();
-        const t = ((e.clientX - r.left) / r.width) * this.game.total;
-        let idx = this.game.events.findIndex(ev => ev.t > t);
-        if (idx < 0) idx = this.game.events.length;
-        this.seek(Math.max(1, idx));
+        this.jump(((e.clientX - r.left) / r.width) * this.game.total);
       });
     },
 
@@ -157,200 +133,134 @@
       if (!this.game) return;
       if (e.key === 'Escape') { e.preventDefault(); this.close(); }
       else if (e.key === ' ' && !/INPUT|BUTTON|SELECT/.test((e.target && e.target.tagName) || '')) { e.preventDefault(); this.toggle(); }
-      else if (e.key === 'ArrowRight') { this.seek(Math.min(this.game.events.length, this.k + 10)); }
+      else if (e.key === 'ArrowRight') { this.jump(this.t + 60); }
     },
 
     // ---------- playback ----------
+    get done() { return !!this.game && this.k >= this.game.events.length; },
     toggle() { if (this.playing) this.pause(); else this.play(); },
     play() {
       if (!this.game) return;
-      if (this.k >= this.game.events.length) this.k = 0;
-      this.hideOverlay();
+      if (this.done) { this.k = 0; this.t = 0; this.revealed = new Set(); this.tab = 'watch'; this.renderAll(); }
+      if (this.tab === 'box' && this.k === 0) this.tab = 'watch';
       this.playing = true;
       this.renderControls();
       this.step();
     },
     pause() { this.playing = false; clearTimeout(this.timer); this.renderControls(); },
-    restart() { this.pause(); this.k = 0; this.revealed = new Set(); this.renderAll(); this.play(); },
+    restart() { this.pause(); this.k = 0; this.t = 0; this.revealed = new Set(); this.tab = 'watch'; this.renderAll(); this.play(); },
     step() {
       clearTimeout(this.timer);
       if (!this.playing || !this.game) return;
-      if (this.k >= this.game.events.length) { this.playing = false; this.renderControls(); this.showFinal(true); return; }
-      const e = this.game.events[this.k];
-      this.k++;
-      this.advance(e);
-      const sp = SPEEDS.find(s => s.key === this.speed) || SPEEDS[0];
-      let ms = (PACE[e.type] || 600) * sp.ms;
-      if (e.tags.includes('run') || e.tags.includes('lead-change')) ms += 400 * sp.ms;
-      if (e.type === 'make' && e.three) ms += 250 * sp.ms;
-      // Crunch time slows down.
-      if (e.period >= 1 && e.clock < 120 && Math.abs(e.h - e.a) <= 6) ms *= 1.35;
-      this.timer = setTimeout(() => this.step(), Math.max(25, ms));
+      this.timer = setTimeout(() => {
+        if (!this.playing || !this.game) return;
+        this.t += this.speed * STEP;
+        const was = this.k, E = this.game.events;
+        while (this.k < E.length && E[this.k].t <= this.t) this.k++;
+        if (this.t >= this.game.total) this.k = E.length;
+        if (this.done) { this.playing = false; this.renderAll(); return; }
+        this.renderScore();
+        if (this.k !== was) { if (this.tab === 'watch') this.renderWatch(); else if (this.tab !== 'pbp' || this.k % 3 === 0) this.renderBody(); }
+        this.step();
+      }, TICK);
     },
+    // To an event number (the end of the list is the final).
     seek(k) {
-      this.k = Math.max(0, Math.min(this.game.events.length, k));
+      const E = this.game.events;
+      this.k = Math.max(0, Math.min(E.length, k));
+      this.t = this.done ? this.game.total : this.k ? E[this.k - 1].t : 0;
+      if (this.done) { this.playing = false; clearTimeout(this.timer); }
       this.renderAll();
-      if (this.k >= this.game.events.length) { this.pause(); this.showFinal(true); }
     },
-
-    // One event: update everything that changed.
-    advance(e) {
-      this.renderScore(e, true);
-      this.renderLast(e);
-      if (this.tab === 'pbp') this.prependPlay(e);
-      else if (this.tab === 'box' && (e.type !== 'timeout')) this.renderBody(false);
-      else if (this.tab === 'team' && ['make', 'miss', 'ft', 'reb', 'tov'].includes(e.type)) this.renderBody(false);
-      if (e.type === 'make' || e.type === 'ft' || e.type === 'end' || e.type === 'final') this.renderLeaders();
-      this.renderWp();
-      this.renderTicker();
+    jump(t) {
+      const k = this.game.events.findIndex(e => e.t > t);
+      if (this.done && k >= 0) this.tab = 'watch';
+      this.seek(k < 0 ? this.game.events.length : Math.max(1, k));
+      if (!this.done) this.t = t;
+    },
+    nextPeriod() {
+      const g = this.game, p = this.parts.find(x => x.end > this.t + 0.5);
+      if (!p || p.end >= g.total) this.seek(g.events.length); else this.jump(p.end);
     },
 
     // ---------- rendering ----------
-    renderAll() {
-      const e = this.game.events[this.k - 1] || null;
-      this.renderScore(e, false);
-      this.renderLast(e);
-      this.renderBody(true);
-      this.renderLeaders();
-      this.renderWp();
-      this.renderTicker();
-      this.renderControls();
-    },
+    renderAll() { this.renderScore(); this.renderBody(); this.renderControls(); },
     renderControls() {
       if (!this.el) return;
-      const play = this.el.querySelector(".gc-playbtn");
-      if (play) { play.innerHTML = this.playing ? '&#10074;&#10074;' : '&#9654;'; play.setAttribute('aria-label', this.playing ? 'Pause' : 'Play'); }
-      this.el.querySelectorAll('.gc-speed').forEach(b => b.classList.toggle('active', +b.dataset.speed === this.speed));
-      this.el.querySelectorAll('.gc-tabs [data-tab]').forEach(b => b.classList.toggle('active', b.dataset.tab === this.tab));
+      this.el.querySelectorAll('.gc-speed').forEach(b => b.classList.toggle('on', !this.done && +b.dataset.speed === (this.playing ? this.speed : 0)));
+      this.el.querySelectorAll('.gc-tabs [data-tab]').forEach(b => { b.classList.toggle('active', b.dataset.tab === this.tab); });
+      this.el.querySelectorAll('[data-act="next"], [data-act="end"]').forEach(b => { b.hidden = this.done; });
+      this.el.querySelector('[data-act="restart"]').hidden = !this.done;
+      this.el.querySelectorAll('.gc-speed').forEach(b => { b.hidden = this.done; });
     },
-    renderScore(e, animate) {
-      const g = this.game;
-      const h = e ? e.h : 0, a = e ? e.a : 0;
-      const hEl = this.el.querySelector('#gcHome'), aEl = this.el.querySelector('#gcAway');
-      const bump = (el, v) => {
-        if (el.textContent !== String(v)) {
-          el.textContent = v;
-          if (animate && !this.reduced()) { el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); }
-        }
-      };
-      bump(hEl, h); bump(aEl, a);
-      const done = this.k >= g.events.length;
-      hEl.classList.toggle('lead', h > a); aEl.classList.toggle('lead', a > h);
-      hEl.classList.toggle('won', done && h > a); aEl.classList.toggle('won', done && a > h);
-      const per = e ? g.periods[e.period] : g.periods[0];
-      this.el.querySelector('#gcPeriod').textContent = done ? (g.ot ? 'Final/OT' : 'Final') : e && e.type === 'end' && e.period === 0 ? 'Half' : per.short;
-      this.el.querySelector('#gcClock').textContent = done ? '' : fmtClock(e ? e.clock : per.len);
-      const st = this.el.querySelector('#gcStatus');
-      st.innerHTML = done ? '' : this.playing || this.k > 0 ? '<span class="gc-live">Live</span>' : '<span class="gc-pre">Tip-off</span>';
-      const tf = this.el.querySelector('#gcTimeFill');
-      if (tf) tf.style.width = `${Math.min(100, ((e ? e.t : 0) / g.total) * 100)}%`;
-      const wp = e ? e.wp : g.pregameWp;
-      const fill = this.el.querySelector('#gcWpFill');
-      if (fill) { fill.style.width = `${(1 - wp) * 100}%`; }
+    // "Q3 4:12" from a time in the game.
+    when(t) { const p = this.parts[this.partAt(t)]; return { label: p.short, left: mmss(p.end - t) }; },
+    last() { return this.game.events[this.k - 1] || null; },
+    renderScore() {
+      const e = this.last(), g = this.game, w = this.when(this.t);
+      const set = (id, v, lead) => { const el = this.el.querySelector(id); if (el.textContent !== String(v)) el.textContent = v; el.parentElement.classList.toggle('behind', this.done && !lead); };
+      const a = e ? e.a : 0, h = e ? e.h : 0;
+      set('#gcAway', a, a > h); set('#gcHome', h, h > a);
+      this.el.querySelector('#gcClock').textContent = this.done ? (g.ot ? 'Final/OT' : 'Final') : `${w.label} ${w.left}`;
+      this.el.querySelector('#gcTimeFill').style.width = `${Math.min(100, this.t / g.total * 100)}%`;
     },
-    renderLast(e) {
-      const box = this.el.querySelector('#gcLast');
-      if (!e) { box.innerHTML = `<span class="gc-last-text">${esc(this.game.meta.away.school)} at ${esc(this.game.meta.home.school)} — ${this.pregameLine()}</span>`; box.className = 'gc-lastplay'; return; }
-      const big = e.tags.some(t => ['three', 'dunk', 'and1', 'run', 'lead-change', 'buzzer', 'winner', 'milestone', 'overtime', 'injury'].includes(t)) || e.type === 'end' || e.type === 'final';
-      const side = e.side ? `<img src="${this.logo(this.game.meta[e.side].school)}" alt="" class="gc-last-logo">` : '';
-      const badge = e.tags.includes('injury') ? 'Injury' : e.tags.includes('buzzer') ? 'Buzzer-beater' : e.tags.includes('winner') ? 'Go-ahead' : e.tags.includes('run') ? 'Run' : e.tags.includes('lead-change') ? 'Lead change' : e.tags.includes('and1') ? 'And-one' : e.tags.includes('dunk') ? 'Slam' : e.type === 'make' && e.three ? 'Three' : '';
-      box.className = `gc-lastplay ${big ? 'big' : ''} ${e.side || ''}`;
-      box.innerHTML = `${side}${badge ? `<span class="gc-badge">${badge}</span>` : ''}<span class="gc-last-text">${esc(e.text)}</span>`;
-      if (big && !this.reduced()) { box.classList.remove('flash'); void box.offsetWidth; box.classList.add('flash'); }
+    row(e) {
+      const g = this.game, s = scoring(e), side = e.side ? g.meta[e.side].school : '', big = e.tags.some(t => ['run', 'buzzer', 'winner', 'injury', 'overtime'].includes(t)) || e.type === 'end' || e.type === 'final';
+      return `<li class="${s ? 'score' : ''}${big ? ' hot' : ''}"><time>${['end', 'final', 'start'].includes(e.type) ? '' : this.when(Math.max(0, e.t - 0.01)).left}</time>${side ? this.disc(side, 20) : '<i class="gc-disc none"></i>'}<span>${esc(e.text)}</span>${s ? `<b>${e.a}–${e.h}</b>` : ''}</li>`;
     },
-    pregameLine() {
-      const m = this.game.meta;
-      const s = m.spread;
-      if (Math.abs(s) < 0.5) return 'a pick\'em';
-      return `${esc(s > 0 ? m.home.school : m.away.school)} favored by ${Math.abs(s).toFixed(1)}`;
-    },
+    shown() { return this.game.events.slice(0, this.k).filter(e => !e.silent); },
 
-    playRow(e) {
-      const g = this.game;
-      if (e.silent) return '';
-      const scoring = e.type === 'make' || (e.type === 'ft' && e.made);
-      const logo = e.side ? `<img src="${this.logo(g.meta[e.side].school)}" alt="" class="gc-play-logo">` : '<span class="gc-play-logo"></span>';
-      const cls = ['gc-play', scoring ? 'scoring' : '', e.type === 'timeout' || e.type === 'end' || e.type === 'final' || e.type === 'tip' || e.type === 'start' ? 'meta' : '', e.tags.includes('run') || e.tags.includes('buzzer') || e.tags.includes('winner') ? 'hot' : ''].join(' ');
-      return `<li class="${cls}" data-i="${e.i}"><span class="gc-play-clock">${e.type === 'end' || e.type === 'final' ? '' : fmtClock(e.clock)}</span>${logo}
-        <span class="gc-play-text">${this.linkify(e)}</span><span class="gc-play-score">${scoring ? `${e.a}-${e.h}` : ''}</span></li>`;
-    },
-    linkify(e) { return esc(e.text); },
-
-    renderBody(full) {
+    renderBody() {
       const body = this.el.querySelector('#gcBody');
-      this.el.querySelectorAll('.gc-tabs [data-tab]').forEach(b => b.classList.toggle('active', b.dataset.tab === this.tab));
-      const filt = this.el.querySelector('.gc-filter');
-      if (filt) filt.style.visibility = this.tab === 'pbp' ? 'visible' : 'hidden';
-      if (this.tab === 'pbp') {
-        const g = this.game;
-        const shown = g.events.slice(0, this.k).filter(e => this.filter === 'all' || e.type === 'make' || (e.type === 'ft' && e.made) || e.type === 'end' || e.type === 'final');
-        // Newest first, grouped by period.
-        let html = '', per = -1;
-        shown.slice().reverse().forEach(e => {
-          if (e.period !== per) { per = e.period; html += `<li class="gc-period-head">${esc(g.periods[per].label)}</li>`; }
-          html += this.playRow(e);
-        });
-        body.innerHTML = `<ol class="gc-plays">${html || '<li class="gc-empty">The game is about to tip off.</li>'}</ol>`;
-      } else if (this.tab === 'box') {
-        body.innerHTML = this.boxHtml();
-      } else {
-        body.innerHTML = this.teamStatsHtml();
-      }
+      if (this.tab === 'watch') { body.innerHTML = '<div class="gc-cols"><div><div id="gcFinal"></div><ol class="gc-feed" id="gcFeed"></ol></div><div class="gc-side" id="gcSide"></div></div>'; this.renderWatch(); }
+      else if (this.tab === 'box') body.innerHTML = this.boxHtml();
+      else if (this.tab === 'team') body.innerHTML = this.teamStatsHtml();
+      else body.innerHTML = this.playsHtml();
+      this.renderControls();
     },
-    prependPlay(e) {
-      if (this.filter === 'scoring' && !(e.type === 'make' || (e.type === 'ft' && e.made) || e.type === 'end' || e.type === 'final')) return;
-      const list = this.el.querySelector('.gc-plays');
-      if (!list) return;
-      const empty = list.querySelector('.gc-empty');
-      if (empty) empty.remove();
-      const head = list.querySelector('.gc-period-head');
-      const html = this.playRow(e);
-      if (!html) return;
-      const tmp = document.createElement('ol');
-      tmp.innerHTML = html;
-      const row = tmp.firstElementChild;
-      if (!head || head.textContent !== this.game.periods[e.period].label) {
-        const h = document.createElement('li');
-        h.className = 'gc-period-head';
-        h.textContent = this.game.periods[e.period].label;
-        list.insertBefore(h, list.firstChild);
-        list.insertBefore(row, h.nextSibling);
-      } else {
-        list.insertBefore(row, head.nextSibling);
-      }
-      row.classList.add('new');
-      // Keep the live list light.
-      const rows = list.querySelectorAll('.gc-play');
-      if (rows.length > 160) rows[rows.length - 1].remove();
+    renderWatch() {
+      const q = id => this.el.querySelector(id);
+      if (!q('#gcFeed')) return;
+      const g = this.game, box = this.liveBox();
+      q('#gcFinal').innerHTML = this.done ? this.finalHtml() : '';
+      q('#gcFeed').innerHTML = this.shown().slice(-14).reverse().map(e => this.row(e)).join('') || `<li><span>${this.pregameLine()}</span></li>`;
+      const best = s => {
+        const l = g.lines[s].map(p => ({ p, b: box[s][p.id] })).filter(x => x.b.pts || x.b.reb || x.b.ast).sort((x, y) => y.b.pts - x.b.pts || y.b.reb - x.b.reb).slice(0, 6);
+        return `<table class="gc-box mini"><thead><tr><th>${esc(g.meta[s].school)}</th><th>Pts</th><th>Reb</th><th>Ast</th></tr></thead><tbody>${l.map(({ p, b }) => `<tr><td>${this.who(p)}</td><td><b>${b.pts}</b></td><td>${b.reb}</td><td>${b.ast}</td></tr>`).join('')}</tbody></table>`;
+      };
+      q('#gcSide').innerHTML = best('away') + best('home') + this.wpHtml() + this.tickerHtml();
+    },
+    who(p) { return this.opts.linked && !this.opts.linked(p.id) ? `<span class="gc-who">${esc(p.name)}</span>` : `<button type="button" class="gc-who clickable-player" data-player="${esc(p.id)}">${esc(p.name)}</button>`; },
+    pregameLine() {
+      const m = this.game.meta, s = m.spread;
+      return !s || Math.abs(s) < 0.5 ? 'Tip-off.' : `Tip-off. ${esc(s > 0 ? m.home.school : m.away.school)} favored by ${Math.abs(s).toFixed(1)}.`;
+    },
+    playsHtml() {
+      const g = this.game, by = [];
+      this.shown().forEach(e => { const i = Math.max(e.type === 'start' ? this.partAt(e.t + 0.1) : 0, this.partAt(e.t)); (by[i] = by[i] || []).push(e); });
+      return by.map((l, i) => `<details class="gc-period"${i === by.length - 1 ? ' open' : ''}><summary>${esc(this.parts[i].label)}<b>${l[l.length - 1].a}–${l[l.length - 1].h}</b></summary><ol class="gc-feed">${l.slice().reverse().map(e => this.row(e)).join('')}</ol></details>`).reverse().join('') || '<p class="gc-empty">The game is about to tip off.</p>';
     },
 
     liveBox() { return LiveCore.boxAt(this.game, this.k); },
     boxHtml() {
-      const g = this.game;
-      const box = this.liveBox();
-      const done = this.k >= g.events.length;
-      const frac = done ? 1 : Math.min(1, ((g.events[this.k - 1] || { t: 0 }).t) / g.total);
+      const g = this.game, box = this.liveBox(), frac = this.done ? 1 : Math.min(1, this.t / g.total);
+      const at = p => { const l = g.events.slice(0, this.k).filter(e => e.t <= p.end), e = l[l.length - 1]; return e ? [e.a, e.h] : [0, 0]; };
+      const cum = this.parts.map(at), per = this.parts.map((p, i) => [0, 1].map(k => cum[i][k] - (i ? cum[i - 1][k] : 0))), tot = this.last() ? [this.last().a, this.last().h] : [0, 0];
+      const qt = `<table class="gc-box tight"><thead><tr><th></th>${this.parts.map(p => `<th>${esc(p.short)}</th>`).join('')}<th>T</th></tr></thead><tbody>${['away', 'home'].map((s, k) => `<tr><td><b>${esc(g.meta[s].school)}</b></td>${per.map(x => `<td>${x[k]}</td>`).join('')}<td><b>${tot[k]}</b></td></tr>`).join('')}</tbody></table>`;
       const side = s => {
         const lines = g.lines[s].slice().sort((x, y) => (y.starter - x.starter) || (y.min - x.min));
-        const tot = { pts: 0, fgm: 0, fga: 0, threePm: 0, threePa: 0, ftm: 0, fta: 0, oreb: 0, reb: 0, ast: 0, stl: 0, blk: 0, tov: 0, pf: 0 };
+        const t = { pts: 0, fgm: 0, fga: 0, threePm: 0, threePa: 0, ftm: 0, fta: 0, oreb: 0, reb: 0, ast: 0, stl: 0, blk: 0, tov: 0, pf: 0 };
+        const cells = b => `<td><b>${b.pts}</b></td><td>${b.reb}</td><td>${b.ast}</td><td>${b.stl}</td><td>${b.blk}</td><td>${b.tov}</td><td>${b.fgm}-${b.fga}</td><td>${b.threePm}-${b.threePa}</td><td>${b.ftm}-${b.fta}</td><td>${b.oreb}</td><td>${b.pf}</td>`;
         const rows = lines.map((p, i) => {
           const b = box[s][p.id];
-          Object.keys(tot).forEach(k => { tot[k] += b[k]; });
-          const min = Math.round(p.min * frac);
-          const dnp = !p.min;
-          const benchStart = i > 0 && !p.starter && lines[i - 1].starter;
-          return `<tr class="${benchStart ? 'gc-bench-start' : ''} ${p.starter ? 'gc-starter-row' : ''} ${dnp ? 'gc-dnp' : ''}">
-            <td class="gc-box-name"><span class="clickable-player" onclick="GameCenter.player('${esc(p.id).replace(/'/g, "\\'")}')">${esc(p.name)}</span>${p.starter ? '<span class="gc-starter" title="Starter" aria-label="Starter">S</span>' : ''} <small>${esc(p.pos)}</small></td>
-            ${dnp ? '<td colspan="11" class="gc-dnp-cell">Did not play</td>' : `<td>${min}</td><td class="gc-pts">${b.pts}</td><td>${b.reb}</td><td>${b.ast}</td><td>${b.stl}</td><td>${b.blk}</td><td>${b.tov}</td>
-            <td>${b.fgm}-${b.fga}</td><td>${b.threePm}-${b.threePa}</td><td>${b.ftm}-${b.fta}</td><td>${b.pf}</td>`}</tr>`;
+          Object.keys(t).forEach(k => { t[k] += b[k]; });
+          const cut = p.starter && lines[i + 1] && !lines[i + 1].starter;
+          return `<tr class="${cut ? 'cut' : ''}${p.min ? '' : ' gc-dnp'}"><td>${this.who(p)}${p.starter ? '<span class="gc-starter" title="Starter" aria-label="Starter">S</span>' : ''} <small>${esc(p.pos)}</small></td>${p.min ? `<td>${Math.round(p.min * frac)}</td>${cells(b)}` : '<td colspan="12" class="gc-dnp-cell">Did not play</td>'}</tr>`;
         }).join('');
-        return `<div class="gc-box-team"><div class="gc-box-head"><img src="${this.logo(g.meta[s].school)}" alt="" class="gc-play-logo"><b>${esc(g.meta[s].school)}</b></div>
-          <div class="table-scroll"><table class="data-table gc-box">
-          <thead><tr><th>Player</th><th>MIN</th><th>PTS</th><th>REB</th><th>AST</th><th>STL</th><th>BLK</th><th>TO</th><th>FG</th><th>3PT</th><th>FT</th><th>PF</th></tr></thead>
-          <tbody>${rows}<tr class="gc-total"><td>Team</td><td></td><td class="gc-pts">${tot.pts}</td><td>${tot.reb}</td><td>${tot.ast}</td><td>${tot.stl}</td><td>${tot.blk}</td><td>${tot.tov}</td>
-          <td>${tot.fgm}-${tot.fga}<small>${pctText(tot.fgm, tot.fga)}</small></td><td>${tot.threePm}-${tot.threePa}<small>${pctText(tot.threePm, tot.threePa)}</small></td><td>${tot.ftm}-${tot.fta}<small>${pctText(tot.ftm, tot.fta)}</small></td><td>${tot.pf}</td></tr></tbody></table></div></div>`;
+        return `<section class="gc-box-team"><h3>${esc(g.meta[s].school)}</h3><div class="gc-scroll"><table class="gc-box"><thead><tr><th>Player</th><th>Min</th><th>Pts</th><th>Reb</th><th>Ast</th><th>Stl</th><th>Blk</th><th>TO</th><th>FG</th><th>3P</th><th>FT</th><th>OReb</th><th>PF</th></tr></thead>
+          <tbody>${rows}<tr class="gc-total"><td>Total</td><td></td>${cells(t)}</tr><tr class="gc-total pct"><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td>${pct1(t.fgm, t.fga)}</td><td>${pct1(t.threePm, t.threePa)}</td><td>${pct1(t.ftm, t.fta)}</td><td></td><td></td></tr></tbody></table></div></section>`;
       };
-      return side('away') + side('home');
+      return (this.done ? this.finalHtml() : '') + qt + side('away') + side('home');
     },
     teamTotals() {
       const g = this.game, box = this.liveBox();
@@ -360,160 +270,57 @@
         g.lines[s].forEach(p => { const b = box[s][p.id]; Object.keys(b).forEach(k => { t[k] += b[k]; }); if (!p.starter) t.bench += b.pts; });
         out[s] = t;
       });
-      // Largest lead so far.
       let lh = 0, la = 0, lc = 0, prev = 0;
       g.events.slice(0, this.k).forEach(e => { const m = e.h - e.a; lh = Math.max(lh, m); la = Math.max(la, -m); if (prev !== 0 && m !== 0 && Math.sign(m) !== Math.sign(prev)) lc++; if (m !== 0) prev = m; });
       out.home.lead = lh; out.away.lead = la; out.leadChanges = lc;
-      // Points off turnovers and second chances are hard to attribute
-      // cleanly; bench scoring and the rest come straight from the box.
       return out;
     },
     teamStatsHtml() {
-      const t = this.teamTotals();
-      const row = (label, a, h, fmt = x => x, higherBetter = true) => {
-        const av = typeof a === 'number' ? a : 0, hv = typeof h === 'number' ? h : 0;
-        const total = av + hv || 1;
-        const aw = (av / total) * 100;
-        const aBetter = higherBetter ? av > hv : av < hv, hBetter = higherBetter ? hv > av : hv < av;
-        return `<div class="gc-stat"><span class="gc-stat-a ${aBetter ? 'best' : ''}">${fmt(a)}</span><span class="gc-stat-label">${label}</span><span class="gc-stat-h ${hBetter ? 'best' : ''}">${fmt(h)}</span>
-          <div class="gc-stat-bar"><i class="a" style="width:${aw}%"></i><i class="h" style="width:${100 - aw}%"></i></div></div>`;
+      const t = this.teamTotals(), A = t.away, H = t.home, g = this.game, f = x => `${(x * 100).toFixed(1)}%`;
+      const row = ([label, a, h, fmt, low]) => {
+        const sum = a + h || 1, better = low ? [a < h, h < a] : [a > h, h > a];
+        return `<div class="gc-stat"><span class="${better[0] ? 'best' : ''}">${fmt ? fmt(a) : a}</span><small>${label}</small><span class="${better[1] ? 'best' : ''}">${fmt ? fmt(h) : h}</span><div class="gc-stat-bar"><i class="a" style="width:${a / sum * 100}%"></i><i class="h" style="width:${100 - a / sum * 100}%"></i></div></div>`;
       };
-      const f = x => (x * 100).toFixed(1) + '%';
-      const A = t.away, H = t.home;
-      const g = this.game;
-      return `<div class="gc-stats">
-        <div class="gc-stats-head"><span><img src="${this.logo(g.meta.away.school)}" alt="" class="gc-play-logo">${esc(g.meta.away.school)}</span><span>${esc(g.meta.home.school)}<img src="${this.logo(g.meta.home.school)}" alt="" class="gc-play-logo"></span></div>
-        ${row('Field goals', pct(A.fgm, A.fga), pct(H.fgm, H.fga), f)}
-        ${row('Three-pointers', pct(A.threePm, A.threePa), pct(H.threePm, H.threePa), f)}
-        ${row('Free throws', pct(A.ftm, A.fta), pct(H.ftm, H.fta), f)}
-        ${row('Rebounds', A.reb, H.reb)}
-        ${row('Offensive rebounds', A.oreb, H.oreb)}
-        ${row('Assists', A.ast, H.ast)}
-        ${row('Steals', A.stl, H.stl)}
-        ${row('Blocks', A.blk, H.blk)}
-        ${row('Turnovers', A.tov, H.tov, x => x, false)}
-        ${row('Fouls', A.pf, H.pf, x => x, false)}
-        ${row('Bench points', A.bench, H.bench)}
-        ${row('Largest lead', A.lead, H.lead)}
-        <p class="gc-stats-note">${t.leadChanges} lead change${t.leadChanges === 1 ? '' : 's'}</p>
-      </div>`;
+      return `<div class="gc-stats"><div class="gc-stats-head"><b>${esc(g.meta.away.school)}</b><b>${esc(g.meta.home.school)}</b></div>${[['Field goals', pct(A.fgm, A.fga), pct(H.fgm, H.fga), f], ['Threes', pct(A.threePm, A.threePa), pct(H.threePm, H.threePa), f], ['Free throws', pct(A.ftm, A.fta), pct(H.ftm, H.fta), f], ['Rebounds', A.reb, H.reb], ['Offensive rebounds', A.oreb, H.oreb], ['Assists', A.ast, H.ast], ['Steals', A.stl, H.stl], ['Blocks', A.blk, H.blk], ['Turnovers', A.tov, H.tov, null, 1], ['Fouls', A.pf, H.pf, null, 1], ['Bench points', A.bench, H.bench], ['Largest lead', A.lead, H.lead]].map(row).join('')}<p class="gc-note">${t.leadChanges} lead change${t.leadChanges === 1 ? '' : 's'}</p></div>`;
     },
 
-    renderLeaders() {
-      const el = this.el.querySelector('#gcLeaders');
-      if (!el) return;
-      const g = this.game, box = this.liveBox();
-      const best = (s, k) => g.lines[s].map(p => ({ p, v: box[s][p.id][k] })).sort((x, y) => y.v - x.v)[0];
-      const row = (label, k) => {
-        const a = best('away', k), h = best('home', k);
-        const cell = (x, s) => x && x.v > 0 ? `<span class="gc-leader ${s}"><b>${x.v}</b><span>${esc(LiveCore.lastName(x.p.name))}</span></span>` : `<span class="gc-leader ${s}"><b>0</b><span>—</span></span>`;
-        return `<div class="gc-leader-row">${cell(a, 'away')}<span class="gc-leader-label">${label}</span>${cell(h, 'home')}</div>`;
-      };
-      el.innerHTML = row('Points', 'pts') + row('Rebounds', 'reb') + row('Assists', 'ast');
+    wpHtml() {
+      const g = this.game, W = 320, H = 110, pts = [[0, g.pregameWp]].concat(g.events.slice(0, this.k).map(e => [e.t, e.wp]));
+      const x = t => (t / g.total) * W, y = p => (1 - p) * H, line = pts.map(([t, p], i) => `${i ? 'L' : 'M'}${x(t).toFixed(1)},${y(p).toFixed(1)}`).join('');
+      const cur = pts[pts.length - 1][1], lead = cur >= 0.5 ? 'home' : 'away', p = Math.round((lead === 'home' ? cur : 1 - cur) * 100);
+      return `<section class="gc-card"><div class="gc-card-head"><h3>Win probability</h3><span><b>${p >= 100 ? '>99' : p}%</b> ${esc(g.meta[lead].school)}</span></div><div class="gc-wp"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Win probability"><line x1="0" x2="${W}" y1="${H / 2}" y2="${H / 2}" class="mid"/><path d="${line} L${x(pts[pts.length - 1][0]).toFixed(1)},${H / 2} L0,${H / 2} Z" class="area"/><path d="${line}" class="line"/></svg><small>${esc(g.meta.home.school)}</small><small>${esc(g.meta.away.school)}</small></div></section>`;
     },
-
-    renderWp() {
-      const el = this.el.querySelector('#gcWp');
-      if (!el) return;
-      const g = this.game;
-      const W = 320, H = 120;
-      const pts = [[0, g.pregameWp]].concat(g.events.slice(0, this.k).map(e => [e.t, e.wp]));
-      const x = t => (t / g.total) * W;
-      const y = p => (1 - p) * H;
-      const line = pts.map(([t, p], i) => `${i ? 'L' : 'M'}${x(t).toFixed(1)},${y(p).toFixed(1)}`).join('');
-      const area = line + ` L${x(pts[pts.length - 1][0]).toFixed(1)},${H / 2} L0,${H / 2} Z`;
-      const halves = g.periods.slice(1).map((p, i) => { const tt = g.periods.slice(0, i + 1).reduce((a, q) => a + q.len, 0); return `<line x1="${x(tt)}" x2="${x(tt)}" y1="0" y2="${H}" class="gc-wp-half"/>`; }).join('');
-      const cur = pts[pts.length - 1][1];
-      el.innerHTML = `<div class="gc-wp-wrap"><svg viewBox="0 0 ${W} ${H}" class="gc-wp-svg" preserveAspectRatio="none" role="img" aria-label="Win probability chart">
-        <line x1="0" x2="${W}" y1="${H / 2}" y2="${H / 2}" class="gc-wp-mid"/>${halves}
-        <path d="${area}" class="gc-wp-area"/>
-        <path d="${line}" class="gc-wp-line"/>
-      </svg><span class="gc-wp-tag top"><img src="${this.logo(g.meta.home.school)}" alt="" class="gc-play-logo">${esc(g.meta.home.school)}</span>
-      <span class="gc-wp-tag bottom"><img src="${this.logo(g.meta.away.school)}" alt="" class="gc-play-logo">${esc(g.meta.away.school)}</span></div>`;
-      const lead = cur >= 0.5 ? 'home' : 'away';
-      const p = Math.round((lead === 'home' ? cur : 1 - cur) * 100);
-      const txt = this.el.querySelector('#gcWpText');
-      if (txt) txt.innerHTML = `<b>${p >= 100 ? '>99' : p}%</b> ${esc(g.meta[lead].school)}`;
-    },
-
-    renderTicker() {
-      const el = this.el.querySelector('#gcTicker');
-      if (!el) return;
-      const g = this.game;
-      const frac = this.k >= g.events.length ? 1 : ((g.events[this.k - 1] || { t: 0 }).t / g.total);
+    tickerHtml() {
       const list = this.opts.ticker || [];
-      const shown = list.filter(r => r.at <= frac);
-      const fresh = shown.filter(r => !this.revealed.has(r.key));
-      fresh.forEach(r => this.revealed.add(r.key));
-      const rank = (r, s) => (r[s + 'Rank'] ? `<span class="gc-rank">${r[s + 'Rank']}</span>` : '');
-      const row = r => {
-        const aw = r.awayScore > r.homeScore;
-        return `<li class="${fresh.includes(r) ? 'new' : ''}" onclick="GameCenter.openOther('${esc(r.key)}')">
-          <span class="gc-tk-final">${r.ot ? 'F/OT' : 'Final'}</span>
-          <span class="gc-tk-team ${aw ? 'won' : ''}"><img src="${this.logo(r.away)}" alt="" class="gc-play-logo">${rank(r, 'away')}${esc(r.away)}<b>${r.awayScore}</b></span>
-          <span class="gc-tk-team ${aw ? '' : 'won'}"><img src="${this.logo(r.home)}" alt="" class="gc-play-logo">${rank(r, 'home')}${esc(r.home)}<b>${r.homeScore}</b></span></li>`;
-      };
-      const pending = list.length - shown.length;
-      el.innerHTML = `<ul>${shown.slice().reverse().map(row).join('')}</ul>${pending ? `<p class="gc-tk-pending">${pending} game${pending === 1 ? '' : 's'} still going</p>` : ''}`;
+      if (!list.length) return '';
+      const frac = this.done ? 1 : this.t / this.game.total, shown = list.filter(r => r.at <= frac), left = list.length - shown.length;
+      const fresh = shown.filter(r => !this.revealed.has(r.key)); fresh.forEach(r => this.revealed.add(r.key));
+      const team = (r, s, won) => `<span class="${won ? 'won' : ''}">${this.disc(r[s], 20)}${r[`${s}Rank`] ? `<small>${r[`${s}Rank`]}</small>` : ''}<span>${esc(r[s])}</span><b>${r[`${s}Score`]}</b></span>`;
+      return `<section class="gc-card"><div class="gc-card-head"><h3>Around the country</h3>${left ? `<span>${left} still going</span>` : ''}</div><div class="gc-ticker">${shown.slice().reverse().map(r => `<button type="button" data-other="${esc(r.key)}"${fresh.includes(r) ? ' class="new"' : ''}>${team(r, 'away', r.awayScore > r.homeScore)}${team(r, 'home', r.homeScore > r.awayScore)}</button>`).join('')}</div></section>`;
     },
 
-    // ---------- overlays ----------
-    showIntro() {
-      const g = this.game, m = g.meta;
-      const ov = this.el.querySelector('#gcOverlay');
-      const side = s => `<div class="gc-intro-team"><img src="${this.logo(m[s].school)}" alt="">
-        <b>${m[s].seed ? `<span class="gc-seed">${m[s].seed}</span>` : m[s].rank ? `<span class="gc-rank">${m[s].rank}</span>` : ''}${esc(m[s].school)}</b><small>${esc(m[s].record || '')}</small></div>`;
-      ov.innerHTML = `<div class="gc-intro">
-        <div class="gc-intro-label">${esc(m.label || '')}</div>
-        <div class="gc-intro-teams">${side('away')}<span class="gc-intro-at">${m.neutral ? 'vs' : 'at'}</span>${side('home')}</div>
-        <div class="gc-intro-line">${this.pregameLine()}</div>
-        <div class="gc-intro-actions">
-          <button class="sim-btn sim-main" type="button" onclick="GameCenter.play()">&#9654; Tip-off</button>
-          <button class="sim-btn sim-btn-secondary" type="button" onclick="GameCenter.seek(GameCenter.game.events.length)">Skip to the final</button>
-        </div>
-      </div>`;
-      ov.hidden = false;
+    // What the final leaves behind, above the plays and the box score.
+    finalHtml() {
+      const g = this.game, m = g.meta, moments = (g.moments || []).map(i => g.events[i]).filter(e => e && !e.silent).slice(-5);
+      const party = m.big >= 1 && m.round === 5 && window.Cutscene && Cutscene.confetti && !this._partied;
+      if (party) this._partied = true;
+      return `<div class="gc-final">${party ? Cutscene.confetti(60) : ''}<h2>${esc(g.headline).replace(/\d+-\d+/g, x => `<span class="nb">${x}</span>`)}</h2>${m.note ? `<p class="gc-final-note">${esc(m.note)}</p>` : ''}
+        ${g.pog ? `<div class="gc-pog">${this.disc(m[g.pog.side].school, 44)}<span><small>Player of the game</small>${this.who({ id: g.pog.id, name: g.pog.name })}<small>${esc(g.pog.line)}</small></span></div>` : ''}
+        ${moments.length && this.tab === 'watch' ? `<h3>How it happened</h3><ol class="gc-feed">${moments.map(e => this.row(e).replace('<time>', `<time class="wide">${this.when(Math.max(0, e.t - 0.01)).label} `)).join('')}</ol><h3>Last plays</h3>` : ''}</div>`;
     },
-    hideOverlay() { const ov = this.el && this.el.querySelector('#gcOverlay'); if (ov) ov.hidden = true; },
-    showFinal(animate) {
-      const g = this.game, m = g.meta;
-      const ov = this.el.querySelector('#gcOverlay');
-      const homeWon = m.homeScore > m.awayScore;
-      const w = homeWon ? 'home' : 'away';
-      const moments = (g.moments || []).map(i => g.events[i]).filter(Boolean).slice(-5);
-      ov.innerHTML = `<div class="gc-final ${animate ? 'in' : ''}">
-        <div class="gc-final-kicker">${g.ot ? 'Final / OT' : 'Final'} · ${esc(m.label || '')}</div>
-        <div class="gc-final-score">
-          <span class="${homeWon ? '' : 'won'}"><img src="${this.logo(m.away.school)}" alt="">${esc(m.away.school)} <b>${m.awayScore}</b></span>
-          <span class="${homeWon ? 'won' : ''}"><img src="${this.logo(m.home.school)}" alt="">${esc(m.home.school)} <b>${m.homeScore}</b></span>
-        </div>
-        <h2 class="gc-final-head">${esc(g.headline)}</h2>
-        ${m.note ? `<p class="gc-final-note">${esc(m.note)}</p>` : ''}
-        ${g.pog ? `<div class="gc-pog" onclick="GameCenter.player('${esc(g.pog.id).replace(/'/g, "\\'")}')"><img src="${this.logo(m[g.pog.side].school)}" alt=""><div><span>Player of the Game</span><b>${esc(g.pog.name)}</b><small>${esc(g.pog.line)}</small></div></div>` : ''}
-        ${moments.length ? `<div class="gc-moments"><span>How it happened</span><ul>${moments.map(e => `<li><b>${g.periods[e.period].short} ${e.type === 'end' ? '0:00' : fmtClock(e.clock)}</b>${esc(e.text)}</li>`).join('')}</ul></div>` : ''}
-        <div class="gc-final-actions">
-          <button class="sim-btn sim-main" type="button" onclick="GameCenter.showTab('box')">Box score</button>
-          <button class="sim-btn sim-btn-secondary" type="button" onclick="GameCenter.restart()">&#8634; Watch from the tip</button>
-          <button class="sim-btn sim-btn-secondary" type="button" onclick="GameCenter.close()">Done</button>
-        </div>
-      </div>`;
-      ov.hidden = false;
-      if (animate && !this.reduced() && window.Cutscene && Cutscene.confetti && (g.meta.big >= 1 && g.meta.round === 5)) {
-        const c = document.createElement('div');
-        c.innerHTML = Cutscene.confetti(60);
-        ov.appendChild(c.firstElementChild);
-      }
-    },
-    showTab(tab) { this.hideOverlay(); this.tab = tab; this.renderBody(true); },
+    showTab(tab) { this.tab = tab; this.renderBody(); },
 
     // ---------- links out ----------
     player(id) {
+      if (this.opts.onPlayer) { const go = this.opts.onPlayer; this.close(); go(id); return; }
       if (!window.SimEngine) return;
       this.pause();
       SimEngine.openPlayerModal(id);
     },
     teamPage(school) {
-      if (!window.SimEngine) return;
+      const go = this.opts.onTeam;
+      if (go) { this.close(); go(school); return; }
+      if (!window.SimEngine || !SimEngine.goToTeamPage) return;
       this.close();
       SimEngine.goToTeamPage(school);
     },
@@ -530,23 +337,27 @@
     pickColors() {
       const m = this.game.meta;
       ['home', 'away'].forEach(s => {
-        const school = m[s].school;
+        const school = m[s].school, el = this.el;
         const apply = c => {
+          if (!c || this.el !== el || !el) return;
           this.colors[s] = c;
-          if (this.el) this.el.style.setProperty(`--gc-${s}`, c);
+          el.style.setProperty(`--gc-${s}`, c);
+          const [r, g, b] = this.hexRgb(c) || [0, 0, 0];
+          el.style.setProperty(`--gc-${s}-ink`, 0.299 * r + 0.587 * g + 0.114 * b > 165 ? '#10131a' : '#fff');
           this.fixContrast();
         };
-        if (m[s].color) { apply(m[s].color); return; }          // a team with set colours (all-star games)
-        if (this._colorCache[school]) { apply(this._colorCache[school]); return; }
-        this.colorFromLogo(this.logo(school)).then(c => { if (c) { this._colorCache[school] = c; apply(c); } }).catch(() => {});
+        if (m[s].color) return apply(m[s].color);               // a team with set colours (all-star games)
+        if (this._colorCache[school]) return apply(this._colorCache[school]);
+        const src = (this.mark(school).match(/src="([^"]+)"/) || [])[1];
+        const known = src && window.schoolColorOf ? window.schoolColorOf(src).then(c => c && c.hex) : Promise.resolve(null);
+        known.then(c => c || this.colorFromLogo(src)).then(c => { if (c) this._colorCache[school] = c; apply(c); }).catch(() => {});
       });
     },
-    // If both teams read as the same colour, the road team wears white.
+    // If both teams wear the same colour, the road team's side goes dark.
     fixContrast() {
       const a = this.hexRgb(this.colors.away), h = this.hexRgb(this.colors.home);
       if (!a || !h || !this.el) return;
-      const d = Math.abs(a[0] - h[0]) + Math.abs(a[1] - h[1]) + Math.abs(a[2] - h[2]);
-      if (d < 90) this.el.style.setProperty('--gc-away', '#e8ecf2');
+      if (Math.abs(a[0] - h[0]) + Math.abs(a[1] - h[1]) + Math.abs(a[2] - h[2]) < 70) { this.el.style.setProperty('--gc-away', '#22262f'); this.el.style.setProperty('--gc-away-ink', '#fff'); }
     },
     rgbHsl(r, g, b) {
       r /= 255; g /= 255; b /= 255;

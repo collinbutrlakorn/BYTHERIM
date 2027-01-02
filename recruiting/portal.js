@@ -718,37 +718,44 @@ function renderSummer() {
     ${body}${history ? `<div class="summer-grid">${history}</div>` : ''}`;
 }
 
-// A box score, in a sheet over the page.
+// Any game with a box score opens in the same Game Center as the NCAA RP's:
+// the box score first, with the whole game there to watch from the tip.
+// g: { key, label, ev, home, away: { school, record, rank, pts, lines }, half, otLen, quarters }
+// who(id) -> { name, pos }, recruit(id) -> his board entry, if he has one.
+function openBoxGame(g, { who, recruit, mark, onTeam }) {
+  if (typeof GameCenter === 'undefined' || typeof LiveCore === 'undefined') return;
+  const side = s => ({ school: s.school, record: s.record || '', rank: s.rank || null });
+  const lines = s => s.lines.map(a => { const l = summerLine(a), w = who(l.id); return { ...l, starter: l.started, name: w.name, pos: w.pos || ' ' }; });
+  // Some older boxes only mark the starters with a name on file.
+  const five = ls => { const s = ls.filter(l => l.starter).length; if (s < 5) ls.filter(l => !l.starter).sort((a, b) => b.min - a.min).slice(0, 5 - s).forEach(l => { l.starter = true; }); return ls; };
+  const game = LiveCore.build({
+    key: g.key, label: g.label, neutral: g.neutral !== false, quarters: !!g.quarters, half: g.half, otLen: g.otLen,
+    home: side(g.home), away: side(g.away), homeScore: g.home.pts, awayScore: g.away.pts, spread: 0
+  }, { home: five(lines(g.home)), away: five(lines(g.away)) });
+  GameCenter.open(game, {
+    mode: 'final', onTeam: onTeam || (() => {}), linked: id => !!recruit(id),
+    // The discs are white, so the logos drawn for a light page go on them.
+    mark: school => String(mark(school) || '').replace('-on-dark', '-on-light').replace('loading="lazy"', ''),
+    onPlayer: id => { const r = recruit(id); if (r) openRecruitProfile(r); }
+  });
+}
+
 function openSummerBox(id) {
   const sm = summerSnap();
   const g = sm && (sm.games || []).find(x => x.id === id);
-  if (!g || g.hidden) return;
-  const esc = portalEsc;
+  if (!g || g.hidden || !g.b) return;
   const byId = Portal.summerById || new Map();
-  const name = l => { const r = byId.get(l.id); return r ? `<a class="summer-player" onclick="closeSummerBox(); openRecruitProfile(recruits.find(q => q.id === '${escAttr(r.id)}'))">${esc(r.name)}</a>` : esc((sm.names || {})[l.id] || ''); };
-  const pct = (m, a) => (a ? `${m}-${a}` : '0-0');
-  const side = (team, pts, lines) => {
-    // Starters first, marked; then the bench by minutes.
-    const ls = lines.map(summerLine).sort((a, b) => (b.started - a.started) || (b.min - a.min));
-    const tot = k => ls.reduce((n, l) => n + l[k], 0);
-    return `<h4 class="summer-subhead">${window.Flags ? Flags.team(team) : esc(team)} <b>${pts}</b></h4>
-      <div class="table-container"><table class="summer-box"><thead><tr><th style="text-align:left">Player</th><th>MIN</th><th>PTS</th><th>REB</th><th>AST</th><th>STL</th><th>BLK</th><th>TO</th><th>FG</th><th>3P</th><th>FT</th></tr></thead><tbody>
-      ${ls.map((l, i) => `<tr class="${l.started ? 'is-starter' : ''}${i > 0 && !l.started && ls[i - 1].started ? ' bench-start' : ''}"><td style="text-align:left">${name(l)}${l.started ? '<span class="starter-badge" title="Starter" aria-label="Starter">S</span>' : ''}</td><td>${l.min}</td><td><b>${l.pts}</b></td><td>${l.reb}</td><td>${l.ast}</td><td>${l.stl}</td><td>${l.blk}</td><td>${l.tov}</td><td>${pct(l.fgm, l.fga)}</td><td>${pct(l.threePm, l.threePa)}</td><td>${pct(l.ftm, l.fta)}</td></tr>`).join('')}
-      <tr class="summer-total"><td style="text-align:left">Team</td><td></td><td><b>${tot('pts')}</b></td><td>${tot('reb')}</td><td>${tot('ast')}</td><td>${tot('stl')}</td><td>${tot('blk')}</td><td>${tot('tov')}</td><td>${pct(tot('fgm'), tot('fga'))}</td><td>${pct(tot('threePm'), tot('threePa'))}</td><td>${pct(tot('ftm'), tot('fta'))}</td></tr>
-      </tbody></table></div>`;
-  };
-  closeSummerBox();
-  const el = document.createElement('div');
-  el.className = 'summer-sheet';
-  el.id = 'summerSheet';
-  el.innerHTML = `<div class="summer-sheet-card" role="dialog" aria-modal="true">
-      <div class="summer-sheet-top"><div><span class="summer-kicker">${esc(summerEventName(sm, g.ev))} · ${esc(g.rd)}</span><h3>${esc(g.h)} ${g.hs}, ${esc(g.a)} ${g.as}</h3></div><button type="button" class="summer-close" onclick="closeSummerBox()" aria-label="Close">×</button></div>
-      ${side(g.h, g.hs, g.b[0] || [])}${side(g.a, g.as, g.b[1] || [])}
-    </div>`;
-  el.addEventListener('click', e => { if (e.target === el) closeSummerBox(); });
-  document.body.appendChild(el);
+  const recruit = pid => { const r = byId.get(pid); return r ? recruits.find(q => q.id === r.id) : null; };
+  const fiba = !!(window.Flags && Flags.code && Flags.code(g.h) && Flags.code(g.a));
+  openBoxGame({
+    key: `summer|${sm.season}|${g.id}`, label: [summerEventName(sm, g.ev), g.rd].filter(Boolean).join(' · '),
+    home: { school: g.h, pts: g.hs, lines: g.b[0] || [] }, away: { school: g.a, pts: g.as, lines: g.b[1] || [] },
+    half: fiba ? 1200 : 960, otLen: fiba ? 300 : 240, quarters: true
+  }, {
+    recruit, mark: n => (window.Flags && Flags.img(n)) || (window.Circuits ? Circuits.img(n) : ''),
+    who: pid => { const r = byId.get(pid); return { name: r ? r.name : (sm.names || {})[pid] || 'Player', pos: r && r.pos }; }
+  });
 }
-function closeSummerBox() { const el = document.getElementById('summerSheet'); if (el) el.remove(); }
 
 // A player's summer games, for his profile.
 function summerGameLogHTML(p) {
@@ -759,7 +766,7 @@ function summerGameLogHTML(p) {
   return `<div class="profile-section summer-log"><h3 class="section-title-sm">Summer ${sm.season} game log</h3>
     <div class="profile-stats-table-wrapper"><table class="profile-stats-table">
       <tr><th style="text-align:left">Game</th><th style="text-align:left">Opp</th><th>Result</th><th>MIN</th><th>PTS</th><th>REB</th><th>AST</th><th>STL</th><th>BLK</th><th>FG</th><th>3P</th><th>FT</th></tr>
-      ${games.map(g => `<tr onclick="openSummerBox('${escAttr(g.id)}')" class="summer-log-row"><td style="text-align:left">${esc(g.ev === 'FIBA' ? (sm.fiba ? sm.fiba.short : 'FIBA') : g.ev)} · ${esc(g.rd)}</td><td style="text-align:left">${window.Flags ? Flags.team(g.opp) : esc(g.opp)}</td><td>${esc(g.res)}</td><td>${g.l.min}</td><td>${g.l.pts}</td><td>${g.l.reb}</td><td>${g.l.ast}</td><td>${g.l.stl}</td><td>${g.l.blk}</td><td>${g.l.fgm}-${g.l.fga}</td><td>${g.l.threePm}-${g.l.threePa}</td><td>${g.l.ftm}-${g.l.fta}</td></tr>`).join('')}
+      ${games.map(g => `<tr onclick="openSummerBox('${escAttr(g.id)}')" class="summer-log-row" title="Box score and play by play"><td style="text-align:left">${esc(g.ev === 'FIBA' ? (sm.fiba ? sm.fiba.short : 'FIBA') : g.ev)} · ${esc(g.rd)}</td><td style="text-align:left">${window.Flags ? Flags.team(g.opp) : esc(g.opp)}</td><td>${esc(g.res)}</td><td>${g.l.min}</td><td>${g.l.pts}</td><td>${g.l.reb}</td><td>${g.l.ast}</td><td>${g.l.stl}</td><td>${g.l.blk}</td><td>${g.l.fgm}-${g.l.fga}</td><td>${g.l.threePm}-${g.l.threePa}</td><td>${g.l.ftm}-${g.l.fta}</td></tr>`).join('')}
     </table></div></div>`;
 }
 

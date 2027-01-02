@@ -430,13 +430,16 @@ function sortPrepRoster(th) {
 function openPrepBox(i) {
   const D = prepData();
   if (!D || !D.P.b[i]) return;
-  const { P } = D, B = prepBits(D), g = P.g[i];
-  const side = (ti, pts, raw) => {
-    const ls = raw.map(summerLine).sort((a, b) => (b.started - a.started) || (b.min - a.min));
-    return `<h4 class="summer-subhead">${B.team(ti)} <b>${pts}</b></h4><div class="table-container"><table class="summer-box"><thead><tr><th style="text-align:left">Player</th><th>MIN</th><th>PTS</th><th>REB</th><th>AST</th><th>STL</th><th>BLK</th><th>TO</th><th>FG</th><th>3P</th><th>FT</th></tr></thead><tbody>
-      ${ls.map(l => `<tr><td style="text-align:left">${B.who(l.id)}</td><td>${l.min}</td><td><b>${l.pts}</b></td><td>${l.reb}</td><td>${l.ast}</td><td>${l.stl}</td><td>${l.blk}</td><td>${l.tov}</td><td>${l.fgm}-${l.fga}</td><td>${l.threePm}-${l.threePa}</td><td>${l.ftm}-${l.fta}</td></tr>`).join('')}</tbody></table></div>`;
-  };
-  prepSheet(`${PrepCore.eventName(g[1])}${g[2] ? ` · ${g[2]}` : ''}`, `${P.teams[g[3]].n} ${g[5]}, ${P.teams[g[4]].n} ${g[6]}`, side(g[3], g[5], P.b[i][0]) + side(g[4], g[6], P.b[i][1]));
+  const { P } = D, g = P.g[i], at = n => P.teams.findIndex(t => t.n === n);
+  const side = (t, pts, lines) => ({ school: P.teams[t].n, record: `${D.records[t].w}-${D.records[t].l}`, rank: D.natl.get(t) <= 25 ? D.natl.get(t) : null, pts, lines });
+  closePrepSheet();
+  openBoxGame({
+    key: `prep|${P.year}|${i}`, label: `${PrepCore.eventName(g[1])}${g[2] ? ` · ${g[2]}` : ''}`, neutral: !!g[2],
+    home: side(g[3], g[5], P.b[i][0]), away: side(g[4], g[6], P.b[i][1]), half: 960, otLen: 240, quarters: true
+  }, {
+    recruit: id => D.rec.get(id), who: id => ({ name: PrepCore.nameOf(P, id) || 'Player', pos: PrepCore.posOf(P, id) }),
+    mark: n => prepLogo(n, (P.teams[at(n)] || {}).lg), onTeam: n => openPrepTeam(at(n))
+  });
 }
 
 // Where he's played, freshman year on, up to this season. The school on his

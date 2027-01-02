@@ -8988,6 +8988,7 @@ window.SimEngine = {
       games, gamesSeason: this.seasonLabelFor(year),
       bigGames: player.bigGames, bigGameStock: player.bigGameStock,
       scout, draftLine,
+      zones: departed || player.isPro ? null : RPProfile.zoneRanks(player, s.activePlayers),
       hs: this.hsRecordFor(player)
     };
   },

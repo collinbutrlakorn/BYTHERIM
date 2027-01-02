@@ -1326,6 +1326,8 @@ const DraftRP = {
       predraftHtml: opts.readOnly ? '' : this.renderPredraft(p),
       projections,
       mockLink: projections.length && !opts.readOnly ? '<button type="button" class="pf-link" onclick="DraftRP.setView(\'mock\')">Mock draft &rarr;</button>' : '',
+      // Everyone in the league while the season's on; the draft pool after it.
+      zones: opts.readOnly || p.isPro ? null : RPProfile.zoneRanks(p, (src.pool || []).filter(q => !q.isPro), src.source === 'local' && src.stage === 'live' ? '' : 'draft-eligible '),
       hs: career
     };
   },

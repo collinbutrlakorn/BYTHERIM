@@ -83,7 +83,7 @@ const FIX = path.join(__dirname, 'fixtures');
     d.querySelector('#gameCenter .gc-tabs [data-tab="box"]').click();
     const marked = d.querySelectorAll('#gameCenter .gc-starter').length;
     ok(marked === 10, `box scores mark five starters a side (${marked})`);
-    const first = [...d.querySelectorAll('#gameCenter .gc-box')][0];
+    const first = [...d.querySelectorAll('#gameCenter .gc-box-team .gc-box')][0];
     const flags = [...first.querySelectorAll('tbody tr:not(.gc-total)')].map(r => !!r.querySelector('.gc-starter'));
     ok(flags.slice(0, 5).every(Boolean) && !flags.slice(5).some(Boolean), 'starters listed first, then the bench');
     w.GameCenter.close();

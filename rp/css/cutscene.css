@@ -14,6 +14,7 @@ body.cs-open { overflow: hidden; }
   color: #fff; overflow: hidden; font-family: 'Barlow Semi Condensed', sans-serif; animation: csFade 0.25s ease both;
 }
 .cs-show.cs-draft { --cs-a: #F0566F; --cs-a2: #F0566F; }
+.cs-show.cs-nba   { --cs-a: #ff5c70; --cs-a2: #ff7384; --cs-base: #0b0507; }
 .cs-show.cs-gold  { --cs-a: #e8c35a; --cs-a2: #e8c35a; }
 @keyframes csFade { from { opacity: 0; } to { opacity: 1; } }
 .cs-bg { position: absolute; inset: 0; background: var(--cs-base); transition: background 0.35s ease; }
@@ -69,6 +70,8 @@ body.cs-open { overflow: hidden; }
 /* One school, filling the screen */
 .cs-hero { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); align-items: center; gap: 2rem; }
 .cs-hero-logo { grid-column: 2; grid-row: 1; width: 100%; max-height: 62vh; object-fit: contain; animation: csRise 0.7s 0.35s cubic-bezier(.2,.8,.2,1) both; padding: clamp(6px, 1vw, 16px); filter: var(--cs-halo); }
+/* The Jazz note is purple on purple; on its own color it goes white. */
+.cs-nba .cs-hero-logo[src*="Jazz"], .cs-nba .cs-panel img[src*="Jazz"] { filter: brightness(0) invert(1); }
 .cs-hero-text { grid-column: 1; grid-row: 1; min-width: 0; }
 @keyframes csRise { from { opacity: 0; transform: translateY(60px); } to { opacity: 1; transform: none; } }
 
@@ -153,6 +156,21 @@ body.cs-open { overflow: hidden; }
 .cs-rosters .cs-meta { flex: none; margin-left: auto; }
 .cs-event-mark { display: block; max-width: min(420px, 70%); max-height: 30vh; object-fit: contain; margin-bottom: 1rem; animation: csRise 0.7s 0.3s both; }
 @media (max-width: 700px) { .cs-rosters .cs-row .cs-meta { display: none; } .cs-rosters h3 img { width: 32px; height: 32px; } .cs-rosters .cs-row img { width: 20px; height: 20px; } }
+
+/* NBA RP: votes counting up, opening night, first-round matchups */
+.cs-votes { display: grid; margin-top: 1rem; } .cs-votes > div { display: grid; grid-template-columns: 2.2rem 38px minmax(8rem, 17rem) minmax(0, 1fr) 7.2rem 2.6rem; align-items: center; gap: 0.8rem; padding: clamp(0.14rem, 0.6vh, 0.45rem) 0; }
+.cs-votes > .line { border-bottom: 2px dashed var(--cs-a); padding-bottom: 0.5rem; margin-bottom: 0.3rem; } .cs-votes i { height: clamp(14px, 2.6vh, 24px); } .cs-votes u { display: block; height: 100%; width: var(--w); box-shadow: inset 0 0 0 1px rgba(255,255,255,0.28); animation: csGrow 1.3s cubic-bezier(.2,.8,.2,1) both; animation-delay: calc(450ms + var(--d, 0ms)); transform-origin: left; }
+@keyframes csGrow { from { transform: scaleX(0); } to { transform: none; } }
+.cs-votes > div > b { font-size: clamp(1.1rem, 2.2vw, 1.6rem); font-weight: 800; text-align: right; font-variant-numeric: tabular-nums; } .cs-votes small { font-size: 0.9rem; font-weight: 700; opacity: 0.9; } .cs-votes .up { color: #3ddc84; } .cs-votes .down { color: #ff8b8b; }
+.cs-games { display: grid; gap: 1.6rem; margin-top: 1.4rem; } .cs-games > div { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 1.2rem; } .cs-show .cs-games b { font-size: clamp(1.6rem, 5vw, 3.4rem); font-weight: 800; line-height: 1; text-transform: uppercase; } .cs-games em { font-style: normal; opacity: 0.7; font-size: 1.2rem; }
+.cs-duel { display: grid; gap: 0.15rem; padding: 0.6rem 0 0.6rem 0.9rem; margin-bottom: 0.7rem; border-left: 4px solid var(--cs-a); } .cs-duel span { display: flex; align-items: center; gap: 0.7rem; } .cs-duel em { font-style: normal; width: 1.1rem; opacity: 0.7; font-weight: 700; } .cs-show .cs-duel b { font-size: clamp(1.05rem, 2.2vw, 1.5rem); font-weight: 800; } .cs-duel .cs-logo { width: 30px; height: 30px; }
+.cs-cutline { margin: 0.2rem 0; font-size: 0.85rem; font-weight: 700; color: var(--cs-a2); border-top: 2px dashed var(--cs-a); padding-top: 0.2rem; }
+.cs-rosters.seeds .cs-row { padding: clamp(0.1rem, 0.42vh, 0.36rem) 0; } .cs-nba .cs-meta, .cs-gold .cs-meta { white-space: nowrap; }
+@media (max-width: 700px) {
+  .cs-votes > div { grid-template-columns: 1.5rem 26px minmax(0, 1fr) auto 2rem; gap: 0.1rem 0.5rem; } .cs-votes .cs-logo { width: 26px; height: 26px; } .cs-votes i { grid-column: 3 / 5; grid-row: 2; height: 6px; } .cs-votes .cs-name { font-size: 1.05rem; } .cs-votes .cs-rank { font-size: 1.05rem; }
+  .cs-games > div { flex-wrap: nowrap; gap: 0.5rem; } .cs-show .cs-games b { font-size: 1.15rem; } .cs-games .cs-logo.mid { width: 40px; height: 40px; }
+  .cs-duel .cs-logo { width: 22px; height: 22px; } .cs-duel { padding-left: 0.5rem; } .cs-duel span { gap: 0.4rem; } .cs-rosters.seeds .cs-row .cs-meta { display: block; flex-basis: auto; margin: 0 0 0 auto; } .cs-rosters.seeds .cs-rank { font-size: 1rem; min-width: 1.2em; } .cs-rosters.seeds .cs-name { font-size: 0.92rem; } .cs-rosters.seeds .cs-row { gap: 0.3rem; }
+}
 
 /* The lottery machine */
 .cs-draw { display: grid; grid-template-columns: minmax(0, 0.75fr) minmax(0, 1.25fr); align-items: center; gap: clamp(1rem, 4vw, 4rem); }

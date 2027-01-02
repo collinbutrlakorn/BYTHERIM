@@ -241,7 +241,7 @@
         const tick = () => {
           const k = Math.min(1, (now() - start) / dur);
           const eased = 1 - Math.pow(1 - k, 3);
-          n.textContent = (target * eased).toFixed(dec);
+          n.textContent = n.hasAttribute('data-comma') ? Math.round(target * eased).toLocaleString('en-US') : (target * eased).toFixed(dec);
           if (k < 1 && document.body.contains(n)) raf(tick);
         };
         raf(tick);
@@ -252,7 +252,7 @@
     // of a big title is sized on its own, so "Darren" stays full size over a
     // smaller "Augustine"; a name in a list shrinks before it's cut off.
     fit(stage) {
-      stage.querySelectorAll('.cs-title, .cs-pick-name, .cs-h').forEach(el => {
+      stage.querySelectorAll('.cs-title, .cs-pick-name, .cs-h, .cs-panel b').forEach(el => {
         const walk = node => [...node.childNodes].forEach(n => {
           if (n.nodeType === 1) { if (!n.classList.contains('cs-w') && !n.hasAttribute('data-count')) walk(n); return; }
           if (n.nodeType !== 3 || !n.textContent.trim()) return;
@@ -269,9 +269,13 @@
         if (!document.body.contains(stage)) return;
         stage.querySelectorAll('.cs-w').forEach(w => {
           w.style.fontSize = '';
-          const box = w.closest('.cs-title, .cs-pick-name, .cs-h').clientWidth;
+          const box = w.closest('.cs-title, .cs-pick-name, .cs-h, .cs-panel b').clientWidth;
           if (box && w.offsetWidth > box) w.style.fontSize = `${Math.floor(box / w.offsetWidth * 98)}%`;
         });
+        // Too tall for the screen (a three-line name, a short phone): the
+        // big title comes down until everything fits.
+        const big = stage.querySelector('.cs-hero .cs-title, .cs-title');
+        if (big) { big.style.fontSize = ''; const full = parseFloat(getComputedStyle(big).fontSize); for (let k = 0.94; k > 0.5 && stage.scrollHeight > stage.clientHeight + 1; k -= 0.06) big.style.fontSize = `${Math.round(full * k)}px`; }
         stage.querySelectorAll('.cs-name').forEach(n => {
           n.style.fontSize = '';
           if (n.clientWidth && n.scrollWidth > n.clientWidth + 1) n.style.fontSize = `${Math.max(12, Math.floor(parseFloat(getComputedStyle(n).fontSize) * Math.max(0.62, n.clientWidth / n.scrollWidth * 0.98)))}px`;

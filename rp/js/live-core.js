@@ -8,6 +8,9 @@
 // clock, in an order that tells a believable story (runs, comebacks,
 // fouling at the end of close games, the occasional overtime).
 //
+// A game is two 20-minute halves unless `meta` says otherwise: `half` and
+// `otLen` in seconds, and `quarters` for a game played in quarters.
+//
 // It is deterministic: the same game always produces the same broadcast,
 // so a game can be watched live after the week is simulated and replayed
 // later without storing anything extra. Pure logic — no DOM.
@@ -75,7 +78,7 @@
     hurt.forEach(({ l, side }) => {
       let last = null;
       events.forEach(e => { if (e.player === l.id || e.steal === l.id) last = e; });
-      const t = Math.min(totalT - 0.5, last ? last.t + 0.5 : totalT * Math.min(0.9, (l.min || 8) / 40));
+      const t = Math.min(totalT - 0.5, last ? last.t + 0.5 : totalT * Math.min(0.9, (l.min || 8) * 60 / totalT));
       const ref = last || events.filter(e => e.t <= t).pop() || events[0];
       if (!ref) return;
       events.push({ t, period: ref.period, clock: ref.clock, side, type: 'injury', player: l.id, h: ref.h, a: ref.a,
@@ -315,11 +318,11 @@
     };
     for (let k = 0; k < 6 && !fits(h1); k++) h1 += k % 2 ? -k : k;
     if (!fits(h1)) { h1 = Math.floor(R / 2); if (!fits(h1)) h1++; }
-    periods.push({ label: '1st Half', short: '1st', len: HALF, first: firstBall, slots: h1 });
-    periods.push({ label: '2nd Half', short: '2nd', len: HALF, first: other(firstBall), slots: R - h1 });
+    periods.push({ label: '1st Half', short: '1st', len: meta.half || HALF, first: firstBall, slots: h1 });
+    periods.push({ label: '2nd Half', short: '2nd', len: meta.half || HALF, first: other(firstBall), slots: R - h1 });
     if (otSets) {
       const L = otSets.h.length + otSets.a.length;
-      periods.push({ label: 'Overtime', short: 'OT', len: OT_LEN, first: otSets.first, slots: L });
+      periods.push({ label: 'Overtime', short: 'OT', len: meta.otLen || OT_LEN, first: otSets.first, slots: L });
     }
     void dReg;
 
@@ -512,7 +515,7 @@
             const words = it.made ? (it.three ? T3 : isBig(it.shooter) ? T2_BIG : T2_WING) : (it.three ? M3 : isBig(it.shooter) ? M2_BIG : M2_WING);
             let verb = pickOne(words, rng);
             const prevEv = events[events.length - 1];
-            if (it.made && !it.three && prevEv && prevEv.type === 'reb' && prevEv.player === it.shooter) verb = pickOne(['puts back his own miss', 'tips it in', 'scores the putback'], rng);
+            if (it.made && !it.assist && !it.three && prevEv && prevEv.type === 'reb' && prevEv.player === it.shooter) verb = pickOne(['puts back his own miss', 'tips it in', 'scores the putback'], rng);
             if (it.made && !it.three && prevEv && prevEv.type === 'tov' && prevEv.steal && rng() < 0.7) verb = pickOne(['finishes in transition', 'goes the other way for the layup', 'throws down the breakaway dunk'], rng);
             let text = `${nm(it.shooter)} ${verb}`;
             if (it.made && it.assist) text += `${rng() < 0.5 ? ' — assisted by ' : ', feed from '}${nm(it.assist)}`;
@@ -576,7 +579,7 @@
           }
         }
         // Media timeouts at the first stoppage under 16, 12, 8 and 4.
-        if (pi < 2 && mediaIdx < media.length && clock <= media[mediaIdx] && ['make', 'tov', 'foul', 'ft', 'held'].includes(last.type)) {
+        if (!meta.quarters && pi < 2 && mediaIdx < media.length && clock <= media[mediaIdx] && ['make', 'tov', 'foul', 'ft', 'held'].includes(last.type)) {
           push({ t: last.t, period: pi, clock, side: null, type: 'timeout', media: true, text: `Media timeout — ${scoreText()}`, tags: [] });
           while (mediaIdx < media.length && clock <= media[mediaIdx]) mediaIdx++;
         }
@@ -615,8 +618,8 @@
   }
 
   // ---------- win probability and the story after ----------
-  function winProb(margin, t, total, spread, ot) {
-    const reg = 2 * HALF;
+  function winProb(margin, t, total, spread, ot, half) {
+    const reg = 2 * (half || HALF);
     const remain = ot ? Math.max(0, total - t) : Math.max(0, reg - t);
     const r = Math.max(0, remain / reg);
     if (r <= 0.0005) return margin > 0 ? 1 : margin < 0 ? 0 : 0.5;
@@ -689,8 +692,8 @@
       leadChanges: told.leadChanges, ties: told.ties, maxLead: told.maxLead, droppedRebounds: dropH + dropA
     };
     const spread = Number(meta.spread) || 0;
-    game.events.forEach(e => { e.wp = winProb(e.h - e.a, e.t, game.total, spread, game.ot && e.period === 2); });
-    game.pregameWp = winProb(0, 0, game.total, spread, false);
+    game.events.forEach(e => { e.wp = winProb(e.h - e.a, e.t, game.total, spread, game.ot && e.period === 2, meta.half); });
+    game.pregameWp = winProb(0, 0, game.total, spread, false, meta.half);
     const half = game.events.find(e => e.type === 'end' && e.period === 0);
     game.halftime = half ? { home: half.h, away: half.a } : null;
     finishStory(game);

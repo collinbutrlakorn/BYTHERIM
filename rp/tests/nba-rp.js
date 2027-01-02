@@ -51,6 +51,15 @@ function league() {
   ok(L.awards.mvp.every(x => L.players[x.id].st.gp >= 65), 'the 65-game rule holds for MVP');
   ok(L.po.series.length === 15 && L.po.series.every(s => Math.max(...s.w) === 4 && s.g.length === s.w[0] + s.w[1]), '15 playoff series, all to four wins');
   ok(L.po.champ && L.seasons[L.seasons.length - 1].champ === L.po.champ && L.po.series.find(s => s.r === 3).mvp, 'a champion and a Finals MVP go in the record book');
+  // Months, fan voting and the big moments.
+  ok(L.months.length >= 5 && L.months.every(m => m.win.length === 2 && m.win.every(x => L.players[x.id])), 'every month has a player of the month in each conference');
+  const upTo = L.votes.concat([L.final]); let up = true;
+  upTo.slice(1).forEach((v, i) => ['East', 'West'].forEach(c => v[c].forEach(([id, n]) => { const was = upTo[i][c].find(x => x[0] === id); if (was && was[1] >= n) up = false; })));
+  ok(L.votes.length === 3 && up, 'three returns and a final count, and the votes only go up');
+  const ks = L.moments.map(m => m.k), order = ['votes', 'starters', 'reserves', 'saturday', 'allstar', 'end', 'awards', 'bracket', 'finals', 'champion', 'expansion'];
+  ok(order.every(k => ks.includes(k)) && order.every((k, i) => !i || ks.indexOf(k) >= ks.indexOf(order[i - 1])) && ks.filter(k => k === 'month').length === L.months.length, 'the big moments come in order, one scene each');
+  const ppg = Object.values(L.players).filter(p => p.st.gp >= 41).map(p => p.st.b[B.pts] / p.st.gp);
+  ok(ppg.filter(x => x >= 20).length >= 12 && Math.max(...ppg) > 24, `stars score like stars (${ppg.filter(x => x >= 20).length} over 20, best ${Math.max(...ppg).toFixed(1)})`);
   const wrong = L.po.series.some(s => s.g.some((id, i) => boxes[id].g.h !== ([0, 1, 4, 6].includes(i) ? s.hi : s.lo))); ok(!wrong, 'series go 2-2-1-1-1');
   const one = Object.values(L.players).sort((a, b) => b.st.b[0] - a.st.b[0])[0], x = T.line(L, one, one.st, lg);
   ok(x.per > 5 && x.per < 40 && x.usg > 8 && x.usg < 45 && x.ts > 0.4 && x.ts < 0.8, 'advanced numbers land in range');
@@ -68,7 +77,7 @@ function league() {
   const dom = new JSDOM(raw.replace(/<script[\s\S]*?<\/script>/g, ''), { url: 'http://localhost/rp/nba.html', runScripts: 'outside-only', pretendToBeVisual: true }), w = dom.window, ctx = dom.getInternalVMContext();
   w.__NBA_NO_AUTOSTART = true; w.scrollTo = () => {}; w.confirm = () => true;
   let tell = null; w.BTR = { whenAdmin: fn => { tell = fn; } };
-  ['calendar-core', 'nba-picks', 'nba-game', 'nba-season', 'nba-stats', 'nba-rp'].forEach(f => vm.runInContext(fs.readFileSync(path.join(RP, 'js', f + '.js'), 'utf8'), ctx, { filename: f }));
+  ['calendar-core', 'nba-picks', 'nba-game', 'nba-season', 'nba-stats', 'cutscene', 'nba-moments', 'nba-rp'].forEach(f => vm.runInContext(fs.readFileSync(path.join(RP, 'js', f + '.js'), 'utf8'), ctx, { filename: f }));
   const U = w.NBARP, main = () => w.document.getElementById('main');
   await U.start(); tell(false);
   ok(/Coming soon/.test(main().textContent) && w.document.getElementById('nbaBand').hidden, 'visitors see Coming soon and no header');
@@ -78,8 +87,20 @@ function league() {
   await U.takeFile({ text: async () => JSON.stringify(data) }); await new Promise(r => setTimeout(r, 50));
   ok(blob && blob[0] === 'league/nbarp', 'the rosters go to the admin-only part of the database'); ok(/Opening night/.test(main().textContent), 'the season opens on opening night');
   await U.play(); await U.play(Date.UTC(2029, 6, 30)); ok(U.L.phase === 'over', 'the season plays through to a champion from the page');
+  // Every scene builds from a real season, and the file can be sent again.
+  const scenes = {}; w.Cutscene.play = o => { scenes[o.label] = o.scenes.map(x => x.html).join(''); };
+  U.L.moments.forEach(m => w.NBAMoments.play([m])); w.NBAMoments.play([{ k: 'tipoff' }]);
+  const html = Object.values(scenes).join(' ');
+  ok(Object.keys(scenes).length >= 10 && !/undefined|NaN|\[object/.test(html), `every cutscene is complete (${Object.keys(scenes).length} kinds)`);
+  ok(/Returns/i.test(html) && /SuperSonics/.test(html) && /Player of the Month/.test(html), 'voting, the new teams and the players of the month have theirs');
+  const wins = U.L.teams.SAS.rec.w, next = JSON.parse(JSON.stringify(data)); next.players.find(p => p.id === 'sas-0').hon = [['All-Star', [2024, 2025, 2026]]]; next.players.find(p => p.id === 'sas-0').wt = 251;
+  await U.takeFile({ text: async () => JSON.stringify(next) });
+  ok(U.L.teams.SAS.rec.w === wins && U.L.phase === 'over' && U.L.players['sas-0'].wt === 251, 'a new roster file can update the players and keep the season');
+  w.location.hash = '#/player/sas-0'; await U.render(); await new Promise(r => setTimeout(r, 5));
+  ok(/All-Star/.test(main().querySelector('.hon').textContent) && /2024/.test(main().querySelector('.hon').textContent), 'honors from before the sim are on his page');
+  ok(/Percentile among/.test(main().textContent) && main().querySelectorAll('.pf-zones.pctl li').length === 4, 'shooting by area ranks him at his position');
   const bad = [];
-  for (const h of ['', 'scores', 'scores/2028-12-25', 'race', 'race/standings', 'race/divisions', 'race/awards', 'teams', 'team/SAS', 'team/SAS/roster', 'team/SAS/stats', 'team/SAS/salaries', 'team/UTA/picks', 'team/SAS/schedule', 'players', 'player/sas-0', 'player/sas-0/stats', 'player/sas-0/contract', 'player/sas-0/log', 'stats', 'stats/teams', 'stats/leaders', 'playoffs', `series/${U.L.po.series[14].id}`, 'awards', 'history', `game/${U.L.sched[0].id}`, `game/${U.L.sched[0].id}/plays`, `game/${U.L.sched[0].id}/team`, `game/${U.L.sched[0].id}/watch`, 'game/2028-star']) {
+  for (const h of ['', 'scores', 'scores/2028-12-25', 'race', 'race/standings', 'race/divisions', 'race/awards', 'awards/voting', 'teams', 'team/SAS', 'team/SAS/roster', 'team/SAS/stats', 'team/SAS/salaries', 'team/UTA/picks', 'team/SAS/schedule', 'players', 'player/sas-0', 'player/sas-0/stats', 'player/sas-0/contract', 'player/sas-0/log', 'stats', 'stats/teams', 'stats/leaders', 'playoffs', `series/${U.L.po.series[14].id}`, 'awards', 'history', `game/${U.L.sched[0].id}`, `game/${U.L.sched[0].id}/plays`, `game/${U.L.sched[0].id}/team`, `game/${U.L.sched[0].id}/watch`, 'game/2028-star']) {
     w.location.hash = `#/${h}`; await U.render(); await new Promise(r => setTimeout(r, 5));
     const t = main().textContent; if (/couldn’t be drawn|undefined|NaN|\[object|null/.test(t) || t.length < 60) bad.push(`${h}: ${(t.match(/.{20}(couldn’t be drawn|undefined|NaN|\[object|null).{30}/) || [t.slice(0, 60)])[0]}`);
   }

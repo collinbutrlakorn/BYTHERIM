@@ -68,6 +68,7 @@ function bootRecruitingWithSave(universe, save) {
   ['teams-master.js', 'roster-gen.js', 'recruit-gen.js', 'game-core.js', 'torvik-bpm.js', 'summer-core.js', 'transfer-core.js', 'portal-board.js'].forEach(f => vm.runInContext(fs.readFileSync(path.join(ROOT, 'rp/js', f), 'utf8'), ctx, { filename: f }));
   w.db = { leagueState: { get: async id => clone(store[id]), update: async (id, patch) => { writes.push(Object.keys(patch)); Object.assign(store[id], clone(patch)); return 1; } } };
   vm.runInContext(fs.readFileSync(path.join(ROOT, 'rp/js/player-core.js'), 'utf8'), ctx, { filename: 'player-core.js' });
+  ['live-core.js', 'gamecenter.js'].forEach(f => vm.runInContext(fs.readFileSync(path.join(ROOT, 'rp/js', f), 'utf8'), ctx, { filename: f }));
   ['app.js', 'portal.js'].forEach(f => vm.runInContext(fs.readFileSync(path.join(ROOT, 'recruiting', f), 'utf8'), ctx, { filename: f }));
   w.onload();
   vm.runInContext('loadPortalData()', ctx);
@@ -86,6 +87,7 @@ function bootRecruiting(universe) {
     : Promise.resolve({ ok: false, status: 404 });
   ['transfer-core.js', 'portal-board.js'].forEach(f => vm.runInContext(fs.readFileSync(path.join(ROOT, 'rp/js', f), 'utf8'), ctx, { filename: f }));
   vm.runInContext(fs.readFileSync(path.join(ROOT, 'rp/js/player-core.js'), 'utf8'), ctx, { filename: 'player-core.js' });
+  ['live-core.js', 'gamecenter.js'].forEach(f => vm.runInContext(fs.readFileSync(path.join(ROOT, 'rp/js', f), 'utf8'), ctx, { filename: f }));
   ['app.js', 'portal.js'].forEach(f => vm.runInContext(fs.readFileSync(path.join(ROOT, 'recruiting', f), 'utf8'), ctx, { filename: f }));
   w.onload();
   vm.runInContext('loadPortalData()', ctx);
@@ -351,10 +353,13 @@ function bootRecruiting(universe) {
     ok(/Team Takeover/.test(txt()) && /2-0/.test(txt()) && d.querySelectorAll('.summer-game').length >= 3, 'recruiting: standings and every result');
     ok(/Final to be revealed/.test(txt()) && !/🏆/.test(txt()), 'recruiting: a final not yet watched in the NCAA RP stays hidden');
     ev("openSummerBox('EYBL|2029|1')");
-    const sheet = d.getElementById('summerSheet');
-    ok(sheet && new RegExp(two[0].name).test(sheet.textContent) && /8-13/.test(sheet.textContent), 'recruiting: any game opens its box score');
-    ok(sheet.querySelectorAll('.summer-box .starter-badge').length === 2 && sheet.querySelector('.summer-box tr.is-starter'), 'recruiting: box scores mark the starters');
-    ev('closeSummerBox()');
+    const gc = () => d.getElementById('gameCenter');
+    ok(gc() && new RegExp(two[0].name).test(gc().textContent) && /8-13/.test(gc().textContent), 'recruiting: any game opens its box score');
+    ok(gc().querySelectorAll('.gc-starter').length === 2, 'recruiting: box scores mark the starters');
+    ok(!gc().querySelector('[data-act="restart"]').hidden && gc().querySelectorAll('.gc-box.tight th').length === 6, 'recruiting: it can be watched from the tip, by quarters');
+    ev('GameCenter.restart()');
+    ok(ev('GameCenter.playing && GameCenter.k') === 0 && gc().querySelector('#gcFeed'), 'recruiting: the game plays from the tip');
+    ev('GameCenter.close()');
     ev("setSummerTab('leaders')");
     ok(/AAU points/.test(txt()) && new RegExp(two[0].name).test(txt()), 'recruiting: summer leaders');
     ev(`openRecruitProfile(recruits.find(r => r.name === ${JSON.stringify(two[0].name)}))`);
