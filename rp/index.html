@@ -138,7 +138,7 @@
     <div class="container">
       <div class="section-head">
         <div>
-          <h2>One career, three stages</h2>
+          <h2>One career, four stages</h2>
           <p>Every player moves through the same universe: recruited out of high school, developed in college, drafted into the pros.</p>
         </div>
       </div>
@@ -174,6 +174,15 @@
             <span class="rp-cta">Open the Draft <span data-icon="arrow"></span></span>
           </a>
         </li>
+        <li class="rp-module rp-soon" style="--mod: #F0303F;" id="nbaRpCard">
+          <div class="rp-module-link">
+            <span class="rp-step">04 · The league</span>
+            <span class="rp-logo"><img src="./nbarplogo.png" alt="" loading="lazy"></span>
+            <span class="rp-status">Coming soon</span>
+            <h3>NBA RP</h3>
+            <p>All 30 teams and a full 82-game season, one night at a time, then the play-in and the playoffs.</p>
+          </div>
+        </li>
       </ol>
     </div>
   </section>
@@ -204,6 +213,17 @@
 </main>
 
 <script>
+// The NBA RP is admin-only until it launches: the card turns into a link for
+// a signed-in admin.
+BTR.whenAdmin(on => {
+  const box = document.querySelector('#nbaRpCard .rp-module-link');
+  if (!box || on === (box.tagName === 'A')) return;
+  const el = document.createElement(on ? 'a' : 'div');
+  el.className = 'rp-module-link';
+  el.innerHTML = box.innerHTML.replace(/<span class="rp-cta">[\s\S]*$/, '') + (on ? '<span class="rp-cta">Open the NBA RP ' + BTR.icon('arrow') + '</span>' : '');
+  if (on) el.href = './nba.html';
+  box.replaceWith(el);
+});
 // The status line on each card follows the published universe
 // (data/universe.json, written by "Publish Universe" in the NCAA RP).
 (window.Cloud ? Cloud.universe('../data/universe.json') : fetch('../data/universe.json', { cache: 'no-cache' }).then(r => (r.ok ? r.json() : null)))

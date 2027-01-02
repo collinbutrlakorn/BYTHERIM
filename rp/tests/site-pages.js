@@ -417,7 +417,8 @@ function table(row) {
     ok(d.querySelector('.brand').getAttribute('href') === '../' && d.querySelector('.brand img').getAttribute('src') === '../assets/logo-header.png', 'rp hub: logo links home and loads');
     ok(d.querySelector('.nav-rp').classList.contains('active'), 'rp hub: the RP pill is marked current');
     ok(hrefs('.site-footer a').filter(h => !/^https?:/.test(h)).every(h => h.startsWith('../')), 'rp hub: footer links step up a folder');
-    const mods = hrefs('.rp-module-link');
+    const mods = hrefs('a.rp-module-link'), soon = d.querySelector('#nbaRpCard');
+    ok(soon && /Coming soon/.test(soon.textContent) && !soon.querySelector('a'), 'rp hub: the NBA RP card says coming soon and isn’t a link for visitors');
     ok(mods.join() === '../recruiting/,./ncaa.html,./draft.html', 'rp hub: modules link recruiting, the sim and Draft RP');
     mods.forEach(h => ok(fs.existsSync(path.join(ROOT, 'rp', h.endsWith('/') ? h + 'index.html' : h)), 'rp hub: target exists for ' + h));
     w.close();

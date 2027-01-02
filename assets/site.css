@@ -486,7 +486,7 @@ main p a:not([class]), .x-feed-note a { text-decoration: underline; text-underli
 .site-nav .nav-rp.active { box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.35); }
 
 .rp-path {
-  list-style: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.1rem;
+  list-style: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1.1rem;
   counter-reset: none;
 }
 .rp-module-link {
@@ -504,6 +504,8 @@ main p a:not([class]), .x-feed-note a { text-decoration: underline; text-underli
   padding-right: 0;
 }
 .rp-module-link:hover {}
+.rp-soon .rp-status { color: var(--muted); }
+.rp-soon div.rp-module-link { cursor: default; }
 .rp-step {
   font-family: 'Oswald', sans-serif;
   font-size: 0.78rem;

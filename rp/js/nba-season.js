@@ -1,0 +1,592 @@
+// ============================================================
+// The NBA RP's season: schedule, days, injuries, standings, All-Star,
+// play-in, playoffs and awards.
+//
+// The whole league is one plain object (L) that can be saved as JSON. A day
+// is played with playDay(L), which changes L and hands back the box scores
+// for that day so they can be stored on their own. Given the same save, a
+// day always plays out the same way.
+//
+// Pure logic, no DOM; testable in Node.
+// ============================================================
+(function (root) {
+  const G = typeof require === 'function' && typeof module !== 'undefined' ? require('./nba-game.js') : root.NBAGame;
+  const Cal = typeof require === 'function' && typeof module !== 'undefined' ? require('./calendar-core.js') : root.CalendarCore;
+  const { rngOf, gauss, clamp, PF, B, BOX } = G;
+  const DAY = 864e5;
+
+  const TEAMS = {
+    ATL: ['Atlanta', 'Hawks', 'East', 'Southeast', 'Atlanta Hawks', '#C8102E', 'ET', 'State Farm Arena'],
+    BOS: ['Boston', 'Celtics', 'East', 'Atlantic', 'Boston Celtics', '#007A33', 'ET', 'TD Garden'],
+    BKN: ['Brooklyn', 'Nets', 'East', 'Atlantic', 'Brooklyn Nets', '#3b3f47', 'ET', 'Barclays Center'],
+    CHA: ['Charlotte', 'Hornets', 'East', 'Southeast', 'Charlotte Hornets', '#00788C', 'ET', 'Spectrum Center'],
+    CHI: ['Chicago', 'Bulls', 'East', 'Central', 'Chicago Bulls', '#CE1141', 'CT', 'United Center'],
+    CLE: ['Cleveland', 'Cavaliers', 'East', 'Central', 'Cleveland Cavaliers', '#860038', 'ET', 'Rocket Arena'],
+    DAL: ['Dallas', 'Mavericks', 'West', 'Southwest', 'Dallas Mavericks', '#00538C', 'CT', 'American Airlines Center'],
+    DEN: ['Denver', 'Nuggets', 'West', 'Northwest', 'Denver Nuggets', '#0E2240', 'MT', 'Ball Arena'],
+    DET: ['Detroit', 'Pistons', 'East', 'Central', 'Detroit Pistons', '#1D42BA', 'ET', 'Little Caesars Arena'],
+    GSW: ['Golden State', 'Warriors', 'West', 'Pacific', 'Golden State Warriors', '#1D428A', 'PT', 'Chase Center'],
+    HOU: ['Houston', 'Rockets', 'West', 'Southwest', 'Houston Rockets', '#B80d2e', 'CT', 'Toyota Center'],
+    IND: ['Indiana', 'Pacers', 'East', 'Central', 'Indiana Pacers', '#002D62', 'ET', 'Gainbridge Fieldhouse'],
+    LAC: ['LA', 'Clippers', 'West', 'Pacific', 'Los Angeles Clippers', '#12173F', 'PT', 'Intuit Dome'],
+    LAL: ['LA', 'Lakers', 'West', 'Pacific', 'Los Angeles Lakers', '#552583', 'PT', 'Crypto.com Arena'],
+    MEM: ['Memphis', 'Grizzlies', 'West', 'Southwest', 'Memphis Grizzlies', '#3d5585', 'CT', 'FedExForum'],
+    MIA: ['Miami', 'Heat', 'East', 'Southeast', 'Miami Heat', '#98002E', 'ET', 'Kaseya Center'],
+    MIL: ['Milwaukee', 'Bucks', 'East', 'Central', 'Milwaukee Bucks', '#00471B', 'CT', 'Fiserv Forum'],
+    MIN: ['Minnesota', 'Timberwolves', 'West', 'Northwest', 'Minnesota Timberwolves', '#0C2340', 'CT', 'Target Center'],
+    NOP: ['New Orleans', 'Pelicans', 'West', 'Southwest', 'New Orleans Pelicans', '#0C2340', 'CT', 'Smoothie King Center'],
+    NYK: ['New York', 'Knicks', 'East', 'Atlantic', 'New York Knicks', '#006BB6', 'ET', 'Madison Square Garden'],
+    OKC: ['Oklahoma City', 'Thunder', 'West', 'Northwest', 'OKC Thunder', '#007AC1', 'CT', 'Paycom Center'],
+    ORL: ['Orlando', 'Magic', 'East', 'Southeast', 'Orlando Magic', '#0077C0', 'ET', 'Kia Center'],
+    PHI: ['Philadelphia', '76ers', 'East', 'Atlantic', 'Philadelphia 76ers', '#006BB6', 'ET', 'Xfinity Mobile Arena'],
+    PHX: ['Phoenix', 'Suns', 'West', 'Pacific', 'Phoenix Suns', '#1D1160', 'AZ', 'Mortgage Matchup Center'],
+    POR: ['Portland', 'Trail Blazers', 'West', 'Northwest', 'Portland Trailblazers', '#b32a36', 'PT', 'Moda Center'],
+    SAC: ['Sacramento', 'Kings', 'West', 'Pacific', 'Sacramento Kings', '#5A2D81', 'PT', 'Golden 1 Center'],
+    SAS: ['San Antonio', 'Spurs', 'West', 'Southwest', 'San Antonio Spurs', '#23272d', 'CT', 'Frost Bank Center'],
+    TOR: ['Toronto', 'Raptors', 'East', 'Atlantic', 'Toronto Raptors', '#a90f35', 'ET', 'Scotiabank Arena'],
+    UTA: ['Utah', 'Jazz', 'West', 'Northwest', 'Utah Jazz', '#3E2680', 'MT', 'Delta Center'],
+    WAS: ['Washington', 'Wizards', 'East', 'Southeast', 'Washington Wizards', '#002B5C', 'ET', 'Capital One Arena']
+  };
+  const info = id => { const t = TEAMS[id]; return t && { id, city: t[0], nick: t[1], conf: t[2], div: t[3], logo: t[4], color: t[5], tz: t[6], arena: t[7], name: `${id === 'LAC' ? 'LA' : t[0] === 'LA' ? 'Los Angeles' : t[0]} ${t[1]}`, short: t[0] === 'LA' ? `LA ${t[1]}` : t[0] }; };
+  const ids = () => Object.keys(TEAMS);
+
+  // ---------- the calendar ----------
+  const at = (y, m, d) => Date.UTC(y, m - 1, d);
+  const wd = t => new Date(t).getUTCDay();
+  const nth = (y, m, day, n) => { const f = at(y, m, 1); return f + (((day - wd(f) + 7) % 7) + (n - 1) * 7) * DAY; };
+  // Opening night is the Tuesday two weeks before college basketball's first week.
+  function dates(season) {
+    const ncaa = Cal.openingDay(season, 19), open = ncaa - 13 * DAY;
+    const title = Cal.selectionSunday(season) + 15 * DAY;
+    const star = nth(season + 1, 2, 0, 3);
+    const end = open + 173 * DAY;
+    return { open, end, star, title, ncaa, playin: end + 2 * DAY, r1: end + 6 * DAY, r2: end + 22 * DAY, cf: end + 37 * DAY, finals: end + 53 * DAY,
+      thanks: nth(season, 11, 4, 4), eve: at(season, 12, 24), xmas: at(season, 12, 25), vote: season % 2 ? 0 : nth(season, 11, 1, 1) + DAY, mlk: nth(season + 1, 1, 1, 3) };
+  }
+
+  // ---------- the schedule ----------
+  function matchups() {
+    const g = [], all = ids(), divs = {};
+    all.forEach(t => { (divs[TEAMS[t][3]] = divs[TEAMS[t][3]] || []).push(t); });
+    const pair = (a, b, n, heavy) => { for (let i = 0; i < n; i++) g.push((i % 2 === 0) === heavy ? [a, b] : [b, a]); };
+    ['East', 'West'].forEach(c => {
+      const D = Object.keys(divs).filter(d => TEAMS[divs[d][0]][2] === c);
+      D.forEach((d, k) => {
+        const T = divs[d];
+        for (let i = 0; i < 5; i++) for (let j = i + 1; j < 5; j++) pair(T[i], T[j], 4, true);
+        D.slice(k + 1).forEach(e => { const U = divs[e]; for (let i = 0; i < 5; i++) for (let s = 0; s < 5; s++) pair(T[i], U[(i + s) % 5], s < 3 ? 4 : 3, s !== 4); });
+      });
+    });
+    all.filter(t => TEAMS[t][2] === 'East').forEach(a => all.filter(t => TEAMS[t][2] === 'West').forEach(b => pair(a, b, 2, true)));
+    return g;
+  }
+  // Spreads the 1,230 games over the season: nobody twice in a day or three
+  // days running, back-to-backs kept down, busy Wednesdays and Fridays.
+  // `strength` picks who gets opening night and Christmas.
+  function makeSchedule(season, strength) {
+    const D = dates(season), rng = rngOf(`schedule|${season}`), n = Math.round((D.end - D.open) / DAY) + 1;
+    const ofDay = t => Math.round((t - D.open) / DAY);
+    const closed = new Set([D.thanks, D.eve, D.vote, D.title, D.star - 2 * DAY, D.star - DAY, D.star, D.star + DAY, D.star + 2 * DAY, D.star + 3 * DAY].map(ofDay));
+    const weight = [8, 8, 6.2, 10.6, 4.2, 10.8, 8.4];
+    const cap = Array.from({ length: n }, (_, i) => (closed.has(i) ? 0 : i === 0 ? 0 : i === ofDay(D.xmas) ? 0 : i === n - 1 ? 15 : weight[wd(D.open + i * DAY)]));
+    const games = matchups(), order = ids().sort((a, b) => (strength[b] || 0) - (strength[a] || 0));
+    const fixed = new Map();                       // game index -> day
+    const lock = (h, a, day) => { const i = games.findIndex((g, k) => !fixed.has(k) && g[0] === h && g[1] === a); if (i >= 0) { fixed.set(i, day); return true; } return false; };
+    const east = order.filter(t => TEAMS[t][2] === 'East'), west = order.filter(t => TEAMS[t][2] === 'West');
+    const champ = strength._champ || west[0];
+    const foe = (TEAMS[champ][2] === 'West' ? west : east).find(t => t !== champ);
+    lock(champ, foe, 0);
+    const night = west.filter(t => t !== champ && t !== foe && TEAMS[t][6] === 'PT');
+    lock(night[0], west.find(t => t !== champ && t !== foe && t !== night[0]), 0);
+    // Christmas: five games, ten teams worth watching.
+    const x = ofDay(D.xmas), used = new Set();
+    const xm = (h, a) => { if (h && a && !used.has(h) && !used.has(a) && lock(h, a, x)) { used.add(h); used.add(a); return true; } return false; };
+    xm('NYK', east.find(t => t !== 'NYK'));
+    for (const h of order) { if (used.size >= 10) break; if (used.has(h)) continue; for (const a of order) if (a !== h && !used.has(a) && xm(h, a)) break; }
+    // The last day is every team, fifteen games.
+    const left = new Set(ids());
+    for (let i = 0; i < games.length && left.size; i++) { const [h, a] = games[i]; if (!fixed.has(i) && left.has(h) && left.has(a) && TEAMS[h][3] === TEAMS[a][3]) { fixed.set(i, n - 1); left.delete(h); left.delete(a); } }
+    for (let i = 0; i < games.length && left.size; i++) { const [h, a] = games[i]; if (!fixed.has(i) && left.has(h) && left.has(a)) { fixed.set(i, n - 1); left.delete(h); left.delete(a); } }
+    cap[n - 1] = 0;
+    const open = []; cap.forEach((c, i) => { if (c) open.push(i); });
+    const total = open.reduce((s, i) => s + cap[i], 0), scale = (games.length - fixed.size) / total;
+    open.forEach(i => { cap[i] *= scale; });
+    const day = new Int16Array(games.length), cnt = new Int16Array(n), has = {};
+    ids().forEach(t => { has[t] = new Int8Array(n + 8); });
+    const met = {}; const mk = (a, b) => (a < b ? a + b : b + a);
+    const put = (i, d, k) => { const [h, a] = games[i]; has[h][d + 4] += k; has[a][d + 4] += k; cnt[d] += k; const l = met[mk(h, a)] || (met[mk(h, a)] = []); if (k > 0) l.push(d); else l.splice(l.indexOf(d), 1); day[i] = d; };
+    fixed.forEach((d, i) => put(i, d, 1));
+    const free = games.map((_, i) => i).filter(i => !fixed.has(i));
+    for (let i = free.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [free[i], free[j]] = [free[j], free[i]]; }
+    // How bad a day is for a team that would play on it.
+    const team = (t, d) => {
+      const r = has[t], k = d + 4; let c = 0;
+      if (r[k] > 0) c += 400 * r[k];
+      const p1 = r[k - 1], p2 = r[k - 2], n1 = r[k + 1], n2 = r[k + 2];
+      if (p1 && p2) c += 160; if (p1 && n1) c += 160; if (n1 && n2) c += 160;
+      if (p1) c += 7; if (n1) c += 7;
+      let w = 0; for (let j = -4; j <= 4; j++) if (r[k + j]) w++;
+      if (w > 4) c += (w - 4) * 9;
+      if (!p1 && !p2 && !r[k - 3] && !n1 && !n2 && !r[k + 3]) c -= 6;
+      return c;
+    };
+    const cost = (i, d) => {
+      const [h, a] = games[i];
+      let c = team(h, d) + team(a, d);
+      const over = cnt[d] + 1 - cap[d]; c += over > 0 ? over * over * 2.2 + over * 2 : over * 1.5;
+      for (const e of met[mk(h, a)] || []) { const gap = Math.abs(e - d); if (gap < 14) c += (14 - gap) * 1.1; }
+      return c;
+    };
+    // In order, each game takes the best of several days; then games are
+    // lifted out and put back until nothing improves much.
+    free.forEach(i => { let bd = 0, bc = 1e9; for (let k = 0; k < 24; k++) { const d = open[Math.floor(rng() * open.length)], c = cost(i, d); if (c < bc) { bc = c; bd = d; } } put(i, bd, 1); });
+    for (let pass = 0; pass < 14; pass++) {
+      const temp = pass < 10 ? 9 * (1 - pass / 10) : 0;
+      for (const i of free) {
+        const from = day[i]; put(i, from, -1);
+        let bd = from, bc = cost(i, from);
+        for (let k = 0; k < (pass > 9 ? open.length : 26); k++) { const d = pass > 9 ? open[k] : open[Math.floor(rng() * open.length)], c = cost(i, d) + temp * rng(); if (c < bc) { bc = c; bd = d; } }
+        put(i, bd, 1);
+      }
+    }
+    return games.map(([h, a], i) => ({ h, a, d: day[i] })).sort((x1, y1) => x1.d - y1.d || (x1.h < y1.h ? -1 : 1)).map((g, i) => ({ id: `${season}-${String(i + 1).padStart(4, '0')}`, d: D.open + g.d * DAY, h: g.h, a: g.a }));
+  }
+
+  // Tip times (minutes after midnight, Eastern) and who carries the game.
+  const LOCAL = { ET: [1140, 1170], CT: [1200, 1230], MT: [1260, 1260], AZ: [1260, 1320], PT: [1320, 1350] };
+  function tips(list, strength) {
+    const d = list[0].d, w = wd(d), rng = rngOf(`tips|${d}`), rank = list.slice().sort((a, b) => strength[b.h] + strength[b.a] - strength[a.h] - strength[a.a]);
+    const xmas = new Date(d).getUTCMonth() === 11 && new Date(d).getUTCDate() === 25;
+    list.forEach(g => { const o = LOCAL[TEAMS[g.h][6]]; g.m = w === 0 && rng() < 0.45 ? 930 + Math.floor(rng() * 3) * 90 : w === 6 && rng() < 0.25 ? 1020 : o[rng() < 0.62 ? 0 : 1]; });
+    const nat = { 0: [['NBC', 1200], ['ABC', 930]], 1: [['Peacock', 1200]], 2: [['NBC', 1200], ['NBC', 1320]], 3: [['ESPN', 1170], ['ESPN', 1320]], 4: [['Prime', 1170], ['Prime', 1320]], 5: [['ESPN', 1170], ['ESPN', 1320]], 6: [['ABC', 1230], ['Prime', 1020]] }[w];
+    if (xmas) {
+      const slots = [720, 870, 1020, 1200, 1350], west = g => ({ ET: 0, CT: 1, MT: 2, AZ: 2, PT: 3 }[TEAMS[g.h][6]]);
+      list.slice().sort((a, b) => west(a) - west(b)).forEach((g, i) => { g.m = slots[i] || 1350; g.tv = 'ABC/ESPN'; });
+      return;
+    }
+    const left = rank.slice();
+    nat.forEach(([tv, m]) => {
+      const late = m >= 1320, i = left.findIndex(g => !late || ['PT', 'AZ', 'MT'].includes(TEAMS[g.h][6]));
+      const j = late ? i : left.findIndex(g => m >= 1200 || !['PT'].includes(TEAMS[g.h][6]));
+      if (j < 0) return;
+      const g = left.splice(j, 1)[0]; g.tv = tv; g.m = m;
+    });
+  }
+
+  // ---------- a new league ----------
+  const zero = () => BOX.map(() => 0);
+  const stat = () => ({ gp: 0, gs: 0, b: zero(), on: [0, 0, 0, 0], tm: zero(), op: zero(), ts: 0, dd: 0, td: 0 });
+  const teamStat = () => ({ gp: 0, b: zero(), o: zero(), ps: 0, po: 0 });
+  const rec = () => ({ w: 0, l: 0, hw: 0, hl: 0, aw: 0, al: 0, cw: 0, cl: 0, dw: 0, dl: 0, pf: 0, pa: 0, run: 0, last: '' });
+
+  function create(data, opts = {}) {
+    const season = data.season, seed = opts.seed || String(Math.floor(Math.random() * 1e9));
+    const L = { v: 1, seed, season, label: `${season}-${String(season + 1).slice(2)}`, made: opts.now || 0, link: opts.link || null, date: null, day: 0, phase: 'season',
+      lines: data.lines, owed: data.owed || [], seasons: data.seasons || [], players: {}, teams: {}, sched: [], res: {}, h2h: {}, wire: [], weeks: [], highs: {}, inj: [], star: null, awards: null, po: null };
+    data.teams.forEach(t => {
+      const r = rngOf(`${seed}|team|${t.id}`);
+      L.teams[t.id] = { ...t, pace: +clamp(gauss(r) * 1.7, -3.5, 3.5).toFixed(2), lift: +clamp(gauss(r) * 0.55, -1.2, 1.2).toFixed(2), rec: rec(), st: teamStat(), pst: teamStat() };
+    });
+    (data.players || []).concat(data.fa || []).forEach(p => {
+      const r = rngOf(`${seed}|player|${p.id}`), form = gauss(r) * (p.age <= 23 ? 0.75 : p.age >= 34 ? 0.65 : 0.5);
+      const grow = p.age <= 20 ? 1 : p.age === 21 ? 0.8 : p.age === 22 ? 0.6 : p.age === 23 ? 0.4 : p.age === 24 ? 0.2 : p.age >= 35 ? -0.3 : 0;
+      const pf = p.pf.slice(); pf[PF.p3] = +(pf[PF.p3] - 0.008 + gauss(r) * 0.008).toFixed(4); pf[PF.a3] = +Math.min(0.9, pf[PF.a3] * 1.05).toFixed(4);
+      L.players[p.id] = { ...p, pf, form: +form.toFixed(2), grow, inj: null, st: stat(), pst: stat() };
+    });
+    L.base = baseline(L);
+    const power = {}; ids().forEach(t => { power[t] = strength(L, t, true); });
+    const mean = ids().reduce((n, t) => n + power[t], 0) / 30;
+    ids().forEach(t => { L.teams[t].exp = Math.round(clamp(41 + (power[t] - mean) * 2.5, 14, 67)); });
+    const draw = {}; ids().forEach(t => { draw[t] = power[t] + { LAL: 2.5, GSW: 1.5, NYK: 2, BOS: 1, DAL: 0.5 }[t] || power[t]; });
+    draw._champ = (L.seasons[L.seasons.length - 1] || {}).champ;
+    L.sched = makeSchedule(season, draw);
+    const by = {}; L.sched.forEach(g => { (by[g.d] = by[g.d] || []).push(g); });
+    Object.values(by).forEach(l => tips(l, draw));
+    L.draw = draw;
+    return L;
+  }
+
+  // ---------- how good someone is today ----------
+  function talent(L, p) {
+    const D = dates(L.season), now = L.date || D.open, f = clamp((now - D.open) / (D.end - D.open), 0, 1.25);
+    return p.imp + p.form + p.grow * (f - 0.4);
+  }
+  const split = (p, T) => { const o = (T + p.pf[PF.D] * 0.8) / 2; return { o, d: T - o }; };
+  function card(L, p, opts = {}) {
+    const T = opts.flat ? p.imp : talent(L, p), s = split(p, T), last = L.teams[p.t] && L.teams[p.t].last;
+    // Losing teams give their lottery picks minutes.
+    const rebuilding = last && last[0] < 36, pick = p.dr && p.exp <= 1 ? p.dr[1] : 99;
+    const dev = pick <= 5 ? (rebuilding ? 2.6 : 1.3) : pick <= 14 ? (rebuilding ? 1.5 : 0.7) : pick <= 30 ? 0.4 : 0;
+    return { id: p.id, slot: G.SLOT[p.pos] || 3, v: T + dev - (p.ct === 'T' ? 1.6 : 0), o: s.o, d: s.d, pf: p.pf, cap: p.age >= 38 ? 29 : p.age >= 36 ? 31.5 : p.h < 0.6 ? 31.5 : 0 };
+  }
+  const roster = (L, t) => Object.values(L.players).filter(p => p.t === t);
+  function baseline(L) {
+    let o = 0, d = 0;
+    ids().forEach(t => { const R = G.rotation(roster(L, t).map(p => card(L, p, { flat: true }))); R.rot.forEach(p => { o += p.o * R.want[p.id] / 48; d += p.d * R.want[p.id] / 48; }); });
+    return { o: o / 30, d: d / 30 };
+  }
+  function strength(L, t, flat) {
+    const R = G.rotation(roster(L, t).filter(p => flat || !p.inj).map(p => card(L, p, { flat })));
+    return R.rot.reduce((n, p) => n + (p.o + p.d) * R.want[p.id] / 48, 0) - L.base.o - L.base.d;
+  }
+
+  // ---------- injuries ----------
+  // [what, weight, fewest days, most days]
+  const HURT = [['Right ankle sprain', 15, 3, 14], ['Left ankle sprain', 15, 3, 14], ['Knee soreness', 11, 2, 9], ['Back tightness', 8, 2, 8], ['Hamstring strain', 9, 9, 26], ['Calf strain', 8, 8, 24], ['Groin strain', 6, 6, 20], ['Hip soreness', 5, 2, 9],
+    ['Shoulder sprain', 5, 5, 21], ['Wrist sprain', 4, 3, 16], ['Illness', 10, 1, 3], ['Concussion protocol', 3, 5, 11], ['Quad contusion', 5, 2, 7], ['Fractured finger', 3, 18, 42], ['MCL sprain', 3, 18, 45], ['High ankle sprain', 4, 14, 35],
+    ['Foot stress reaction', 1.6, 35, 75], ['Meniscus tear', 1.4, 35, 80], ['Torn ACL', 0.35, 400, 400], ['Torn Achilles', 0.25, 400, 400]];
+  const HSUM = HURT.reduce((n, h) => n + h[1], 0);
+  // Chance a game costs him time. Brittle players are hurt more often, and for longer.
+  function risk(p) { const miss = clamp(1 - p.h, 0.03, 0.72), games = 6.5 + 9 * miss; return miss / (1 - miss) / games * 0.92; }
+  function hurt(p, rng) {
+    let x = rng() * HSUM, h = HURT[0];
+    for (const k of HURT) { x -= k[1]; if (x <= 0) { h = k; break; } }
+    const long = 0.85 + 1.5 * clamp(1 - p.h, 0, 0.7);
+    return { what: h[0], days: h[2] >= 400 ? 400 : Math.max(1, Math.round((h[2] + rng() * (h[3] - h[2])) * long)) };
+  }
+  const small = t => t.toLowerCase().replace(/\b(mcl|acl)\b/g, x => x.toUpperCase());
+  const outlook = (L, p) => {
+    if (!p.inj) return '';
+    if (p.inj.until - p.inj.from > 300 * DAY) return 'Out for the season';
+    const d = Math.round((p.inj.until - (L.date || p.inj.from)) / DAY);
+    return d <= 3 ? 'Day to day' : d <= 7 ? 'Out about a week' : d <= 12 ? 'Out 1–2 weeks' : d <= 24 ? 'Out 2–3 weeks' : d <= 40 ? 'Out 4–6 weeks' : 'Out 2+ months';
+  };
+
+  // ---------- standings ----------
+  const pct = r => (r.w + r.l ? r.w / (r.w + r.l) : 0.5);
+  function standings(L, conf) {
+    const T = ids().filter(t => !conf || TEAMS[t][2] === conf), R = t => L.teams[t].rec;
+    const vs = (a, b) => (L.h2h[`${a}${b}`] || 0) - (L.h2h[`${b}${a}`] || 0);
+    return T.sort((a, b) => pct(R(b)) - pct(R(a)) || Math.sign(vs(b, a)) || (R(b).cw / Math.max(1, R(b).cw + R(b).cl)) - (R(a).cw / Math.max(1, R(a).cw + R(a).cl)) || (R(b).pf - R(b).pa) - (R(a).pf - R(a).pa) || (a < b ? -1 : 1));
+  }
+  const gb = (L, t, top) => { const a = L.teams[top].rec, b = L.teams[t].rec; return ((a.w - b.w) + (b.l - a.l)) / 2; };
+  // 'x' in the playoffs, 'pi' at least the play-in, 'e' out, once it can't change.
+  function clinched(L, conf) {
+    const S = standings(L, conf), out = {}, R = t => L.teams[t].rec, max = t => R(t).w + 82 - R(t).w - R(t).l;
+    S.forEach(t => {
+      const o = S.filter(x => x !== t), could = o.filter(x => max(x) >= R(t).w).length, sure = o.filter(x => R(x).w > max(t)).length;
+      if (could === 0) out[t] = 'z'; else if (could <= 5) out[t] = 'x'; else if (sure >= 10) out[t] = 'e'; else if (could <= 9) out[t] = 'pi';
+    });
+    return out;
+  }
+
+  // ---------- playing a day ----------
+  const isDone = L => L.phase === 'over';
+  function nextDate(L) {
+    if (isDone(L)) return null;
+    const D = dates(L.season);
+    if (L.phase === 'season') {
+      const g = L.sched[L.at || 0];
+      if (g && !(L.star && L.star.done) && g.d > D.star) return L.star && L.star.sat ? D.star : D.star - DAY;
+      return g ? g.d : null;
+    }
+    return L.po.next.length ? Math.min(...L.po.next.map(g => g.d)) : null;
+  }
+  const gamesOn = (L, d) => (L.phase === 'season' || d <= dates(L.season).end ? L.sched.filter(g => g.d === d) : (L.po ? L.po.played.concat(L.po.next).filter(g => g.d === d) : []));
+  const say = (L, kind, t, text, who, big) => { L.wire.push({ d: L.date, k: kind, t, x: text, p: who || null, big: big ? 1 : 0 }); };
+
+  function playDay(L) {
+    const d = nextDate(L);
+    if (d == null) return null;
+    const D = dates(L.season);
+    const prev = L.date;
+    L.date = d;
+    const rng = rngOf(`${L.seed}|${d}`), out = [];
+    // Who's back.
+    Object.values(L.players).forEach(p => {
+      if (p.inj && p.inj.until <= d) { const big = p.inj.until - p.inj.from >= 14 * DAY && p.r >= 80; if (big) say(L, 'Return', p.t, `${p.n} is back from his ${small(p.inj.what).replace(/^(right|left) /, '')}.`, p.id); p.inj = null; }
+    });
+    if (L.phase === 'season' && prev != null) weekly(L, prev, d);
+    if (L.phase === 'season' && !L.star && d >= D.star - 24 * DAY) starters(L);
+    if (L.phase === 'season' && L.star && !L.star.res && d >= D.star - 17 * DAY) reserves(L);
+    if (L.phase === 'season' && L.star && !L.star.done && d >= D.star - DAY && d <= D.star) { if (d < D.star) contests(L, rng); else out.push(starGame(L, rng)); return { date: d, games: out, star: true }; }
+
+    const list = L.phase === 'season' ? [] : L.po.next.filter(g => g.d === d);
+    if (L.phase === 'season') while (L.at == null || (L.sched[L.at] && L.sched[L.at].d === d)) { if (L.at == null) L.at = 0; if (!L.sched[L.at] || L.sched[L.at].d !== d) break; list.push(L.sched[L.at++]); }
+    list.forEach(g => out.push(one(L, g, rng)));
+    if (L.phase === 'season') { if (!L.sched[L.at]) endSeason(L); } else after(L, list);
+    L.day++;
+    if (L.wire.length > 900) L.wire.splice(0, L.wire.length - 900);
+    return { date: d, games: out };
+  }
+
+  function dress(L, t, g, rng) {
+    const po = !!g.po, yesterday = L.teams[t].lastDay === g.d - DAY;
+    let P = roster(L, t).filter(p => !p.inj && !(po && p.ct === 'T') && !(p.ct === 'T' && p.st.gp >= 50));
+    const rest = [];
+    if (!po && yesterday) P = P.filter(p => { if ((p.age >= 35 || p.h < 0.62) && p.r >= 78 && P.length - rest.length > 9 && rng() < 0.55) { rest.push(p.id); return false; } return true; });
+    if (P.length < 8) P = roster(L, t).filter(p => !p.inj || p.inj.until - g.d < 4 * DAY);
+    const list = P.map(p => {
+      const c = card(L, p);
+      // Anyone can be hurt on a given night; he leaves partway through.
+      if (rng() < risk(p) * (po ? 0.75 : 1)) { c.hurt = hurt(p, rng); c.hurtAt = c.hurt.what === 'Illness' || rng() < 0.45 ? null : 0.1 + rng() * 0.8; }
+      return c;
+    });
+    return { list, rest, tired: yesterday };
+  }
+
+  function one(L, g, rng) {
+    const H = dress(L, g.h, g, rng), A = dress(L, g.a, g, rng), TH = L.teams[g.h], TA = L.teams[g.a], po = !!g.po;
+    const edge = (g.neutral ? 0 : po ? 2.5 : 2.3) + (['DEN', 'UTA'].includes(g.h) ? 0.6 : 0);
+    const r = G.play({ id: g.h, players: H.list, adj: edge + TH.lift + (H.tired ? -1.1 : 0), pace: TH.pace }, { id: g.a, players: A.list, adj: TA.lift + (A.tired ? -1.1 : 0), pace: TA.pace }, { rng, base: L.base, big: po });
+    TH.lastDay = TA.lastDay = g.d;
+    const win = r.home.score > r.away.score ? g.h : g.a, lose = win === g.h ? g.a : g.h;
+    // Stats.
+    const key = po ? 'pst' : 'st', sides = [r.home, r.away];
+    const sum = s => { const t = zero(); s.lines.forEach(x => x.l.forEach((v, i) => { t[i] += v; })); return t; };
+    const tot = sides.map(sum);
+    sides.forEach((s, k) => {
+      const TS = L.teams[s.id][key], me = tot[k], op = tot[1 - k];
+      TS.gp++; me.forEach((v, i) => { TS.b[i] += v; TS.o[i] += op[i]; }); TS.ps += s.poss; TS.po += sides[1 - k].poss;
+      s.lines.forEach(x => {
+        const p = L.players[x.id], S = p[key], l = x.l;
+        S.gp++; S.gs += x.st; l.forEach((v, i) => { S.b[i] += v; S.tm[i] += me[i]; S.op[i] += op[i]; }); x.on.forEach((v, i) => { S.on[i] += v; });
+        S.ts += sides[1 - k].poss;
+        const tens = [l[B.pts], l[B.orb] + l[B.drb], l[B.ast], l[B.stl], l[B.blk]].filter(v => v >= 10).length;
+        if (tens >= 2) S.dd++; if (tens >= 3) S.td++;
+        if (!po) highs(L, g, p, l);
+        else if (g.po.k === 's') tally(L, g, p, l);
+        notable(L, g, p, l, s.id, r, win, tens);
+      });
+    });
+    // Injuries.
+    [[H, g.h], [A, g.a]].forEach(([X, t]) => X.list.forEach(c => {
+      if (!c.hurt) return;
+      const p = L.players[c.id];
+      p.inj = { what: c.hurt.what, from: g.d, until: g.d + (c.hurt.days + 1) * DAY };
+      L.inj.push([p.id, g.d, c.hurt.what, c.hurt.days]);
+      if (c.hurt.days >= 400 || (c.hurt.days >= 10 && p.r >= 80) || p.r >= 88) say(L, 'Injury', t, `${p.n}: ${small(c.hurt.what)}. ${outlook(L, p)}.`, p.id, p.r >= 86 && c.hurt.days >= 14);
+    }));
+    // The result.
+    const best = s => s.lines.slice().sort((x, y) => gmsc(y.l) - gmsc(x.l)).slice(0, 2).map(x => [x.id, x.l[B.pts], x.l[B.orb] + x.l[B.drb], x.l[B.ast], x.l[B.stl], x.l[B.blk]]);
+    L.res[g.id] = { hs: r.home.score, as: r.away.score, q: [r.away.q, r.home.q], ot: r.ot, top: [best(r.away), best(r.home)] };
+    if (!po) {
+      const W = L.teams[win].rec, Z = L.teams[lose].rec, same = TEAMS[win][2] === TEAMS[lose][2], div = TEAMS[win][3] === TEAMS[lose][3];
+      W.w++; Z.l++; if (win === g.h) { W.hw++; Z.al++; } else { W.aw++; Z.hl++; }
+      if (same) { W.cw++; Z.cl++; } if (div) { W.dw++; Z.dl++; }
+      const hi = Math.max(r.home.score, r.away.score), lo = Math.min(r.home.score, r.away.score);
+      W.pf += hi; W.pa += lo; Z.pf += lo; Z.pa += hi;
+      W.run = W.run > 0 ? W.run + 1 : 1; Z.run = Z.run < 0 ? Z.run - 1 : -1;
+      W.last = (W.last + 'W').slice(-10); Z.last = (Z.last + 'L').slice(-10);
+      L.h2h[`${win}${lose}`] = (L.h2h[`${win}${lose}`] || 0) + 1;
+      W.top = Math.max(W.top || 0, W.run); Z.low = Math.min(Z.low || 0, Z.run);
+      if (W.run >= 8 && (W.run === 8 || W.run % 5 === 0)) say(L, 'Streak', win, `${info(win).short} has won ${W.run} straight.`);
+      if (Z.run <= -8 && (Z.run === -8 || Z.run % 5 === 0)) say(L, 'Streak', lose, `${info(lose).short} has lost ${-Z.run} straight.`);
+    }
+    return { g, r: { home: r.home, away: r.away, ot: r.ot, pbp: r.pbp }, rest: [...H.rest, ...A.rest] };
+  }
+
+  const gmsc = l => l[B.pts] + 0.4 * l[B.fgm] - 0.7 * l[B.fga] - 0.4 * (l[B.fta] - l[B.ftm]) + 0.7 * l[B.orb] + 0.3 * l[B.drb] + l[B.stl] + 0.7 * l[B.ast] + 0.7 * l[B.blk] - 0.4 * l[B.pf] - l[B.tov];
+  function highs(L, g, p, l) {
+    [['pts', l[B.pts]], ['reb', l[B.orb] + l[B.drb]], ['ast', l[B.ast]], ['tpm', l[B.tpm]], ['blk', l[B.blk]], ['stl', l[B.stl]]].forEach(([k, v]) => {
+      const h = L.highs[k] || (L.highs[k] = []);
+      if (h.length < 10 || v > h[h.length - 1][0]) { h.push([v, p.id, g.id]); h.sort((a, b) => b[0] - a[0]); if (h.length > 10) h.pop(); }
+    });
+  }
+  function notable(L, g, p, l, t, r, win, tens) {
+    const pts = l[B.pts], reb = l[B.orb] + l[B.drb], ast = l[B.ast], foe = info(t === g.h ? g.a : g.h).short, won = win === t ? 'a win over' : 'a loss to';
+    const po = g.po ? ` in ${L.po && g.po.name ? g.po.name : 'the playoffs'}` : '';
+    if (pts >= 45) say(L, 'Big night', t, `${p.n} scores ${pts} in ${won} ${foe}${po}.`, p.id, pts >= 50);
+    else if (tens >= 3 && pts >= 25) say(L, 'Triple-double', t, `${p.n}: ${pts} points, ${reb} rebounds and ${ast} assists in ${won} ${foe}${po}.`, p.id, pts >= 35);
+    else if (l[B.blk] >= 8) say(L, 'Big night', t, `${p.n} blocks ${l[B.blk]} shots in ${won} ${foe}.`, p.id);
+    else if (reb >= 23) say(L, 'Big night', t, `${p.n} grabs ${reb} rebounds in ${won} ${foe}.`, p.id);
+    else if (p.dr && p.dr[0] === L.season && pts >= 30) say(L, 'Rookie', t, `${p.n} scores ${pts} in ${won} ${foe}.`, p.id);
+  }
+
+  // ---------- player of the week ----------
+  function weekly(L, prev, d) {
+    const mon = t => t - ((wd(t) + 6) % 7) * DAY;
+    if (mon(prev) === mon(d)) return;
+    const won = {}; L.weeks.forEach(x => { won[x.id] = (won[x.id] || 0) + 1; });
+    const from = L.snap || {}, best = { East: null, West: null };
+    Object.values(L.players).forEach(p => {
+      if (!TEAMS[p.t] || !p.st.gp) return;
+      const s0 = from[p.id] || [0, 0, 0, 0, 0], g = p.st.gp - s0[0];
+      if (g < 2) return;
+      const gs = gmsc(p.st.b) - s0[1], R = L.teams[p.t].rec, w = R.w - ((L.snapW || {})[p.t] || 0), v = gs / g + w * 1.6 - (won[p.id] || 0) * 1.7;   // voters spread it around
+      const c = TEAMS[p.t][2];
+      if (!best[c] || v > best[c].v) best[c] = { v, id: p.id, g, pts: (p.st.b[B.pts] - s0[2]) / g, reb: (p.st.b[B.orb] + p.st.b[B.drb] - s0[3]) / g, ast: (p.st.b[B.ast] - s0[4]) / g };
+    });
+    ['East', 'West'].forEach(c => { const x = best[c]; if (!x) return; const p = L.players[x.id]; L.weeks.push({ d, c, id: x.id, line: [x.pts, x.reb, x.ast].map(v => +v.toFixed(1)) }); say(L, 'Award', p.t, `${p.n} is the ${c}’s Player of the Week: ${x.pts.toFixed(1)} points, ${x.reb.toFixed(1)} rebounds, ${x.ast.toFixed(1)} assists.`, p.id); });
+    L.snap = {}; L.snapW = {};
+    Object.values(L.players).forEach(p => { if (p.st.gp) L.snap[p.id] = [p.st.gp, +gmsc(p.st.b).toFixed(1), p.st.b[B.pts], p.st.b[B.orb] + p.st.b[B.drb], p.st.b[B.ast]]; });
+    ids().forEach(t => { L.snapW[t] = L.teams[t].rec.w; });
+  }
+
+  // ---------- award races ----------
+  function per(L, p, key = 'st') {           // numbers a race or a table needs
+    const S = p[key], g = Math.max(1, S.gp), b = S.b, m = b[B.sec] / 60, poss = Math.max(1, S.on[2]), dp = Math.max(1, S.on[3]);
+    return { gp: S.gp, min: m / g, pts: b[B.pts] / g, reb: (b[B.orb] + b[B.drb]) / g, ast: b[B.ast] / g, stl: b[B.stl] / g, blk: b[B.blk] / g, gs: gmsc(b) / g, or: S.on[0] / poss * 100, dr: S.on[1] / dp * 100, net: S.on[0] / poss * 100 - S.on[1] / dp * 100 };
+  }
+  function races(L, final) {
+    const lg = ids().reduce((n, t) => { const s = L.teams[t].st; n.p += s.o[B.pts]; n.q += s.po; return n; }, { p: 0, q: 0 }), DR = lg.q ? lg.p / lg.q * 100 : 115;
+    const all = [];
+    Object.values(L.players).forEach(p => {
+      if (!TEAMS[p.t] || !p.st.gp) return;
+      const T = L.teams[p.t], tg = T.rec.w + T.rec.l, x = per(L, p);
+      if (x.min < 14) return;
+      const share = p.st.gp / Math.max(1, tg), ok = final ? p.st.gp >= 65 : share >= 0.72 || tg < 12, w = pct(T.rec);
+      const tdr = T.st.po ? T.st.o[B.pts] / T.st.po * 100 : DR;
+      all.push({ p, x, ok, share, w, tdr });
+    });
+    const top = (list, f, n) => list.map(a => ({ id: a.p.id, v: f(a) })).sort((a, b) => b.v - a.v).slice(0, n);
+    const avail = a => 0.55 + 0.45 * Math.min(1, a.share / 0.85);
+    const mvp = a => (a.x.gs * (0.6 + 0.4 * Math.min(1, a.x.min / 34)) + clamp(a.x.net, -15, 18) * 0.16 + (a.w - 0.5) * 16) * avail(a);
+    const dpoy = a => (a.x.stl * 1.8 + a.x.blk * 1.9 + a.x.reb * 0.07 + clamp(DR - a.x.dr, -8, 12) * 0.28 + (DR - a.tdr) * 0.4 + (split(a.p, a.p.imp).d - 0.3 * a.p.pf[PF.D]) * 0.75 + (a.w - 0.5) * 3) * avail(a) * Math.min(1, a.x.min / 27);
+    const last = p => (p.hist || []).filter(h => h.gp >= 20).pop();
+    const mip = a => { const h = last(a.p); return h ? (a.x.pts - h.pts) + 0.7 * (a.x.ast - h.ast) + 0.5 * (a.x.reb - h.reb) + (a.x.pts > 17 ? 1.5 : 0) : -99; };
+    const O = all.filter(a => a.ok);
+    const rook = all.filter(a => a.p.exp === 0 && (final ? a.p.st.gp >= 40 : a.share > 0.4));
+    return {
+      mvp: top(O.filter(a => a.x.min >= 24), mvp, 15),
+      dpoy: top(O.filter(a => a.x.min >= 20), dpoy, 10),
+      roy: top(rook, a => a.x.gs + a.x.min * 0.14 + a.w * 2, 10),
+      smoy: top(O.filter(a => a.p.st.gs < a.p.st.gp / 2 && a.x.min < 31), a => a.x.gs + a.x.pts * 0.25 + a.w * 4, 5),
+      mip: top(O.filter(a => a.p.exp >= 1 && a.p.age <= 29 && a.x.min >= 22 && last(a.p) && last(a.p).pts < 24), mip, 5),
+      coy: ids().map(t => { const R = L.teams[t].rec, n = R.w + R.l; return { id: t, v: n ? (pct(R) * 82 - L.teams[t].exp) + Math.max(0, pct(R) - 0.5) * 26 : 0 }; }).sort((a, b) => b.v - a.v).slice(0, 5),
+      all: O.length ? top(O.filter(a => a.x.min >= 20), mvp, 15) : []
+    };
+  }
+
+  // ---------- All-Star ----------
+  function starters(L) {
+    const R = Object.values(L.players).filter(p => TEAMS[p.t] && p.st.gp >= 15).map(p => ({ p, v: per(L, p).gs + (pct(L.teams[p.t].rec) - 0.5) * 5 + (p.r - 80) * 0.18 })).sort((a, b) => b.v - a.v);
+    L.star = { east: [], west: [], res: null, done: false };
+    ['East', 'West'].forEach(c => { const list = R.filter(x => TEAMS[x.p.t][2] === c).slice(0, 5).map(x => x.p.id); L.star[c.toLowerCase()] = list; say(L, 'All-Star', L.players[list[0]].t, `${c} starters: ${list.map(i => L.players[i].n).join(', ')}.`, null, true); });
+  }
+  function reserves(L) {
+    const R = Object.values(L.players).filter(p => TEAMS[p.t] && p.st.gp >= 18).map(p => ({ p, v: per(L, p).gs + (pct(L.teams[p.t].rec) - 0.5) * 9 })).sort((a, b) => b.v - a.v);
+    L.star.res = {};
+    ['East', 'West'].forEach(c => { const have = L.star[c.toLowerCase()], list = R.filter(x => TEAMS[x.p.t][2] === c && !have.includes(x.p.id)).slice(0, 7).map(x => x.p.id); L.star.res[c.toLowerCase()] = list; say(L, 'All-Star', L.players[list[0]].t, `${c} reserves: ${list.map(i => L.players[i].n).join(', ')}.`); });
+  }
+  function contests(L, rng) {
+    const P = Object.values(L.players).filter(p => TEAMS[p.t] && !p.inj && p.st.gp >= 20);
+    const shoot = P.filter(p => p.st.b[B.tpa] >= 180).sort((a, b) => b.st.b[B.tpm] * b.pf[PF.p3] - a.st.b[B.tpm] * a.pf[PF.p3]).slice(0, 8);
+    const round = list => list.map(p => ({ id: p.id, s: Math.round(clamp(40 * clamp((p.pf[PF.p3] - 0.3) * 1.6 + 0.48, 0.4, 0.68) + gauss(rng) * 3.4, 8, 37)) })).sort((a, b) => b.s - a.s);
+    const r1 = round(shoot), f = round(r1.slice(0, 3).map(x => L.players[x.id]));
+    if (f.length > 1 && f[0].s === f[1].s) f[0].s++;
+    const fly = P.filter(p => p.age <= 26 && p.pos !== 'C' && p.r >= 72).sort((a, b) => (b.st.b[B.ra] / b.st.gp + b.pf[PF.blk]) - (a.st.b[B.ra] / a.st.gp + a.pf[PF.blk])).slice(0, 14).sort(() => rng() - 0.5).slice(0, 4);
+    const dunk = fly.map(p => ({ id: p.id, s: +(84 + rng() * 15.5).toFixed(1) })).sort((a, b) => b.s - a.s);
+    L.star.sat = { three: { r1, f }, dunk };
+    if (f[0]) say(L, 'All-Star', L.players[f[0].id].t, `${L.players[f[0].id].n} wins the 3-Point Contest with ${f[0].s} in the final.`, f[0].id, true);
+    if (dunk[0]) say(L, 'All-Star', L.players[dunk[0].id].t, `${L.players[dunk[0].id].n} wins the Dunk Contest.`, dunk[0].id, true);
+  }
+  function starGame(L, rng) {
+    const S = L.star; if (!S.res) reserves(L);
+    const side = c => {
+      const all = S[c].concat(S.res[c]), ok = all.filter(i => !L.players[i].inj);
+      const conf = c === 'east' ? 'East' : 'West', more = Object.values(L.players).filter(p => TEAMS[p.t] && TEAMS[p.t][2] === conf && !p.inj && !all.includes(p.id) && p.st.gp > 20).sort((a, b) => per(L, b).gs - per(L, a).gs);
+      const fill = more.slice(0, all.length - ok.length).map(p => p.id);
+      S.subs = Object.assign(S.subs || {}, { [c]: fill });
+      return ok.concat(fill).map(i => { const q = card(L, L.players[i]); q.cap = 26; q.pf = q.pf.slice(); q.pf[PF.a3] = Math.min(0.8, q.pf[PF.a3] * 1.3); q.pf[PF.tov] *= 0.8; q.pf[PF.ftr] *= 0.3; q.pf[PF.pf] *= 0.3; q.v = (S[c].includes(i) ? 3 : 0) + q.v * 0.1; return q; });
+    };
+    const r = G.play({ id: 'WEST', players: side('west'), adj: 42, pace: 12 }, { id: 'EAST', players: side('east'), adj: 42, pace: 12 }, { rng, size: 12, base: { o: L.base.o - 8, d: L.base.d + 2 } });
+    const win = r.home.score > r.away.score ? r.home : r.away, mvp = win.lines.slice().sort((a, b) => b.l[B.pts] + gmsc(b.l) - a.l[B.pts] - gmsc(a.l))[0];
+    S.done = true; S.score = [r.away.score, r.home.score]; S.mvp = mvp.id; S.line = [mvp.l[B.pts], mvp.l[B.orb] + mvp.l[B.drb], mvp.l[B.ast]];
+    say(L, 'All-Star', L.players[mvp.id].t, `${win.id === 'WEST' ? 'West' : 'East'} wins the All-Star Game ${Math.max(...S.score)}–${Math.min(...S.score)}. ${L.players[mvp.id].n} is MVP with ${S.line[0]}.`, mvp.id, true);
+    const g = { id: `${L.season}-star`, d: L.date, h: 'WEST', a: 'EAST', star: 1, m: 1200, tv: 'NBC' };
+    L.res[g.id] = { hs: r.home.score, as: r.away.score, q: [r.away.q, r.home.q], ot: r.ot, top: [[], []] };
+    return { g, r: { home: r.home, away: r.away, ot: r.ot, pbp: r.pbp }, rest: [] };
+  }
+
+  // ---------- the end of the regular season ----------
+  function endSeason(L) {
+    const R = races(L, true), D = dates(L.season), id = k => R[k].map(x => x.id);
+    const n = R.all.map(x => x.id), dd = id('dpoy'), rk = id('roy');
+    const lead = k => { const q = Object.values(L.players).filter(p => TEAMS[p.t] && p.st.gp >= 58).sort((a, b) => per(L, b)[k] - per(L, a)[k])[0]; return q ? [q.id, +per(L, q)[k].toFixed(1)] : null; };
+    L.awards = { mvp: R.mvp.slice(0, 5), dpoy: R.dpoy.slice(0, 5), roy: R.roy.slice(0, 5), smoy: R.smoy, mip: R.mip, coy: R.coy, nba: [n.slice(0, 5), n.slice(5, 10), n.slice(10, 15)], def: [dd.slice(0, 5), dd.slice(5, 10)], rook: [rk.slice(0, 5), rk.slice(5, 10)],
+      lead: { pts: lead('pts'), reb: lead('reb'), ast: lead('ast'), stl: lead('stl'), blk: lead('blk') } };
+    L.phase = 'playin';
+    const pi = {}, next = [];
+    const G_ = (key, h, a, off, name, m) => { const g = { id: `${L.season}-pi-${key}`, d: D.playin + off * DAY, h, a, m, tv: off ? 'ESPN' : 'Prime', po: { k: 'pi', key, name } }; next.push(g); return g; };
+    ['East', 'West'].forEach((c, i) => {
+      const S = standings(L, c); pi[c] = { seeds: S.slice(0, 10), s7: null, s8: null };
+      G_(`${c[0]}1`, S[6], S[7], i, 'the play-in', 1170); G_(`${c[0]}2`, S[8], S[9], i, 'the play-in', i ? 1320 : 1320);
+    });
+    L.po = { pi, series: [], next, played: [], champ: null };
+    say(L, 'Award', L.players[R.mvp[0].id].t, `${L.players[R.mvp[0].id].n} is the Most Valuable Player.`, R.mvp[0].id, true);
+    [['dpoy', 'Defensive Player of the Year'], ['roy', 'Rookie of the Year'], ['smoy', 'Sixth Man of the Year'], ['mip', 'Most Improved Player']].forEach(([k, t]) => { const x = R[k][0]; if (x) say(L, 'Award', L.players[x.id].t, `${L.players[x.id].n} is ${t}.`, x.id); });
+    const c = R.coy[0]; say(L, 'Award', c.id, `${L.teams[c.id].coach} of ${info(c.id).short} is Coach of the Year.`);
+  }
+
+  const ROUNDS = ['First round', 'Conference semifinals', 'Conference finals', 'NBA Finals'];
+  function startSeries(L, round, conf, hi, lo, d, slot) {
+    const s = { id: `${round}${conf ? conf[0] : 'F'}${slot}`, r: round, c: conf, slot, hi: hi.t, lo: lo.t, sh: hi.s, sl: lo.s, w: [0, 0], g: [] };
+    L.po.series.push(s); nextGame(L, s, d); return s;
+  }
+  function nextGame(L, s, d) {
+    const n = s.g.length + 1, home = [1, 2, 5, 7].includes(n) ? s.hi : s.lo, away = home === s.hi ? s.lo : s.hi;
+    const w = wd(d), m = TEAMS[home][6] === 'PT' ? 1320 : w === 0 || w === 6 ? [780, 930, 1080, 1200][(s.slot + (s.c === 'West' ? 2 : 0)) % 4] : s.slot % 2 ? 1170 : 1200;
+    const g = { id: `${L.season}-po-${s.id}-${n}`, d, h: home, a: away, m: s.r === 3 ? 1230 : m, tv: s.r === 3 ? 'ABC' : s.r === 2 ? (s.c === 'West' ? 'NBC' : 'ESPN') : ['ESPN', 'NBC', 'Prime', 'ABC'][(s.slot + n) % 4], po: { k: 's', s: s.id, n, name: `Game ${n}` } };
+    s.g.push(g.id); L.po.next.push(g);
+  }
+  function after(L, list) {
+    const P = L.po, D = dates(L.season);
+    P.next = P.next.filter(g => !list.includes(g)); P.played.push(...list);
+    const won = g => (L.res[g.id].hs > L.res[g.id].as ? g.h : g.a), lost = g => (won(g) === g.h ? g.a : g.h);
+    if (L.phase === 'playin') {
+      list.forEach(g => {
+        const c = g.po.key[0] === 'E' ? 'East' : 'West', q = P.pi[c], n = g.po.key[1];
+        if (n === '1') { q.s7 = won(g); q.l7 = lost(g); } else if (n === '2') q.w9 = won(g); else q.s8 = won(g);
+        if (q.l7 && q.w9 && !q.g3) { q.g3 = `${L.season}-pi-${c[0]}3`; P.next.push({ id: q.g3, d: D.playin + 3 * DAY, h: q.l7, a: q.w9, m: c === 'East' ? 1170 : 1320, tv: 'Prime', po: { k: 'pi', key: `${c[0]}3`, name: 'the play-in' } }); }
+      });
+      if (P.pi.East.s8 && P.pi.West.s8) {
+        L.phase = 'playoffs'; L.round = 0;
+        ['East', 'West'].forEach((c, ci) => {
+          const q = P.pi[c], t = q.seeds.slice(0, 6).concat(q.s7, q.s8), s = i => ({ t: t[i - 1], s: i });
+          [[1, 8], [4, 5], [3, 6], [2, 7]].forEach(([a, b], i) => startSeries(L, 0, c, s(a), s(b), D.r1 + ((i + ci) % 2) * DAY, i));
+        });
+      }
+      return;
+    }
+    list.forEach(g => {
+      const s = P.series.find(x => x.id === g.po.s), i = won(g) === s.hi ? 0 : 1;
+      s.w[i]++;
+      if (s.w[i] === 4) {
+        s.win = won(g); s.end = g.d;
+        say(L, 'Playoffs', s.win, `${info(s.win).short} ${s.w[1 - i] === 0 ? 'sweeps' : 'beats'} ${info(s.win === s.hi ? s.lo : s.hi).short}${s.w[1 - i] ? ` in ${4 + s.w[1 - i]}` : ''}${s.r === 3 ? ' and wins the NBA championship' : s.r === 2 ? ` and wins the ${s.c}` : ''}.`, null, s.r >= 2);
+        if (s.r === 3) finish(L, s); else if (s.r === 2) s.mvp = seriesMvp(L, s);
+      } else nextGame(L, s, g.d + (s.r === 3 && (s.g.length === 2 || s.g.length === 4) ? 3 : s.r === 3 && s.g.length === 5 ? 3 : 2) * DAY);
+    });
+    if (L.phase === 'playoffs' && !P.next.length) {
+      const r = L.round, now = P.series.filter(s => s.r === r), last = Math.max(...now.map(s => s.end));
+      const seed = (s, t) => (t === s.hi ? { t, s: s.sh } : { t, s: s.sl });
+      const order = (x, y) => (x.s < y.s ? [x, y] : [y, x]);
+      if (r < 2) {
+        const start = Math.max([D.r2, D.cf][r], last + 2 * DAY);
+        ['East', 'West'].forEach((c, ci) => {
+          const S = now.filter(s => s.c === c).sort((a, b) => a.slot - b.slot);
+          for (let i = 0; i < S.length; i += 2) { const [hi, lo] = order(seed(S[i], S[i].win), seed(S[i + 1], S[i + 1].win)); startSeries(L, r + 1, c, hi, lo, start + ((i / 2 + ci) % 2) * DAY, i / 2); }
+        });
+      } else {
+        const [a, b] = now.map(s => seed(s, s.win)), R = t => L.teams[t.t].rec;
+        const top = R(a).w > R(b).w || (R(a).w === R(b).w && (L.h2h[`${a.t}${b.t}`] || 0) >= (L.h2h[`${b.t}${a.t}`] || 0)) ? [a, b] : [b, a];
+        startSeries(L, 3, null, top[0], top[1], Math.max(D.finals, last + 3 * DAY), 0);
+      }
+      L.round++;
+    }
+  }
+  // Each player's running line in a conference final or the Finals, kept with
+  // the series, and the best of them on the winning side.
+  function tally(L, g, p, l) {
+    const s = L.po.series.find(x => x.id === g.po.s);
+    if (!s || s.r < 2) return;
+    const q = (s.t = s.t || {})[p.id] || (s.t[p.id] = [0, 0, 0, 0, 0]);
+    q[0] = +(q[0] + gmsc(l)).toFixed(1); q[1]++; q[2] += l[B.pts]; q[3] += l[B.orb] + l[B.drb]; q[4] += l[B.ast];
+  }
+  function seriesMvp(L, s) {
+    const b = Object.entries(s.t || {}).filter(([id]) => L.players[id].t === s.win).sort((a, c) => c[1][0] - a[1][0])[0];
+    return b ? { id: b[0], line: [b[1][2], b[1][3], b[1][4]].map(x => +(x / b[1][1]).toFixed(1)) } : null;
+  }
+  function finish(L, s) {
+    s.mvp = seriesMvp(L, s);
+    L.po.champ = s.win; L.phase = 'over';
+    const lose = s.win === s.hi ? s.lo : s.hi, a = L.awards;
+    if (s.mvp) say(L, 'Award', s.win, `${L.players[s.mvp.id].n} is Finals MVP: ${s.mvp.line[0]} points, ${s.mvp.line[1]} rebounds, ${s.mvp.line[2]} assists.`, s.mvp.id, true);
+    L.seasons = L.seasons.filter(x => x.y !== L.label).concat({ y: L.label, champ: s.win, runner: lose, score: `4-${Math.min(...s.w)}`, mvp: L.players[a.mvp[0].id].n, fmvp: s.mvp ? L.players[s.mvp.id].n : '', dpoy: L.players[a.dpoy[0].id].n, roy: L.players[a.roy[0].id].n, pts: a.lead.pts ? [L.players[a.lead.pts[0]].n, a.lead.pts[1]] : null });
+  }
+
+  const api = { TEAMS, info, ids, dates, DAY, makeSchedule, create, nextDate, playDay, gamesOn, standings, clinched, gb, pct, races, per, gmsc, outlook, small, strength, roster, talent, ROUNDS, stat, zero };
+  root.NBASeason = api;
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+})(typeof window !== 'undefined' ? window : globalThis);

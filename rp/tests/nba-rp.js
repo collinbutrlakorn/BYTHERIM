@@ -1,0 +1,90 @@
+// The NBA RP: the schedule, a full season from made-up rosters, the numbers,
+// and the page itself (admin gate, no roster data in the public repo).
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+const { JSDOM } = require('jsdom');
+const { ok, RP } = require('./harness');
+const G = require('../js/nba-game.js'), S = require('../js/nba-season.js'), T = require('../js/nba-stats.js');
+const { B } = G, DAY = 864e5;
+
+// Thirty invented teams' worth of players, good to bad.
+function league() {
+  const r = G.rngOf('test'), pos = ['PG', 'SG', 'SF', 'PF', 'C'], players = [];
+  S.ids().forEach((t, k) => { for (let i = 0; i < 16; i++) { const p = pos[i % 5], c = p === 'C', imp = 5 - i * 0.55 + G.gauss(r) * 1.3 + (k % 10 - 4.5) * 0.25;
+    players.push({ id: `${t}-${i}`.toLowerCase(), n: `Player ${t}${i}`, t, pos: p, age: 20 + (i * 3 + k) % 16, ht: '6-6', wt: 210, dob: '2002-01-01', col: 'Nowhere', r: Math.round(76 + imp * 2.4), imp, h: 0.7 + r() * 0.28, ct: i > 14 ? 'T' : i % 5 ? 'S' : 'R', sal: [5, 6, null, null, null, null], opt: null, exp: (i * 3 + k) % 16 > 12 ? 0 : (i + k) % 9, dr: null, hist: [],
+      pf: [c ? 18 : 20 + imp, c ? 0.15 : 0.45, 0.25, c ? 10 : 3, c ? 22 : 11, p === 'PG' ? 28 : 13, 1.6, c ? 4 : 1, 12, 0.36, c ? 0.6 : 0.52, 0.78, 3, 0] }); } });
+  return { v: 1, kind: 'bytherim-nba-rp', season: 2028, lines: { 'Salary cap': 187, 'Luxury tax': 226.3, 'First apron': 236.3, 'Second apron': 250.6 }, teams: S.ids().map(id => ({ id, coach: `Coach ${id}`, last: [41, 41], dead: 0 })), players, fa: [], owed: [], seasons: [{ y: '2027-28', champ: 'SAS', runner: 'DET' }] };
+}
+
+(async () => {
+  const data = league(), L = S.create(data, { seed: 'one' }), D = S.dates(2028), iso = t => new Date(t).toISOString().slice(0, 10);
+
+  // ---------- the schedule ----------
+  ok(iso(D.open) === '2028-10-17' && iso(D.ncaa) === '2028-10-30', 'opening night is October 17, two weeks before college');
+  const days = {}, home = {}, pair = {}; L.sched.forEach(g => { [g.h, g.a].forEach(t => (days[t] = days[t] || []).push(g.d)); home[g.h] = (home[g.h] || 0) + 1; const k = [g.h, g.a].sort().join(); pair[k] = (pair[k] || 0) + 1; });
+  ok(L.sched.length === 1230 && Object.values(days).every(d => d.length === 82) && Object.values(home).every(n => n === 41), '1,230 games, 82 a team, 41 at home');
+  ok(pair['LAL,SAC'] === 4 && pair['BOS,LAL'] === 2 && Object.values(pair).every(n => n >= 2 && n <= 4), 'division rivals meet four times, the other conference twice');
+  let twice = 0, three = 0, b2b = 0; Object.values(days).forEach(d => { d.sort((a, b) => a - b); d.forEach((t, i) => { if (i && t === d[i - 1]) twice++; if (i && t - d[i - 1] === DAY) { b2b++; if (i > 1 && d[i - 1] - d[i - 2] === DAY) three++; } }); });
+  ok(!twice && !three, 'nobody plays twice in a day or three days running'); ok(b2b / 30 < 16, `back-to-backs stay down (${(b2b / 30).toFixed(1)} a team)`);
+  const on = t => L.sched.filter(g => g.d === t).length;
+  ok(!on(D.thanks) && !on(D.eve) && !on(D.title) && !on(D.star) && on(D.xmas) === 5, 'off on Thanksgiving, Christmas Eve, the college final and All-Star weekend; five on Christmas');
+  ok(L.sched.every(g => g.m >= 700 && g.m <= 1380), 'every game has a tip time');
+
+  // ---------- a season ----------
+  const again = S.create(league(), { seed: 'one' }); let same = true, pf = 0, n = 0, sums = true, mins = true; const boxes = {};
+  while (S.nextDate(L) != null) {
+    const r = S.playDay(L), q = n < 40 ? S.playDay(again) : null;
+    if (q && JSON.stringify(q.games.map(x => x.r.pbp)) !== JSON.stringify(r.games.map(x => x.r.pbp))) same = false;
+    r.games.forEach(x => { boxes[x.g.id] = x; [x.r.home, x.r.away].forEach(s => { const t = T.totals(s); if (t[B.pts] !== s.score || s.q.reduce((a, b) => a + b, 0) !== s.score || t[B.pts] !== 2 * (t[B.fgm] - t[B.tpm]) + 3 * t[B.tpm] + t[B.ftm]) sums = false; if (Math.abs(t[0] / 60 - 240 - 25 * x.r.ot) > 1.5) mins = false; }); });
+    n++;
+  }
+  ok(same, 'the same save plays the same games'); ok(sums, 'box scores add up to the score, by player and by quarter'); ok(mins, 'every team’s minutes come to 240, plus overtime');
+  const g1 = Object.values(boxes)[5], ev = G.events(g1.r.pbp), end = ev[ev.length - 1];
+  ok(end.as === g1.r.away.score && end.hs === g1.r.home.score, 'the play-by-play ends on the final score');
+  const lg = T.league(L); pf = lg.b[B.pts] / lg.gp;
+  ok(pf > 106 && pf < 124, `teams average NBA points (${pf.toFixed(1)})`); ok(Math.abs(lg.pace - 98.5) < 4, `and an NBA pace (${lg.pace.toFixed(1)})`);
+  ok(S.ids().every(t => L.teams[t].rec.w + L.teams[t].rec.l === 82), 'everyone finishes 82 games'); ok(S.ids().reduce((a, t) => a + L.teams[t].rec.w, 0) === 1230, 'wins and losses balance');
+  ok(L.star.done && L.star.east.length === 5 && L.star.res.west.length === 7 && L.star.sat.three.r1.length === 8, 'All-Star weekend is played');
+  ok(boxes['2028-star'].r.home.lines.length >= 11, 'every All-Star gets in the game');
+  ok(L.awards.mvp.length === 5 && L.awards.nba.every(x => x.length === 5) && new Set(L.awards.nba.flat()).size === 15, 'awards name 15 different All-NBA players');
+  ok(L.awards.mvp.every(x => L.players[x.id].st.gp >= 65), 'the 65-game rule holds for MVP');
+  ok(L.po.series.length === 15 && L.po.series.every(s => Math.max(...s.w) === 4 && s.g.length === s.w[0] + s.w[1]), '15 playoff series, all to four wins');
+  ok(L.po.champ && L.seasons[L.seasons.length - 1].champ === L.po.champ && L.po.series.find(s => s.r === 3).mvp, 'a champion and a Finals MVP go in the record book');
+  const wrong = L.po.series.some(s => s.g.some((id, i) => boxes[id].g.h !== ([0, 1, 4, 6].includes(i) ? s.hi : s.lo))); ok(!wrong, 'series go 2-2-1-1-1');
+  const one = Object.values(L.players).sort((a, b) => b.st.b[0] - a.st.b[0])[0], x = T.line(L, one, one.st, lg);
+  ok(x.per > 5 && x.per < 40 && x.usg > 8 && x.usg < 45 && x.ts > 0.4 && x.ts < 0.8, 'advanced numbers land in range');
+  ok(JSON.stringify(L).length < 3e6, 'the save stays small');
+
+  // ---------- the stat finder ----------
+  const q = T.parse('players 27 or younger averaging 15+ points'); ok(q.rules.length === 2 && q.rules[0].k === 'age' && q.rules[0].v === 27 && q.rules[1].k === 'pts' && q.rules[1].v === 15 && !q.name, 'the search box reads ages and averages');
+  const q2 = T.parse('Spurs guards 40% from three under $10M'); ok(q2.f.team === 'SAS' && q2.f.pos === 'G' && q2.rules.some(r => r.k === 'p3' && r.v === 0.4) && q2.rules.some(r => r.k === 'sal' && r.op === '<='), 'and teams, positions, percentages and salaries');
+
+  // ---------- the page ----------
+  const ROOT = path.join(RP, '..'), raw = fs.readFileSync(path.join(RP, 'nba.html'), 'utf8');
+  ok(/<meta name="robots" content="noindex, nofollow">/.test(raw), 'the page is noindex'); ok(!/rp\/nba/.test(fs.readFileSync(path.join(ROOT, 'sitemap.xml'), 'utf8')), 'and not in the sitemap');
+  const files = require('child_process').execSync('git ls-files -co --exclude-standard', { cwd: ROOT, maxBuffer: 1e8 }).toString().split('\n').filter(f => /\.json$/.test(f));
+  ok(!files.some(f => fs.existsSync(path.join(ROOT, f)) && /"kind":\s*"bytherim-nba-rp"/.test(fs.readFileSync(path.join(ROOT, f), 'utf8').slice(0, 1e7))), 'no roster file sits in the public repo');
+  const dom = new JSDOM(raw.replace(/<script[\s\S]*?<\/script>/g, ''), { url: 'http://localhost/rp/nba.html', runScripts: 'outside-only', pretendToBeVisual: true }), w = dom.window, ctx = dom.getInternalVMContext();
+  w.__NBA_NO_AUTOSTART = true; w.scrollTo = () => {}; w.confirm = () => true;
+  let tell = null; w.BTR = { whenAdmin: fn => { tell = fn; } };
+  ['calendar-core', 'nba-picks', 'nba-game', 'nba-season', 'nba-stats', 'nba-rp'].forEach(f => vm.runInContext(fs.readFileSync(path.join(RP, 'js', f + '.js'), 'utf8'), ctx, { filename: f }));
+  const U = w.NBARP, main = () => w.document.getElementById('main');
+  await U.start(); tell(false);
+  ok(/Coming soon/.test(main().textContent) && w.document.getElementById('nbaBand').hidden, 'visitors see Coming soon and no header');
+  let blob = null; w.Cloud = { admin: true, user: { uid: 'u' }, getBlob: async () => null, putBlob: async (p, t) => { blob = [p, t]; } };
+  await U.open(); ok(/Add the rosters/.test(main().textContent), 'an admin is asked for the roster file once');
+  await U.takeFile({ text: async () => '{}' }); ok(/isn.t an NBA RP roster file/.test(main().textContent), 'other files are turned away');
+  await U.takeFile({ text: async () => JSON.stringify(data) }); await new Promise(r => setTimeout(r, 50));
+  ok(blob && blob[0] === 'league/nbarp', 'the rosters go to the admin-only part of the database'); ok(/Opening night/.test(main().textContent), 'the season opens on opening night');
+  await U.play(); await U.play(Date.UTC(2029, 6, 30)); ok(U.L.phase === 'over', 'the season plays through to a champion from the page');
+  const bad = [];
+  for (const h of ['', 'scores', 'scores/2028-12-25', 'race', 'race/standings', 'race/divisions', 'race/awards', 'teams', 'team/SAS', 'team/SAS/roster', 'team/SAS/stats', 'team/SAS/salaries', 'team/UTA/picks', 'team/SAS/schedule', 'players', 'player/sas-0', 'player/sas-0/stats', 'player/sas-0/contract', 'player/sas-0/log', 'stats', 'stats/teams', 'stats/leaders', 'playoffs', `series/${U.L.po.series[14].id}`, 'awards', 'history', `game/${U.L.sched[0].id}`, `game/${U.L.sched[0].id}/plays`, `game/${U.L.sched[0].id}/team`, `game/${U.L.sched[0].id}/watch`, 'game/2028-star']) {
+    w.location.hash = `#/${h}`; await U.render(); await new Promise(r => setTimeout(r, 5));
+    const t = main().textContent; if (/couldn’t be drawn|undefined|NaN|\[object|null/.test(t) || t.length < 60) bad.push(`${h}: ${(t.match(/.{20}(couldn’t be drawn|undefined|NaN|\[object|null).{30}/) || [t.slice(0, 60)])[0]}`);
+  }
+  ok(!bad.length, 'every page draws' + (bad.length ? ` (${bad.join(' | ')})` : ''));
+  ok(!/\brating\b(?!s?\s*with)/i.test(main().textContent.replace(/Net rating/gi, '')), 'player ratings stay hidden');
+  w.location.hash = ''; clearTimeout((U.watch || {}).timer); U.watch = null; w.close();
+  process.exit(process.exitCode || 0);
+})().catch(e => { console.error(e); process.exit(1); });

@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BYTHERIM | NBA RP</title>
+<meta name="description" content="BYTHERIM NBA RP: coming soon.">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#06070a">
+<link rel="icon" type="image/png" sizes="32x32" href="../assets/icons/favicon-32.png">
+<link rel="apple-touch-icon" href="../assets/icons/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/chrome.css">
+<link rel="stylesheet" href="css/ncaa-styles.css">
+<link rel="stylesheet" href="css/band.css">
+<link rel="stylesheet" href="css/look.css">
+<link rel="stylesheet" href="css/nba-rp.css">
+<script src="../assets/site.js"></script>
+</head>
+<body>
+<script>document.documentElement.classList.add('rp-nba')</script>
+<script>BTR.mount('rp', { base: '../' })</script>
+<script src="js/cloud-config.js"></script>
+<script src="js/cloud.js"></script>
+
+<header class="rp-band is-nba" id="nbaBand" hidden>
+  <div class="rp-band-inner">
+    <a class="rp-wordmark" href="#/" aria-label="NBA RP home"><img src="nbarplogo.png" alt="BYTHERIM NBA RP" width="600" height="143"></a>
+    <nav class="rp-nav" id="nbaNav" aria-label="NBA RP sections"></nav>
+    <div class="rp-bar">
+      <p class="rp-when" id="nbaWhen"></p>
+      <div class="app-menu-wrap">
+        <button type="button" class="rp-more" id="nbaMenuBtn" aria-haspopup="true" aria-expanded="false" aria-label="Save and settings">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>
+        </button>
+        <div class="app-menu" id="nbaMenu"></div>
+      </div>
+      <button type="button" class="sim-btn sim-main" id="simWeekBtn" data-act="play">Play</button>
+    </div>
+  </div>
+</header>
+
+<main id="main" class="nba"><p class="nba-wait">Checking your account…</p></main>
+
+<script src="https://unpkg.com/dexie/dist/dexie.js"></script>
+<script src="js/db.js"></script>
+<script src="js/calendar-core.js"></script>
+<script src="js/nba-picks.js"></script>
+<script src="js/nba-game.js"></script>
+<script src="js/nba-season.js"></script>
+<script src="js/nba-stats.js"></script>
+<script src="../recruiting/simweek.js"></script>
+<script src="js/nba-rp.js"></script>
+</body>
+</html>
